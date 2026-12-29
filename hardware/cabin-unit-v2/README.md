@@ -10,7 +10,7 @@ A battery-powered case for the 7-inch Elecrow CrowPanel Advanced (ESP32-P4), wit
 
 ![The first unit on the bench](../photos/cabin-v2.jpg)
 
-The first unit. What its screen said of where it stands is painted out of the photo.
+The first unit. The distances to the nearest airports are blurred.
 
 ![Front](renders/01-front.jpg)
 
@@ -74,6 +74,7 @@ python export.py                   # STL, 3MF and STEP
 python slice.py                    # time, filament and supports, with QIDI Studio on Windows
 python check_wiring.py             # WIRING.md against the firmware's pins
 blender -b -P render.py -- <mesh folder> <screen picture> <output folder>
+python showcase_model.py <mesh folder> ../../web/data/cabin-v2.bin    # the 3D view on true.aero
 ```
 
 `check.py` takes a mesh of Elecrow's model as a second argument. The model is theirs and is not in this repository.

@@ -1004,7 +1004,7 @@ float firstAt(const char* kind, const char* what) {
   return NAN;
 }
 // The alerts that showed, in order, each once.
-// Not NEARBY TRAFFIC for the simulator's own four aircraft (SimTraffic, the cabin unit v2's), which circle every flight
+// Not NEARBY TRAFFIC for the simulator's own six aircraft (SimTraffic, the cabin unit v2's), which circle every flight
 // and are no part of what one is flown to show.
 std::string alertsShown() {
   std::string out;

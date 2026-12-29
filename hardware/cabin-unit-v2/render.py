@@ -1,4 +1,6 @@
-"""Renders with Blender: blender -b -P render.py -- <mesh_dir> <screen image> <out_dir> [views] [samples]"""
+"""Renders with Blender: blender -b -P render.py -- <mesh_dir> <screen image> <out_dir> [views] [samples] [percent]
+
+The light and the floor are the sensor pod's (../pod-mk1b/showcase.py), so the two read as one set on the showcase."""
 import json
 import math
 import os
@@ -11,7 +13,8 @@ from mathutils import Matrix, Vector
 A = sys.argv[sys.argv.index("--") + 1:]
 SRC, SCREEN, OUT = (Path(a).resolve() for a in A[:3])
 VIEWS = A[3].split(",") if len(A) > 3 else None
-SAMPLES = int(A[4]) if len(A) > 4 else 96
+SAMPLES = int(A[4]) if len(A) > 4 else 160
+PERCENT = int(A[5]) if len(A) > 5 else 100
 S = 0.01                                            # 1 unit is 100 mm
 B2W = Matrix(((S, 0, 0, 0), (0, 0, -S, 0), (0, S, 0, 0), (0, 0, 0, 1)))     # x right, depth away, y up
 META = json.loads((SRC / "parts.json").read_text())
@@ -89,13 +92,28 @@ def screen(dz):
     p.data.materials.append(m)
 
 
-def area(loc, size, power, tgt=(0, .3, .6), color=(1, 1, 1)):
+def strip(at, size, power, tgt, color):
     l = bpy.data.lights.new("a", "AREA")
-    l.size, l.energy, l.color = size, power, color
+    l.shape = "RECTANGLE"
+    l.size, l.size_y = size
+    l.energy, l.color = power, color
     o = bpy.data.objects.new("a", l)
     bpy.context.collection.objects.link(o)
-    o.location = loc
-    o.rotation_euler = (Vector(tgt) - Vector(loc)).to_track_quat("-Z", "Y").to_euler()
+    o.location = at
+    o.rotation_euler = (Vector(tgt) - Vector(at)).to_track_quat("-Z", "Y").to_euler()
+
+
+def studio(loc, tgt):
+    """The pod's five strips, set round the camera: right of it, towards it, up."""
+    f = Vector((loc[0] - tgt[0], loc[1] - tgt[1], 0)).normalized()
+    r = Vector((-f.y, f.x, 0))
+    at = lambda right, near, up: Vector(tgt) * Vector((1, 1, 0)) + r * right + f * near + Vector((0, 0, up))
+    mid = (tgt[0], tgt[1], .7)
+    strip(at(-2.2, 2.2, 5.0), (4.2, 2.0), 330, mid, (1, .92, .84))         # key
+    strip(at(1.4, -4.2, 3.0), (6.0, .7), 520, mid, (.42, .72, 1))           # cold rim
+    strip(at(-4.8, -1.8, 2.2), (1.1, 2.4), 210, mid, (.58, .78, 1))         # edge
+    strip(at(4.8, .6, 1.5), (1.0, 2.2), 120, mid, (1, .51, .22))            # copper
+    strip(at(.8, 5.6, 1.1), (4.0, .8), 95, mid, (.65, .81, 1))              # fill
 
 
 def cam(loc, tgt, lens):
@@ -136,23 +154,24 @@ def explode(n):
 unit = lambda n: META[n][1] != "extra"
 zero = lambda n: (0, 0, 0)
 open_ = lambda n: unit(n) and not COVER(n)
+WIDE = (2560, 1600)     # The showcase's frame.
 V = {   # name: (show, shift, camera, target, lens, screen shift or None, size)
-    "01-front": (unit, zero, (-3.6, -7.2, 2.5), (0, .1, .98), 80, 0, (1600, 1200)),
-    "02-rear": (unit, zero, (3.8, 7.2, 2.9), (0, .2, .98), 80, 0, (1600, 1200)),
+    "01-front": (unit, zero, (-3.4, -7.4, 2.35), (0, .1, 1.04), 69, 0, WIDE),
+    "02-rear": (unit, zero, (3.6, 7.2, 2.7), (0, .2, 1.04), 69, 0, WIDE),
     "03-pilot": (unit, zero, (0, -9, 1.15), (0, 0, .98), 90, 0, (1600, 1300)),
-    "04-exploded": (unit, explode, (-7.4, -5.2, 4.6), (0.0, 0.3, .66), 58, 70, (2000, 1250)),
-    "05-inside": (open_, zero, (1.2, 6.6, 2.6), (0, .2, .72), 72, None, (1600, 1200)),
+    "04-exploded": (unit, explode, (-7.4, -5.2, 4.6), (-.15, 0.3, .78), 56, 70, WIDE),
+    "05-inside": (open_, zero, (1.2, 6.8, 2.7), (0, .2, .82), 72, None, WIDE),
     "07-side": (unit, zero, (-7.8, 0.2, 1.3), (0, .15, .85), 74, 0, (1300, 1300)),
     "08-left": (unit, zero, (-5.4, -3.6, 1.5), (-.4, .1, .6), 80, 0, (1600, 1200)),
-    "11-bank": (unit, lambda n: (95, 0, 0) if g(n, "bank") else (0, 0, 0), (5.6, 6.6, 2.9), (.55, .3, .75), 58, None, (1600, 1200)),
+    "11-bank": (unit, lambda n: (95, 0, 0) if g(n, "bank") else (0, 0, 0), (5.6, 6.6, 2.7), (.42, .3, .92), 68, None, WIDE),
     "12-plug": (lambda n: g(n, "Bank-bay", "plug", "Plug-", "power_", "jumper_ends", "Power-plug", "screw_lid", "bank"), lambda n: (45, 0, 0) if g(n, "bank") else (0, 0, -26) if g(n, "Plug-lid", "screw_lid") else (0, 0, 0),
                 (-4.6, 4.9, 2.6), (-.35, .4, .56), 70, None, (1600, 1100)),
-    "13-stand": (lambda n: unit(n) or n == "Desk-stand", zero, (-6.0, -5.4, 2.9), (0, .3, .95), 72, None, (1600, 1200)),
-    "14-compass": (unit, zero, (-2.9, -5.2, 2.3), (0, .15, 1.38), 120, None, (1600, 1100)),
-    "15-compass-open": (lambda n: SHELL(n) or g(n, *MAST), lambda n: (0, 26, 0) if g(n, "Compass-lid") else (0, 0, 0) if not g(n, "screw_mastlid") else (0, 0, -22), (1.9, 3.4, 3.6), (0, .2, 1.46), 100, None, (1600, 1100)),
+    "13-stand": (lambda n: unit(n) or n == "Desk-stand", zero, (-6.0, -5.4, 2.9), (0, .3, .95), 66, 0, (1600, 1200)),
+    "14-compass": (unit, zero, (-2.9, -5.2, 2.3), (0, .15, 1.38), 120, 0, (1600, 1100)),
+    "15-compass-open": (lambda n: SHELL(n) or g(n, *MAST), lambda n: (0, 26, 0) if g(n, "Compass-lid") else (0, 0, 0) if not g(n, "screw_mastlid") else (0, 0, -22), (1.9, 3.4, 3.6), (0, .2, 1.46), 92, None, WIDE),
     "20-parts": (lambda n: g(n, "Shell", "Sled", "Spacers", "Slider", "Cover", "Ring", "Compass-", "Plug-", "Bank-") and unit(n), lambda n: (0, 0, 70) if g(n, "Shell") else (0, 0, -150) if g(n, "Cover", "Bank-latch") else (0, 0, -60) if g(n, "Bank-bay", "Plug-") else (0, 24, 0) if g(n, "Compass", "Ring") else (0, 0, 0),
                  (-7.0, -5.4, 4.4), (0, .1, .66), 72, None, (1600, 1100)),
-    "21-sled": (lambda n: SLED(n) and not g(n, "screw_core", "Spacers", "bank", "Bank-bay", "plug", "Plug-", "screw_lid", "screw_bay", "power_", "jumper", "Power-plug", "wire_speaker", "spk_plug"), zero, (.5, 6.2, 2.4), (0, .15, .60), 74, None, (1600, 1100)),
+    "21-sled": (lambda n: SLED(n) and not g(n, "screw_core", "Spacers", "bank", "Bank-bay", "plug", "Plug-", "screw_lid", "screw_bay", "power_", "jumper", "Power-plug", "wire_speaker", "spk_plug"), zero, (.5, 6.2, 2.2), (0, .15, .68), 84, None, WIDE),
     "24-bay-in": (lambda n: PANEL(n) or SHELL(n) or SLED(n) and not g(n, "bank", "power_", "Power-plug", "jumper"), lambda n: (0, 0, -75) if g(n, "Bank-bay", "Plug-", "plug", "screw_lid") else (0, 0, -105) if g(n, "screw_bay") else (0, 0, 0), (3.6, 5.6, 2.8), (0, .3, .56), 64, None, (1600, 1100)),
     "22-panel-in": (lambda n: PANEL(n) or SHELL(n), lambda n: (0, 0, -70) if PANEL(n) else (0, 0, 0), (3.6, 5.6, 2.8), (0, .3, .56), 64, None, (1600, 1100)),
     "23-sled-in": (lambda n: unit(n) and (PANEL(n) or SHELL(n) or SLED(n)) and not g(n, "bank", "Bank-bay", "plug", "Plug-", "screw_lid", "screw_bay", "power_", "jumper", "Power-plug", "wire_speaker", "spk_plug"), lambda n: (0, 0, -70) if SLED(n) else (0, 0, 0), (3.6, 5.6, 2.8), (0, .3, .56), 64, None, (1600, 1100)),
@@ -162,7 +181,7 @@ V = {   # name: (show, shift, camera, target, lens, screen shift or None, size)
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     for name, (show, shift, loc, tgt, lens, scr, size) in V.items():
-        if VIEWS and name[:2] not in VIEWS:
+        if VIEWS and VIEWS != ["all"] and name[:2] not in VIEWS:
             continue
         bpy.ops.wm.read_factory_settings(use_empty=True)
         sc = bpy.context.scene
@@ -178,20 +197,22 @@ def main():
             print("CPU:", e)
         sc.cycles.samples, sc.cycles.use_denoising = SAMPLES, True
         sc.render.resolution_x, sc.render.resolution_y = size
+        sc.render.resolution_percentage = PERCENT
         sc.view_settings.view_transform = "AgX"
+        sc.view_settings.look = "AgX - Medium High Contrast"
         w = bpy.data.worlds.new("w")
         sc.world = w
         w.use_nodes = True
         bg = next(n for n in w.node_tree.nodes if n.type == "BACKGROUND")
-        bg.inputs["Color"].default_value = (.055, .06, .07, 1)
+        bg.inputs["Color"].default_value = (.23, .33, .48, 1)
+        lit, ray = w.node_tree.nodes.new("ShaderNodeMath"), w.node_tree.nodes.new("ShaderNodeLightPath")
+        lit.operation, lit.inputs[1].default_value = "MULTIPLY", .16    # Light on the case, dark behind it and in the glass.
+        w.node_tree.links.new(ray.outputs["Is Diffuse Ray"], lit.inputs[0])
+        w.node_tree.links.new(lit.outputs[0], bg.inputs["Strength"])
         load(show, shift)
         if scr is not None:
             screen(scr)
-        s = 1 if loc[1] < 0 else -1
-        area((-3.2 * s, -3.4 * s, 4.2), 2.2, 330)
-        area((4.2 * s, -2.4 * s, 1.6), 2.4, 130, color=(.85, .92, 1))
-        area((1.0 * s, 4.6 * s, 3.4), 1.8, 260, color=(1, .92, .84))
-        area((0, .3, 6.0), 3.0, 140)
+        studio(loc, tgt)
         ground = -.024 if any(k.startswith("foot_") and show(k) for k in META) else -.004
         if show("Desk-stand"):                      # lean everything back and stand it on the stand
             o = [q for q in bpy.context.scene.objects if q.type == "MESH"]
@@ -204,16 +225,16 @@ def main():
             for q in o:
                 q.matrix_world = Matrix.Translation((0, 0, up)) @ q.matrix_world
             ground = 0
-        bpy.ops.mesh.primitive_plane_add(size=80, location=(0, 0, ground))
+        bpy.ops.mesh.primitive_plane_add(size=900, location=(0, 0, ground))
         f = bpy.data.materials.new("floor")
         f.use_nodes = True
         b = next(n for n in f.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
-        b.inputs["Base Color"].default_value = (.10, .105, .115, 1)
-        b.inputs["Roughness"].default_value = .42
+        b.inputs["Base Color"].default_value = (.013, .022, .039, 1)
+        b.inputs["Roughness"].default_value = .37
         bpy.context.active_object.data.materials.append(f)
         cam(loc, tgt, lens)
         sc.render.image_settings.file_format = "JPEG"
-        sc.render.image_settings.quality = 90
+        sc.render.image_settings.quality = 93
         sc.render.filepath = str(OUT / (name + ".jpg"))
         bpy.ops.render.render(write_still=True)
 

@@ -4400,8 +4400,13 @@ bool waypointTouch(int x, int y, int& left, int& top) {
   struct Rect {
     int x, y, w, h;
   };
-  Rect over[5];
+  Rect over[7];
   int count = 0;
+  if (!powerOn.running && !(page == Altimeter && alerts.text)) {  // The two chips at the foot of the view, as drawn.
+    const int top = gpsChipMid + gpsChipH / 2 + dp(4) - gpsTouchH, gps = gpsChipWidth(gpsChip(shown)) + dp(6);
+    if (int right = trafficChipRight(shown); right > viewLeft) over[count++] = {viewLeft, top, right - viewLeft, gpsTouchH};
+    over[count++] = {gpsChipRight - gps, top, gps, gpsTouchH};
+  }
   if (alertLogOpen) over[count++] = {alertLogX, alertLogY, alertLogW, alertLogH};
   if (editor.slide > 0 && editor.shown != NoEditor) {
     if (headingSheetOpen()) over[count++] = {telemetrySheet.x, headingSheetY, telemetrySheet.w, headingSheetH};
