@@ -39,18 +39,22 @@ int trafficTargetCount = 0;
 TrafficOnView trafficOnView[trafficViewMost];
 int trafficOnViewCount = 0;
 
-// Four aircraft for the simulator, circling where it was when it started or was last moved. On the cabin unit v2 only,
-// which has the receiver; a check may put its own in the table.
+// Six aircraft for the simulator, circling where it was when it started or was last moved. All are over 1,200 ft
+// above, so none starts with a box of its own or is met on the way down; flown towards, each is told of as a real
+// one is. On the cabin unit v2 only, which has the receiver; a check may put its own in the table.
 struct SimTraffic {
   enum : uint8_t { Off, Fleet, Given } from = TH_CABIN2 ? Fleet : Off;
   traffic::Table table;
-  double latitude = 0, longitude = 0;
-  float altitudeFt = 0;
+  double latitude = 0, longitude = 0, lastLat = 0, lastLon = 0;
+  float altitudeFt = 0, lastFt = 0;
   uint32_t at = 0;
   bool placed = false;
   void step(double lat, double lon, float ourFt, uint32_t now) {
     if (from != Fleet) return;
-    if (!placed || traffic::Table::distanceNm(lat, lon, latitude, longitude) > 25) {
+    // Moved, not flown: a mile or a thousand feet since the last frame. They are put round the new place, at its height.
+    const bool moved = placed && (traffic::Table::distanceNm(lat, lon, lastLat, lastLon) > 1 || fabsf(ourFt - lastFt) > 1000);
+    lastLat = lat, lastLon = lon, lastFt = ourFt;
+    if (!placed || moved || traffic::Table::distanceNm(lat, lon, latitude, longitude) > 25) {
       latitude = lat, longitude = lon, altitudeFt = isfinite(ourFt) ? ourFt : 3000, placed = true;
       table = traffic::Table{};
     } else if (now - at < 1000)
@@ -60,7 +64,8 @@ struct SimTraffic {
       const char* call;
       float north, east, radius, kt, above;  // NM, knots, feet.
       int rate;
-    } fleet[] = {{"SIM101", 4, 2, 2, 105, 500, 0}, {"SIM202", 1, -6, 3, -120, -900, 0}, {"SIM303", 12, 5, 6, 240, 4200, -900}, {"SIM404", -9, 7, 4, 95, 1500, 700}};
+    } fleet[] = {{"SIM101", 5, 2, 2, 105, 1500, 0},     {"SIM202", 2, -7, 2.5f, -120, 1900, 0}, {"SIM303", 12, 5, 6, 240, 4200, -900},
+                 {"SIM404", -7, 6, 3, 95, 2400, 700}, {"SIM505", -6, -9, 2, 110, 2700, 0},    {"SIM606", 4, 16, 5, -280, 7500, 0}};
     for (unsigned i = 0; i < sizeof(fleet) / sizeof(fleet[0]); i++) {
       const auto& f = fleet[i];
       double angle = f.kt * (now / 3600000.0) / f.radius + i * 1.7, cosine = fmax(.05, cos(latitude * .017453292519943295));
@@ -202,7 +207,7 @@ void stepTraffic(const Shown& s, uint32_t now) {
   float ourFt = ourPressureFt(s);
   if (s.sim) {
     if (simTraffic.from == SimTraffic::Off) return;
-    if (s.place) simTraffic.step(s.placeLatitude, s.placeLongitude, ourFt, now);
+    if (s.place) simTraffic.step(simLatitudeNow(), simLongitudeNow(), flight.altitude / .3048f, now);
     table = &simTraffic.table;
   }
   for (traffic::Aircraft& a : table->list) {

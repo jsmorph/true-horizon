@@ -143,7 +143,11 @@ def bought():
     # ADS-B: a bulkhead socket on its own short lead, clamped in the left ring
     f = P.H + 1.55                                  # top of the ring's floor
     o["adsb_sma"] = (rod_y(-ax, f - 13.0, f + 7.0, ad, 3.1).union(rod_y(-ax, f - 5.8, f - 3.7, ad, 4.6)).union(rod_y(-ax, f + 0.05, f + 2.2, ad, 4.6)), "gold", "estimate")
-    o["adsb_whip"] = (rod_y(-ax, f + 2.3, f + 24, ad, 6.8).union(rod_y(-ax, f + 24, f + 120, ad, 4.2)).cut(rod_y(-ax, 0, f + 7.1, ad, 3.15)), "rubber", "estimate")
+    # Its shape is taken from a photo of the built unit: a round foot, then a flat blade that narrows to a rounded tip.
+    side = [(5.0, 20), (6.0, 30), (6.4, 75), (6.2, 98), (3.3, 146), (2.9, 160), (2.9, 195)]
+    blade = (cq.Workplane("XY", origin=(-ax, f, -ad - 3.6)).polyline([(x, y) for x, y in side] + [(-x, y) for x, y in reversed(side)]).close().extrude(7.2)
+             .edges("|Z").edges(">Y").fillet(2.4).faces("<Z or >Z").edges().fillet(2.2))
+    o["adsb_whip"] = (rod_y(-ax, f + 2.3, f + 22, ad, 6.2).union(blade).cut(rod_y(-ax, 0, f + 7.1, ad, 3.15)), "rubber", "estimate")
     pan = lambda x, y, face, ln, r=1.5, hr=2.8, hh=2.2: rod(x, y, face - ln, face, r).union(rod(x, y, face - 0.01, face + hh, hr))
     flat = lambda x, y, back, ln: rod(x, y, back - ln, back - 1.6, 1.5).union(cq.Workplane("XY", origin=(x, y, -back)).circle(2.75).workplane(offset=1.65).circle(1.5).loft())
     for i, (x, y) in enumerate(P.PCB_HOLES):

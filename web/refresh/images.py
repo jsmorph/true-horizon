@@ -33,7 +33,9 @@ PICTURES = [
     (".build/stills/airview.png", "airspace-view", 1024),
     (".build/stills/shelves.png", "airspace-profile", 1024),
     (".build/stills/airspace.png", "map", 1024),
+    (".build/stills/page-flight.png", "page-flight", 1024),
     (".build/stills/page-aircraft.png", "page-aircraft", 1024),
+    (".build/stills/page-calibrate.png", "page-calibrate", 1024),
     (".build/stills/page-systems.png", "systems", 1024),
     (".build/stills/page-pod.png", "page-pod", 1024),
     (".build/stills/page-navdata.png", "page-navdata", 1024),
@@ -104,10 +106,12 @@ PICTURES = [
     ("hardware/pod-mk3/wireframe.svg", "pod-mk3-wireframe", 0),
     ("hardware/photos/cabin-v0.jpg", "cabin-v0", 1200),
     ("hardware/photos/cabin-v1.jpg", "cabin-v1", 1200),
-    ("hardware/photos/cabin-v2.jpg", "cabin-v2-photo", 1022),
-    *[(f"hardware/cabin-unit-v2/renders/{view}.jpg", name, 1600)
+    ("hardware/photos/cabin-v2.jpg", "cabin-v2-photo", 1600),
+    ("hardware/photos/cabin-v2-left.jpg", "cabin-v2-photo-left", 1600),
+    ("hardware/photos/cabin-v2-right.jpg", "cabin-v2-photo-right", 1600),
+    *[(f"hardware/cabin-unit-v2/renders/{view}.jpg", name, 2240)
       for view, name in (("01-front", "cabin-v2"), ("02-rear", "cabin-v2-rear"), ("04-exploded", "cabin-v2-exploded"),
-                         ("05-inside", "cabin-v2-inside"), ("11-bank", "cabin-v2-bank"), ("21-sled", "cabin-v2-sled"))],
+                         ("05-inside", "cabin-v2-inside"), ("11-bank", "cabin-v2-bank"), ("15-compass-open", "cabin-v2-compass"), ("21-sled", "cabin-v2-sled"))],
 ]
 
 

@@ -17,7 +17,7 @@ The panel hears other aircraft that send their position by ADS-B, draws them on 
 - **How many.** The traffic chip, at the foot of the outside view across from the GPS chip: **TRAFFIC** in the panel's small capitals, as the outside air has **OAT**, and how many aircraft are heard, without our own, in ink. It points at nothing and names no aircraft. Its name is amber with the **TRAFFIC** caution; **NO DATA** in amber when the receiver has stopped answering, **NO RECEIVER** in dim when none has answered. <sup>TFC-012</sup> Until 28 December 2026 it had an arrowhead, and the near aircraft's distance beside the count, and read as pointing at that aircraft. <!-- not numbered: why -->
 - **Far above or below steps back.** Past 2,700 ft of our height, the band traffic displays call normal, an aircraft is drawn fainter. On the map it has its height and no call sign. In the outside view those near our height come first, and only two of the others have words. <sup>TFC-013</sup> The panel heard 20 aircraft in six minutes on the ground on 25 December 2026, six of them airliners at 34,000 ft or more. <!-- not numbered: why -->
 
-In the simulator four made-up aircraft circle where it started. <!-- not numbered: a help for trying it indoors -->
+In the simulator six made-up aircraft circle where it started, none of them close. <!-- not numbered: a help for trying it indoors -->
 
 ## The aircraft list
 

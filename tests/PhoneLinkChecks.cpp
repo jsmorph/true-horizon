@@ -1574,10 +1574,10 @@ int main(int argc, char** argv) {
   assert(seen.flight.valid & Valid::Ias);
   assert(phonelink::quality(now).connected && phonelink::quality(now).flightsPerSecond >= 49 && phonelink::quality(now).pingsPerSecond >= 3);
 
-  // ---- Traffic: the simulator's four aircraft, as the panel has judged them -------------------
+  // ---- Traffic: the simulator's six aircraft, as the panel has judged them -------------------
   {
     const Traffic& t = seen.traffic;
-    assert((t.flags & TrafficFlag::Shown) && (t.flags & TrafficFlag::Count) && t.heard == 4 && t.count == 4 && !t.unplaced);
+    assert((t.flags & TrafficFlag::Shown) && (t.flags & TrafficFlag::Count) && t.heard == 6 && t.count == 6 && !t.unplaced);
     for (int i = 0; i < t.count; i++) {
       const Craft& k = t.craft[i];
       const TrafficTarget* at = placedAircraft(k.icao);
@@ -1606,7 +1606,7 @@ int main(int argc, char** argv) {
     assert(t.heard == 30 && t.count == 20 && t.unplaced == 1 && !strcmp(t.craft[0].call, "T29") && t.craft[19].nm > t.craft[0].nm);
     simTraffic = kept;
     run(1200);
-    assert(t.heard == 4);
+    assert(t.heard == 6);
   }
   // Whose attitude is drawn, and whose compass: PANEL ATT, NO ATT BACKUP and PANEL COMPASS, each its own bit.
   {

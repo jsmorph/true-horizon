@@ -514,8 +514,8 @@ EXPORT("start") void start(uint32_t now, int utcSeconds) {
 EXPORT("pixels") const uint8_t* pixels() {
   return rgba;
 }
-// The other aircraft in the simulator: the four it has of its own, none, or one that comes nearly head on from 5 NM,
-// 300 ft above, and passes. NEARBY TRAFFIC tells of it first, then TRAFFIC.
+// The other aircraft in the simulator: the six it has of its own, none, or those and one that comes nearly head on from
+// 5 NM, 300 ft above, and passes. NEARBY TRAFFIC tells of it first, then TRAFFIC.
 struct Passing {
   double latitude = 0, longitude = 0;
   int track = 0, altitudeFt = 0;
@@ -524,7 +524,7 @@ struct Passing {
 void setTraffic(int which) {
   simTraffic.table = traffic::Table{};
   simTraffic.placed = false;
-  simTraffic.from = which == 1 ? SimTraffic::Fleet : SimTraffic::Given;
+  simTraffic.from = which ? SimTraffic::Fleet : SimTraffic::Given;
   passing.from = 0;
   if (which != 2) return;
   float nose = (isfinite(trueHeadingOf(shown)) ? trueHeadingOf(shown) : 0) + 8;
@@ -541,9 +541,9 @@ void stepPassing(uint32_t now) {
   constexpr int kt = 140;
   double nm = kt * ((now - passing.from) / 3600000.0);
   traffic::Aircraft a;
-  a.icao = 5, a.at = now, a.frames = 1;
+  a.icao = 7, a.at = now, a.frames = 1;
   a.airborne = a.placed = a.hasAltitude = a.hasTrack = a.hasSpeed = true;
-  strcpy(a.call, "SIM505");
+  strcpy(a.call, "SIM707");
   a.latitude = passing.latitude + nm / 60 * cos(passing.track * DEG_TO_RAD);
   a.longitude = passing.longitude + nm / 60 * sin(passing.track * DEG_TO_RAD) / cos(passing.latitude * DEG_TO_RAD);
   a.trackDeg = passing.track, a.speedKt = kt, a.altitudeFt = passing.altitudeFt;
@@ -708,7 +708,7 @@ EXPORT("command") void command(int c, int arg) {
       act(SelectTab, c - '1');
       break;
     case '7': act(OpenSimulator, 0); break;  // The simulator's page, where its settings group was.
-    case 'o': setTraffic(arg); break;  // 0 no other aircraft, 1 the simulator's own four, 2 one that passes close.
+    case 'o': setTraffic(arg); break;  // 0 no other aircraft, 1 the simulator's own six, 2 those and one that passes close.
     // For the page's Faults tab: the panel's own page for a group of faults. The simulator's page with that
     // group's tab chosen, and the sensor in Settings, Systems that the group is set on (SimFaultSystem).
     case 'z':

@@ -101,6 +101,7 @@ async function boot() {
   // director set before that would start from where it last showed the aircraft.
   sim.at = (lat, lon, feet, heading) => {
     p.origin(lat, lon, feet, heading, 0, 0);
+    sim.cmd('o', 1);  // They circle where it is now.
     sim.lastFeet = sim.lastSpeed = null;
     sim.vs = 0;
     sim.fly(1.5, { heading, alt: feet });
@@ -118,7 +119,7 @@ async function boot() {
     console.log("saved", name, "page", p.get(ID.page), "alert", JSON.stringify(sim.text(0)), "feet", Math.round(p.get(ID.feet)),
       "kt", Math.round(p.get(ID.speed)), "hdg", Math.round(p.get(ID.heading)));
   };
-  sim.cmd('o', 0);  // No other aircraft, but where a scene asks for one.
+  sim.cmd('o', 1);  // The simulator's own aircraft, as on the page.
   sim.fly(7);  // Power-on.
   return sim;
 }
@@ -352,7 +353,7 @@ const shots = {
     s.cmd("F");
     s.hold = { heading: 118, alt: 2800 };
     s.fly(6, s.hold);
-    for (const [key, name] of [["2", "aircraft"], ["3", "systems"], ["5", "pod"], ["6", "blackbox"], ["0", "navdata"], ["9", "storage"], ["8", "phone"], ["7", "simulator"], ["U", "menu"]]) {
+    for (const [key, name] of [["1", "flight"], ["2", "aircraft"], ["3", "systems"], ["4", "calibrate"], ["5", "pod"], ["6", "blackbox"], ["0", "navdata"], ["9", "storage"], ["8", "phone"], ["7", "simulator"], ["U", "menu"]]) {
       s.cmd(key);
       s.fly(1.5, s.hold);
       s.save("page-" + name);

@@ -7,7 +7,7 @@ Pods go by mark and the cabin unit by version. Circuit boards keep their own rev
 | | What it is | State | Folder |
 | --- | --- | --- | --- |
 | **Pod MK0** | ESP32 and the pod's modules on a breadboard | Built. The pod firmware runs on it | [Build the hardware](../docs/guides/build-the-hardware.md#sensor-pod) |
-| **Pod MK1** | The same modules in a small printed box, plug-in wiring, USB powered, for testing as one unit | Printed. Same firmware as MK0 | [pod-mk1](pod-mk1/README.md) |
+| **Pod MK1** | The same modules in a small printed box, plug-in wiring, USB powered, for testing as one unit | Built, driven, and taken apart on 2026-12-24: its sensors go into MK1-B | [pod-mk1](pod-mk1/README.md) |
 | **Pod MK1-B** | Removable window pod for the [breakout build](breakout-build/README.md) | Revised 0.14 mm B slide fits at full length. Mount and road tests pending | [pod-mk1b](pod-mk1b/README.md) |
 | **Pod MK2** | Camera flight pod for a wing tie-down with the MK1-B modules, flat battery and a forward camera. No turbine | CAD fit checked, unbuilt | [pod-mk2](pod-mk2/README.md) |
 | **Pod MK3** | Final flight pod. The working plan integrates the sensors on a custom board after MK2 testing | Preliminary outline only | [pod-mk3](pod-mk3/README.md) |

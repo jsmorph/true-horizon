@@ -57,10 +57,11 @@ SITE_URL = "https://true.aero"  # The Pages project's custom domain; https://tru
 # web/data's files and the names the showcase loads them by. The approach pack's name carries its format
 # (ApproachPack.h's version), so a browser that cached an older one never hands it to the panel: change it
 # here and in site/index.html together when the format changes.
-SERVED = {"terrain.bin": "terrain.txt", "airspace.bin": "airspace.txt", "approach.bin": "approach-v3.txt"}
+SERVED = {"terrain.bin": "terrain.txt", "airspace.bin": "airspace.txt", "approach.bin": "approach-v3.txt",
+          "cabin-v2.bin": "cabin-v2.txt"}
 
 # The page's stills (refresh/stills.js): its tour over the Seattle region, and two places with their own.
-SCENES = "display,bugs,director,towers,airspace,airview,engine,valley,pullup,gyros,pages"
+SCENES = "display,bugs,director,towers,airspace,airview,engine,valley,pullup,gyros,traffic,pages"
 PLACES = [("denali", 62.95, 63.40, -151.45, -150.55), ("canyon", 35.95, 36.40, -112.55, -111.85)]
 # The bench's terrain, each around an airport: flat, hills and lakes, mountains. web/data/areas/<name>.bin,
 # served as areas/<name>.txt; the bench's AREAS (site/bench/index.html) names the same files.

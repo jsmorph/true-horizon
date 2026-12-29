@@ -31,6 +31,7 @@ float modelYear();  // PanelActions.h
 NearbyPod displayedPods[3]{};
 bool confirmForgetPhone = false;
 void phoneTab();  // PhoneScreen.h
+inline const traffic::Table& trafficTable(const Shown& s);  // TrafficView.h: those heard, or the simulator's.
 void forgetPhone();
 // The page is laid on one grid (PanelUi.h): the head across the top, the groups in a rail down the
 // left with a hairline at its right edge, and the group's own cells to the right of that line.
@@ -1032,9 +1033,10 @@ SystemLine systemLine(int row, const PodStatus& pod) {
               fix && !trouble ? good : amber};
     }
     case trafficRow: {
-      int n = trafficHeard.count(millis());
-      return {"Traffic", "ADSBee 1421 " DOT " ADS-B receiver", !trafficBaud ? "No feed" : n == 1 ? "1 aircraft" : fmt("%d aircraft", n),
-              !trafficBaud ? "No data" : n ? "Receiving" : "Listening", trafficBaud ? good : faint};
+      int n = trafficTable(shown).count(millis());  // The simulator's own aircraft while it flies, as the TRAFFIC chip counts.
+      bool feed = trafficBaud || shown.sim;
+      return {"Traffic", "ADSBee 1421 " DOT " ADS-B receiver", !feed ? "No feed" : n == 1 ? "1 aircraft" : fmt("%d aircraft", n),
+              !feed ? "No data" : n ? "Receiving" : "Listening", feed ? good : faint};
     }
     case podStaticRow:
       return podPart(PodLink::Pressure, "Pod static", "BMP585 " DOT " on the pitot-static line",
@@ -1388,13 +1390,13 @@ void systemsTab() {
       break;
     case trafficRow: {
       // What the receiver hears, to test it by. The aircraft themselves are on the page its key opens.
-      const traffic::Table& t = trafficHeard;
+      const traffic::Table& t = trafficTable(shown);  // The simulator's own while it flies.
       uint32_t now = millis();
       row("Receiver", trafficBaud ? fmt("Answers at %lu baud", (unsigned long)trafficBaud) : "No answer");
       row("Frames, last second", t.statsAt && now - t.statsAt < 3000 ? fmt("%lu good of %lu", (unsigned long)t.valid, (unsigned long)t.heard) : DASH DASH);
       int placed = 0, heard = t.count(now);
       for (const traffic::Aircraft& b : t.list) placed += t.placed(b, now);
-      row("Aircraft", trafficBaud ? fmt("%d", heard) : DASH DASH);
+      row("Aircraft", trafficBaud || shown.sim ? fmt("%d", heard) : DASH DASH);
       row("With a position", heard ? fmt("%d", placed) : DASH DASH);
       float nm = 0;
       const traffic::Aircraft* a = shown.place ? t.nearest(shown.placeLatitude, shown.placeLongitude, now, nm) : nullptr;
