@@ -18,7 +18,7 @@ struct Font {
   uint16_t count;
   uint8_t size, cap;  // Nominal pixel size and capital height.
 };
-#if defined(TH_PANEL7) && TH_PANEL7 == 2  // The faces for 1024 x 600, under their 5-inch names.
+#if !defined(TH_PANEL7) || TH_PANEL7 == 2  // The faces for 1024 x 600, under their 5-inch names.
 // BarlowSemiCondensed-SemiBold 50 px, 25 glyphs, 7992 bytes
 const uint8_t k40Data[] PROGMEM = {
   0,0,0,4,173,238,199,16,0,0,0,0,0,12,255,244,0,0,0,0,0,0,2,191,

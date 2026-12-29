@@ -2,11 +2,13 @@
 
 True Horizon is an experimental, uncertified prototype that has not been flown. Never use it as a primary reference.
 
-The system has two units: the **cabin unit**, a 5-inch touch panel with its own attitude, pressure, light and GPS sensors, and the **sensor pod**, a breadboard ESP32 with static pressure, pitot airspeed and a laser for height above ground, linked to the panel over Wi-Fi. The panel runs without the pod, and without any sensors at all in its simulator. [The simulator](../systems/simulator.md)
+The system has two units: the **cabin unit**, a touch panel with its own attitude, pressure, light and GPS sensors, and the **sensor pod**, a breadboard ESP32 with static pressure, pitot airspeed and a laser for height above ground, linked to the panel over Wi-Fi. The panel runs without the pod, and without any sensors at all in its simulator. [The simulator](../systems/simulator.md)
 
 **MK0** is the breadboard pod below. **MK1** puts the same modules in a printed test box. [MK1-B](../../hardware/pod-mk1b/README.md) is the removable window prototype. The [MK2 Camera flight pod](../../hardware/pod-mk2/README.md) adds a camera to MK1-B’s separate sensor boards and keeps the same LiPo. The [MK3 Final flight pod](../../hardware/pod-mk3/README.md) is a wireframe pending MK2 tests. Both flight pods are unbuilt.
 
-The cabin unit goes by version. **v0** was the bare panel, **v1** is the printed open tray this guide uses, and **v2** is a 7-inch panel in a closed case with every cabin sensor and its power bank inside, with [a build guide of its own](../../hardware/cabin-unit-v2/BUILD.md). [Hardware designs](../../hardware/README.md)
+The cabin unit goes by version. **v0** was the bare panel, **v1** is a printed open tray around the 5-inch panel, and **v2** is a 7-inch panel in a closed case with every cabin sensor and its power bank inside.
+
+**Build v2, from [its own guide](../../hardware/cabin-unit-v2/BUILD.md).** The 5-inch panel is end of life since 29 December 2026: the firmware is no longer built or tested for it. The cabin unit below is v1, kept as a record. The pod below is current. [Hardware designs](../../hardware/README.md)
 
 ## Parts
 

@@ -31,7 +31,7 @@ Lower-case letters report, upper-case letters and digits drive the screens. Comm
 | `Q` | `PANEL HEAP` (internal memory free, its largest block, the least it has been, and PSRAM free), then `PANEL CACHE` (cache misses a frame since the last `Q`). Send `Q` twice, some seconds apart on one page, and read the second. |
 | `S` | Says the Settings test phrase at the set volume. |
 | `?` | A 200 × 120 RGB565 thumbnail of the screen. |
-| `!` | The full 800 × 480 frame. [Capture it as a PNG](#capturing-frames). |
+| `!` | The full 1024 × 600 frame. [Capture it as a PNG](#capturing-frames). |
 
 **Screens and touch**
 
@@ -114,7 +114,7 @@ When it starts, the pod prints `# True Horizon pod` and its firmware's name ([Ve
 
 ## Capturing frames
 
-`!` sends the frame on screen as a `PANEL ROWS565LE 800 480` line, then for each row a 16-bit count followed by that many 16-bit run-length and colour pairs, or a count of 0 followed by the row's 800 pixels as they are. [tools/Capture-Panel.ps1](../../tools/Capture-Panel.ps1) (Windows) saves it as a PNG, and can send commands first:
+`!` sends the frame on screen as a `PANEL ROWS565LE 1024 600` line, then for each row a 16-bit count followed by that many 16-bit run-length and colour pairs, or a count of 0 followed by the row's 1024 pixels as they are. [tools/Capture-Panel.ps1](../../tools/Capture-Panel.ps1) (Windows) saves it as a PNG, and can send commands first:
 
 ~~~powershell
 .\tools\Capture-Panel.ps1 -Port <panel port> -OutputPath .build/panel.png -Before '3'

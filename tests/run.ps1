@@ -24,7 +24,7 @@ function Invoke-Refused {
     $ErrorActionPreference = 'Continue'
     & python @args *> $null
 }
-$include = @('-I', (Join-Path $root 'tests/host'), '-I', (Join-Path $root 'firmware/libraries/PodLink/src'))
+$include = @('-I', (Join-Path $root 'tests/host'), '-I', (Join-Path $root 'firmware/libraries/PodLink/src'), '-I', (Join-Path $root 'firmware/libraries/CabinV2/src'))
 foreach ($name in 'InstrumentChecks', 'AhrsChecks', 'MagChecks', 'CompassChecks', 'HeadingChecks', 'NavDataChecks', 'GuidanceChecks', 'TawsConformance', 'SimValidation', 'ApproachChecks', 'AirspaceChecks', 'RenderScreens', 'PhoneLinkChecks', 'QrChecks', 'GroundChecks', 'PodChecks', 'CabinV2Checks') {
     $source = Join-Path $root "tests/$name.cpp"
     $exe = Join-Path $out "$name.exe"
@@ -63,18 +63,14 @@ foreach ($name in 'InstrumentChecks', 'AhrsChecks', 'MagChecks', 'CompassChecks'
         if ($LASTEXITCODE) { throw "$name failed" }
     }
 }
-# The same screens and presses laid out for the 7-inch glass, 1024 x 600, each in a folder of its own for its recording: the
-# bench build's, and the cabin unit v2's, which is the one that is flown.
-foreach ($unit in 0, 1) {
-    New-Item -ItemType Directory -Force (Join-Path $out "wide$unit") | Out-Null
-    $exe = Join-Path $out "wide$unit/RenderScreens.exe"
-    $flags = @('-std=c++17', '-D_USE_MATH_DEFINES', '-O1', '-UNDEBUG', '-DTH_PANEL7=2', "-DTH_CABIN2=$unit", '-I', (Join-Path $root 'firmware/libraries/CabinV2/src'), '-o', $exe) + $include + (Join-Path $root 'tests/RenderScreens.cpp')
-    Invoke-Compiler $flags
-    if ($LASTEXITCODE) { throw "RenderScreens failed to build for the 7-inch glass, unit $unit" }
-    Push-Location $root
-    try { & $exe } finally { Pop-Location }
-    if ($LASTEXITCODE) { throw "RenderScreens failed on the 7-inch glass, unit $unit" }
-}
+# The same screens and presses as the bench build has them, a bare panel with no sensors, in a folder of its own for its recording.
+New-Item -ItemType Directory -Force (Join-Path $out 'bench') | Out-Null
+$exe = Join-Path $out 'bench/RenderScreens.exe'
+Invoke-Compiler (@('-std=c++17', '-D_USE_MATH_DEFINES', '-O1', '-UNDEBUG', '-DTH_CABIN2=0', '-o', $exe) + $include + (Join-Path $root 'tests/RenderScreens.cpp'))
+if ($LASTEXITCODE) { throw 'RenderScreens failed to build for the bench' }
+Push-Location $root
+try { & $exe } finally { Pop-Location }
+if ($LASTEXITCODE) { throw 'RenderScreens failed on the bench build' }
 # The terrain store's checksums, between the tool that writes them and the reader the panel has: a small
 # store written as before the sums and read; sealed by tools/terrain.py and read again, every sum checked and
 # every kind of damage found; and the damage that leaves, which the tool's own `verify` must refuse.

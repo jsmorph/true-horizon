@@ -2554,7 +2554,7 @@ inline FlightChips flightChips(const Shown& s) {
   // The pilot's forced landing (offersLandingHere): ice, a mode chosen; a tap on it ends it.
   c.landing = landingHere.on ? "LANDING HERE" : nullptr;
   // Driving, in a car (drivingMode, PanelState.h): never left on in an aircraft unseen. Ice, a mode chosen;
-  // a tap on it ends it. Not sent to the phone, whose chips are the faults'.
+  // a tap on it ends it.
   c.driving = drivingMode ? "DRIVING" : nullptr;
   return c;
 }
@@ -4108,7 +4108,7 @@ void drawClock(const Shown& s, const NavNow& n) {
   row(3, "ETA", utc >= 0 ? clockHm(utc + int32_t(lroundf(toGo * 60))) : none, utc >= 0 ? ink : unset, span, ink);
 }
 // The bottom bar: the Menu key, the clock, the nav panel and the Direct-to key, four sheets over the view. The same,
-// less the clock, on the phone.
+// on the phone, whose clock is shorter where it is narrow.
 GLASS_HOT void drawBar(const Shown& s) {
   bool bar = rowsVisible(barTop, H);
   // At power-on the bar spreads from its middle, and what is written on it follows once it is whole.

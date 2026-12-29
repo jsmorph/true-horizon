@@ -35,8 +35,8 @@ Send a key, then Enter if your terminal needs it. `*` runs all but the direction
 ## 2. The panel firmware
 
 ```
-arduino-cli compile --profile panel --build-property "compiler.cpp.extra_flags=-DTH_PANEL7=2 -DTH_CABIN2=1" --build-property "compiler.S.extra_flags=-DTH_PANEL7=2 -DTH_CABIN2=1" --build-path .build/cabin2 firmware/panel
-arduino-cli upload --profile panel -p COMx --input-dir .build/cabin2 firmware/panel
+arduino-cli compile --profile panel --build-path .build/panel firmware/panel
+arduino-cli upload --profile panel -p COMx --input-dir .build/panel firmware/panel
 ```
 
 Then, in the unit:

@@ -66,7 +66,7 @@ On Windows, `.\tests\run.ps1 -Screens <folder>` also saves every screen `RenderS
    The build stops if any part of your private Wi-Fi key (below) ended up in the program.
 2. Open `http://localhost:8000/bench/` for the bench, or `http://localhost:8000/` for the showcase. The pages load the program with `fetch`, so they must be served, not opened from disk.
 
-The page shows the 800 × 480 display. Use the mouse as a finger. Beside it:
+The page shows the 7-inch panel's 1024 × 600 display. Use the mouse as a finger. Beside it:
 
 | Group | What it does |
 | --- | --- |
@@ -85,7 +85,7 @@ You need the cabin panel and the sensor pod wired as in [Hardware](build-the-har
 
 | Device | Sketch | Profile | Build folder | USB connection |
 | --- | --- | --- | --- | --- |
-| Cabin panel, Elecrow CrowPanel Advanced 5-inch (ESP32-P4) | `firmware/panel` | `panel` | `.build/panel` | The panel's **USB-C UART0** socket |
+| Cabin panel, Elecrow CrowPanel Advanced 7-inch (ESP32-P4) | `firmware/panel` | `panel` | `.build/panel` | The panel's **USB-C UART0** socket |
 | Sensor pod, ELEGOO ESP32 | `firmware/pod` | `pod` | `.build/pod` | The ESP32 board's USB socket |
 
 Each sketch's `sketch.yaml` pins the board core (esp32 3.3.4 for the panel, 3.3.13 for the pod) and the library versions. Arduino CLI installs them on the first build, which downloads a large toolchain.

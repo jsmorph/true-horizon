@@ -109,7 +109,7 @@ struct Font {{
   uint8_t size, cap;  // Nominal pixel size and capital height.
 }};
 """
-body = f"""#if defined(TH_PANEL7) && TH_PANEL7 == 2  // The faces for 1024 x 600, under their 5-inch names.
+body = f"""#if !defined(TH_PANEL7) || TH_PANEL7 == 2  // The faces for 1024 x 600, under their 5-inch names.
 {wide}
 #else
 {narrow}

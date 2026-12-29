@@ -4,6 +4,8 @@ What the panel's hardware rewards and punishes, for whoever speeds it up next. T
 
 ## Frame times
 
+These are the 5-inch panel's, which is end of life. [The 7-inch panel's](#the-7-inch-build) are below; the lessons about the chip hold for both.
+
 | Page | Frame | Frames a second |
 | --- | --- | --- |
 | Flight display over terrain | 58 ms | 16 |

@@ -107,13 +107,13 @@ A pilot directs the work and uses artificial intelligence to write software. [Ho
 
 | Part | State |
 | --- | --- |
-| Panel firmware (ESP32-P4, 7-inch and 5-inch CrowPanel) | Runs on the bench and on the road. The 5-inch build has run with live cabin and pod sensors, the 7-inch build with its cabin sensors only: no pod is paired with it yet. |
+| Panel firmware (ESP32-P4, 7-inch CrowPanel) | Runs on the bench and on the road with its cabin sensors. No pod is paired with it yet: live pod readings have been seen on the 5-inch panel only. |
 | Sensor pod MK0 (breadboard) and MK1 (printed box) | Built. Static pressure, airspeed and laser height over Wi-Fi. |
 | [MK1-B window pod](hardware/pod-mk1b/README.md) and [breakout build](hardware/breakout-build/README.md) | Revised full-length slide fits. [Bench firmware](firmware/pod-mk1b/README.md) tested on the bare controller. Sensors still unwired. |
 | [MK2 Camera flight pod](hardware/pod-mk2/README.md) | Wing tie-down concept using MK1-B’s separate boards and 3000 mAh battery, plus a forward camera. CAD fit checked. Unbuilt. |
 | [MK3 Final flight pod](hardware/pod-mk3/README.md) | Wireframe only. The circuit board and body will follow MK2 testing. |
 | [Cabin unit v2](hardware/cabin-unit-v2/README.md) (7-inch, closed case, slide-in power bank) | Built and in use on the bench and on the road. |
-| Cabin case v1 (5-inch, open tray) | Built, replaced by v2. |
+| Cabin case v1 (5-inch, open tray) | End of life. Built, replaced by v2 and taken apart. The firmware is no longer built or tested for the 5-inch panel. |
 | Traffic from other aircraft’s ADS-B | On trial in the v2 unit. The caution has been flown only in the simulator. |
 | Android app ([app/android](app/android/README.md)) | Builds and runs. A real phone paired with a panel and took its stream on the bench. Everything else is measured on emulators. |
 | Radio navigation and landing aids | Not built. [radio navigation](docs/systems/navigation/radio-navigation.md) |
@@ -151,7 +151,7 @@ Two units, built from parts you can buy, in printed cases.
 
 | Folder | What is in it |
 | --- | --- |
-| [firmware/panel](firmware/panel) | The flight display: an Arduino sketch for the Elecrow CrowPanel Advanced 5-inch (ESP32-P4) |
+| [firmware/panel](firmware/panel) | The flight display: an Arduino sketch for the Elecrow CrowPanel Advanced 7-inch (ESP32-P4) |
 | [firmware/pod](firmware/pod) | The sensor pod (ESP32) |
 | [firmware/libraries/PodLink](firmware/libraries/PodLink) | The link format the two share, and the version both carry |
 | [app/android](app/android/README.md) | The Android app, over [the phone link](docs/systems/phone-link.md) |

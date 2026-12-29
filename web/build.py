@@ -49,7 +49,7 @@ FILAMENT_URL = f"https://github.com/google/filament/releases/download/v{FILAMENT
 FILAMENT_SHA256 = "84509ea546c22deac239efd0af929db9c9881dc00923890a8efdd02c9044813d"
 # Which panel the pages show (firmware/panel/Board.h): the cabin unit v2, 1024 x 600. site/runtime.js, both pages and
 # refresh/stills.js hold the same size.
-PANEL = ["-DTH_PANEL7=2", "-DTH_CABIN2=1", "-I", os.path.join(ROOT, "firmware", "libraries", "CabinV2", "src")]
+PANEL = ["-I", os.path.join(ROOT, "firmware", "libraries", "CabinV2", "src")]
 SECRET = os.path.join(ROOT, "firmware", "libraries", "PodLink", "src", "PodLinkSecret.h")
 PAGES_PROJECT = "true-horizon"
 SITE_URL = "https://true.aero"  # The Pages project's custom domain; https://true-horizon.pages.dev serves the same.

@@ -211,7 +211,7 @@ tools/flights.sh summary                       # the last run's alerts, short al
 or by hand:
 
 ```
-g++ -std=c++17 -O1 -I tests/host -I firmware/libraries/PodLink/src -o .build/Flights tests/Flights.cpp
+g++ -std=c++17 -O1 -I tests/host -I firmware/libraries/PodLink/src -I firmware/libraries/CabinV2/src -o .build/Flights tests/Flights.cpp
 .build/Flights <folder holding terrain/ | region file> [<picture folder> | -] [<folder holding approach/> | -]
                [only=<name>,<name>] [jobs=<n>] [timeline=<folder>] [list]
 python tools/screens.py <picture folder> <png folder>
