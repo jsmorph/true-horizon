@@ -243,7 +243,7 @@ int main() {
   const uint8_t busy[8] = {3, 0, 0, 0, 0, 0, 0x61, 0xde};
   assert(!setup.take(busy, 0x61, 0xdc));
 
-  // Proves SNS-191.
+  // Proves SNS-201.
   // A barometer that repeats itself is no barometer, until its reading moves again.
   PressureRepeat repeat;
   for (unsigned i = 0; i < 400; i++) assert(!repeat.add(6400000 + i / 5));  // Five times running is only quiet.

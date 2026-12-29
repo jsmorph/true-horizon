@@ -162,7 +162,7 @@ int main() {
     nowhere.start();
     swing(nowhere, car, 0, 365, 6, 0, 0, true);
     assert(nowhere.fit(fit) == Swing::NoModel && !fit.valid());
-    // Proves SNS-186.
+    // Proves SNS-196.
     // A sensor with no offset of its own does without a position: the bearings as good, level and tilted a
     // little, and the calibration says its world's field was measured. A magnet's field is not the Earth's.
     {

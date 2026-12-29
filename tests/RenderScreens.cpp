@@ -976,7 +976,7 @@ void gpsScenes() {
   runFor(9000);
   show();
   assert(shown.placeSource == PositionSource::Gps && !alerts.text);
-  // Proves SNS-187.
+  // Proves SNS-197.
   // The receiver's warning while the fix stands, on many satellites and good to 2 m: nothing is told, the chip stays
   // quiet, and the GPS page alone gives the figure.
   gps.jamming = 2, gps.horizontalAccuracyM = 2;
@@ -2482,7 +2482,7 @@ void settingsScenes() {
     shakeDeg = 12;
     wait(levelGiveUpMs + 100);
     assert(gesture == Idle && strstr(alignmentNote, "kept moving"));
-    // Proves SNS-185.
+    // Proves SNS-195.
     // At power-on the level is taken by itself, for the session, once the unit has been still for 3 s, with none
     // saved. Never over a saved one, however the unit lies, nor once it has moved.
     {
@@ -10132,7 +10132,7 @@ void cabinAloneScenes() {
     positionKeeper.onHeading = was;
   }
   simSensors.faults.gps = false;
-  // Proves SNS-191.
+  // Proves SNS-201.
   // Proves ALR-217.
   // The one barometer stuck: its altitude goes within seconds, and does not stand through a climb.
   aloneSim(3000, 60);

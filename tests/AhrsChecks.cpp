@@ -987,7 +987,7 @@ int main() {
     CHECK(blank < .1f && worst < 3);
   }
 
-  // Proves SNS-190.
+  // Proves SNS-200.
   // The receiver indoors, on echoes: a 3D fix whose speed wanders to 60 kt and back while the unit lies still, with
   // the receiver's own estimate of its error at 4 kt and more (28 December 2026). None of it reaches the horizon.
   // Ungated the nose was drawn up and down by several degrees; and a good receiver's speed goes on being used.
@@ -1032,7 +1032,7 @@ int main() {
     CHECK(at(7400, NAN));
   }
 
-  // Proves SNS-192, SNS-193.
+  // Proves SNS-202, SNS-203.
   // No airspeed, as in the cabin unit flown by itself: the filter, the heading's reference and the speed given to the
   // filter, each fed by the others, through turns in a wind and with the GPS lost in one. 100 kt true, level turns.
   {
@@ -1140,7 +1140,7 @@ int main() {
     s.update(in, 5000);
     CHECK(isnan(s.knots));  // On the ground a poor speed is none.
   }
-  // Proves SNS-196.
+  // Proves SNS-206.
   // A chip stuck on one reading, with a correction taken off that moves with its temperature: counted as the chip gave
   // it, the attitude goes within a second and a half.
   {
@@ -1163,7 +1163,7 @@ int main() {
     }
     CHECK(stuckAt && last >= stuckAt && last - stuckAt <= 1500);
   }
-  // Proves SNS-194.
+  // Proves SNS-204.
   // Driven off before it had rested, its gyro 0.8 deg/s out on each axis: the filter learns the error while it moves, and at the
   // first stop the rest is found and taken off. Both at once tilted the horizon 5 degrees; now the filter gives its own back.
   {

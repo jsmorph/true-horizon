@@ -153,7 +153,7 @@ void biasChecks() {
   check(near(b.bias[2], error[2], .02f * degree), "nor with the speed lost");
   run(b, 60, slow, NAN);
   check(near(b.bias[2], error[2], .02f * degree), "nor a slow one");
-  // Proves SNS-195.
+  // Proves SNS-205.
   // As quiet as a rest and slow enough to pass for one: 1.9 degrees of bank at 100 kt.
   const float slower[3] = {error[0], error[1], error[2] - .4f * degree};
   run(b, 60, slower, NAN);
@@ -184,8 +184,8 @@ void biasChecks() {
   check(!shaken.table.known(), "a stored value that cannot be right is refused");
 }
 
-// Proves SNS-188.
-// Proves part of SNS-189.
+// Proves SNS-198.
+// Proves part of SNS-199.
 // The rates are what this panel's own sensor read at rest on 25 December 2026: indoors, and out in the cold.
 void warmthChecks() {
   std::mt19937 random(11);

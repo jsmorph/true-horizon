@@ -138,7 +138,7 @@ The tests were matched to the rules on 2026-12-10. About 200 small tests were wr
 <!-- trace:start -->
 | System | Requirements | Proven by the desktop checks | Proven only by a test run by hand | Proven in part | No test | Next number |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Sensors](../systems/sensors.md) | 193 | 111 | 0 | 62 | 20 | SNS-197 |
+| [Sensors](../systems/sensors.md) | 193 | 111 | 0 | 62 | 20 | SNS-207 |
 | [Alerting](../systems/alerting.md) | 210 | 156 | 2 | 41 | 11 | ALR-222 |
 | [Navigation: airspace](../systems/navigation/airspace.md) | 51 | 33 | 1 | 8 | 9 | ASP-052 |
 | [Traffic](../systems/traffic.md) | 22 | 22 | 0 | 0 | 0 | TFC-023 |

@@ -99,7 +99,7 @@ The rules are on [Sensors](../systems/sensors.md).
 | SNS-164 | In part | The comparison is tested; that pod.ino and CabinSensors.cpp reset the sensor and refuse the reading is not built by the desktop checks. Needs the real pod: `b!` over its USB, and the pressure must come back by itself. |
 | SNS-165 | In part | `AhrsChecks` holds that the helper takes every frame waiting up to its cap; that CabinSensors.cpp's task calls it is not built by the desktop checks. Needs the real panel: over a drive with the terrain shown, the log's `HLTH` buffer count (`Full`) should stay near zero. |
 | SNS-169 | In part | `GuidanceChecks` holds the request and the reading of the receiver's report, the spoiled frames counted and the minute's line; that CabinGps.cpp turns NMEA off and asks once a second is not built by the desktop checks. Needs the real panel: `n` over USB, the NMEA count standing still and the report's age under 2 s; then, on a drive, the receiver's reports reaching the panel over 99 % of the time. |
-| SNS-189 | In part | That the panel stores what was learned and finds it again after a power-off (firmware/panel/CabinMotion2.h). Needs the real panel. |
+| SNS-199 | In part | That the panel stores what was learned and finds it again after a power-off (firmware/panel/CabinMotion2.h). Needs the real panel. |
 
 ## Alerting
 
