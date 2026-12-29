@@ -47,6 +47,9 @@ APP_WEB = os.path.join(WEB, "app")
 FILAMENT = "1.81.1"
 FILAMENT_URL = f"https://github.com/google/filament/releases/download/v{FILAMENT}/filament-v{FILAMENT}-web.tgz"
 FILAMENT_SHA256 = "84509ea546c22deac239efd0af929db9c9881dc00923890a8efdd02c9044813d"
+# Which panel the pages show (firmware/panel/Board.h): the cabin unit v2, 1024 x 600. site/runtime.js, both pages and
+# refresh/stills.js hold the same size.
+PANEL = ["-DTH_PANEL7=2", "-DTH_CABIN2=1", "-I", os.path.join(ROOT, "firmware", "libraries", "CabinV2", "src")]
 SECRET = os.path.join(ROOT, "firmware", "libraries", "PodLink", "src", "PodLinkSecret.h")
 PAGES_PROJECT = "true-horizon"
 SITE_URL = "https://true.aero"  # The Pages project's custom domain; https://true-horizon.pages.dev serves the same.
@@ -57,7 +60,7 @@ SITE_URL = "https://true.aero"  # The Pages project's custom domain; https://tru
 SERVED = {"terrain.bin": "terrain.txt", "airspace.bin": "airspace.txt", "approach.bin": "approach-v3.txt"}
 
 # The page's stills (refresh/stills.js): its tour over the Seattle region, and two places with their own.
-SCENES = "display,bugs,director,towers,airspace,airview,engine,valley,pullup,pages"
+SCENES = "display,bugs,director,towers,airspace,airview,engine,valley,pullup,gyros,pages"
 PLACES = [("denali", 62.95, 63.40, -151.45, -150.55), ("canyon", 35.95, 36.40, -112.55, -111.85)]
 # The bench's terrain, each around an airport: flat, hills and lakes, mountains. web/data/areas/<name>.bin,
 # served as areas/<name>.txt; the bench's AREAS (site/bench/index.html) names the same files.
@@ -86,7 +89,7 @@ def zig(flags):
 def compile_program(check):
     os.makedirs(BUILD, exist_ok=True)
     source = os.path.join(WEB, "WebPanel.cpp")
-    common = ["-std=c++17", "-Wall", "-Wno-unused-function",
+    common = ["-std=c++17", "-Wall", "-Wno-unused-function", *PANEL,
               "-I", os.path.join(ROOT, "tests", "host"), "-I", os.path.join(ROOT, "firmware", "libraries", "PodLink", "src")]
     if check:
         exe = os.path.join(BUILD, "WebPanelCheck" + (".exe" if os.name == "nt" else ""))
@@ -243,16 +246,16 @@ def assemble(app):
 
 
 def assemble_nxi(local_charts):
-    """The G1000 NXi simulator (sim-nxi/) at /g1000nxi-sim/, built by its own script into .build/web."""
+    """The G1000 NXi simulator (sim-nxi/) at /g1000nxi-sim/, built by its own script into .build/web. For a local
+    build only: --deploy leaves it out."""
     script = os.path.join(ROOT, "sim-nxi", "build.py")
     if not os.path.exists(os.path.join(ROOT, "sim-nxi", "node_modules", ".bin", "esbuild")):
         say("No sim-nxi/node_modules (npm install in sim-nxi): the site goes without /g1000nxi-sim/")
-        return False
+        return
     command = [sys.executable, script]
     if not local_charts:
         command.append("--no-local-charts")
     run(command, "The G1000 NXi simulator")
-    return True
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -299,7 +302,7 @@ def deploy():
 def check_publish_inputs():
     """A local build may include work in progress. Never deploy from one."""
     run([sys.executable, os.path.join(ROOT, "tools", "check_private.py"), "--staged"], "Privacy check")
-    paths = ["web/site", "web/data", "sim-nxi/site", "sim-nxi/data", "app/android/app/src/main/assets"]
+    paths = ["web/site", "web/data", "app/android/app/src/main/assets"]
     # No --exclude-standard here. An ignored file in a copied directory is private too.
     if subprocess.check_output(["git", "ls-files", "--others", "-z", "--", *paths], cwd=ROOT):
         sys.exit("Untracked files in public asset folders. Deploy from a clean checkout.")
@@ -333,10 +336,10 @@ def main():
     if args.refresh:
         refresh(args)
     assemble(app)
-    if not assemble_nxi(local_charts=not (args.deploy or args.check)) and args.deploy:
-        sys.exit("Not deploying without /g1000nxi-sim/: npm install in sim-nxi first")
     if args.deploy:
         deploy()
+    else:
+        assemble_nxi(local_charts=not args.check)
     if args.serve:
         serve(args.port)
 

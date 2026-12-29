@@ -297,6 +297,7 @@ void airspaceCost(const char* name, double latitude, double longitude, float alt
 void airspaceFlight(const char* name, double latitude, double longitude, float altitudeFt, float magnetic, const char* says,
                     void (*before)() = nullptr) {
   liveCruise();
+  attitudeChain = AttitudeChain{};  // The attitude is set here, not read: which sensor the scene before was on is not this one's.
   gps.latitude = latitude;
   gps.longitude = longitude;
   gps.altitudeFt = altitudeFt;
@@ -1225,6 +1226,7 @@ int main(int argc, char** argv) {
   frame = memory + guard;
   loadPanelSettings();
   frameRate = 42;
+  trafficBaud = 1000000;  // The cabin unit v2's receiver answers, and hears nobody.
   terrain::base = terrainpack::store.base;
   unsigned runways = 0;
   terrain::runways = static_cast<const terrain::Runway*>(terrainpack::loadRunways(runways));
@@ -1590,8 +1592,8 @@ int main(int argc, char** argv) {
   // The panel's second core takes strips off the same counter: the same frame, pixel for pixel.
   {
     std::vector<uint16_t> alone(frame, frame + W * H);
-    terrain::helpStart = [](int l, int t, int r, int b) {
-      terrain::helped = {l, t, r, b, 0, 0};
+    terrain::helpStart = [](const terrain::Fill& f) {
+      terrain::helped = f;
       terrain::fillStrips(terrain::helped, 0);
     };
     terrain::helpWait = [] {};

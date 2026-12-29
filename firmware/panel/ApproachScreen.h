@@ -1,5 +1,7 @@
 #pragma once
+#ifndef __wasm__
 #include <mutex>
+#endif
 // Instrument approaches from the card (approach/approaches.bin, made by tools/plates/pack.py).
 // No chart is ever drawn. What a pilot needs off the plate is read from it and shown as text: the
 // approaches an airport has, the minimums for this aircraft's category, the missed approach, the
@@ -447,11 +449,13 @@ const approach::Procedure* builtFinal(const approachpack::Airport& a, unsigned k
   static int airport = -1, approachIndex = -1;
   static uint32_t packOpen = 0;
   static bool ok = false;
-  if (!store) store = static_cast<approach::Procedure*>(psram::take(sizeof(approach::Procedure)));
-  if (!store || !a.block || k >= a.block->approaches) return nullptr;
+#ifndef __wasm__  // The web panel has one drawer, and no threads.
   // Both drawers may ask first in the same band's time: one builds, the other waits for it.
   static std::mutex building;
   std::lock_guard<std::mutex> one(building);
+#endif
+  if (!store) store = static_cast<approach::Procedure*>(psram::take(sizeof(approach::Procedure)));
+  if (!store || !a.block || k >= a.block->approaches) return nullptr;
   if (airport == int(a.index) && approachIndex == int(k) && packOpen == approachpack::closings) return ok ? store : nullptr;
   new (store) approach::Procedure();
   const approachpack::Approach& p = a.approaches[k];

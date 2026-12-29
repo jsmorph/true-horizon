@@ -958,6 +958,14 @@ const char* podWord(const char* flag) {
     if (!strcmp(flag, w[0])) return w[1];
   return flag;
 }
+// The panel's own attitude sensor and compass, by name.
+#if TH_CABIN2
+#define CABIN_GYRO "ISM330DHCX"
+#define CABIN_COMPASS "MMC5983MA"
+#else
+#define CABIN_GYRO "BNO085"
+#define CABIN_COMPASS "BNO085"
+#endif
 struct SystemLine {
   const char *name, *part, *value, *status;
   uint16_t colour;
@@ -985,14 +993,21 @@ SystemLine systemLine(int row, const PodStatus& pod) {
   };
   switch (row) {
     case attitudeRow:
-      return {"Attitude", TH_CABIN2 ? "ISM330DHCX " DOT " gyro and accelerometer, cabin filter" : "BNO085 " DOT " gyro and accelerometer, cabin filter",
+      return {"Attitude",
+              !attitudeChain.podExpected                      ? CABIN_GYRO " " DOT " gyro and accelerometer, cabin filter"
+              : attitudeChain.source == AttitudeChain::Pod    ? "Pod's ICM-45686 " DOT " panel's " CABIN_GYRO " as backup"
+              : attitudeChain.source == AttitudeChain::Panel  ? "Panel's " CABIN_GYRO " " DOT " standing in for the pod's"
+                                                              : "Pod's ICM-45686 " DOT " panel's " CABIN_GYRO,
               pose ? fmt("Bank %.0f" DEG " " DOT " Pitch %s%.0f" DEG, fabsf(cabin.bank),
                          lroundf(cabin.pitch) < 0 ? MINUS : lroundf(cabin.pitch) > 0 ? "+" : "", fabsf(cabin.pitch))
                    : "No feed",
               pose ? "Receiving" : "No data", pose ? good : amber};
     case compassRow: {
       bool magnetic = cabinHeading.source == NorthRef::Magnetic, any = isfinite(cabinHeading.degrees);
-      return {"Compass", TH_CABIN2 ? "MMC5983MA " DOT " magnetometer" : "BNO085 " DOT " magnetometer",
+      return {"Compass",
+              !attitudeChain.compassExpected                  ? CABIN_COMPASS " " DOT " magnetometer"
+              : attitudeChain.compass == AttitudeChain::Pod   ? "Pod's RM3100 " DOT " panel's " CABIN_COMPASS " as backup"
+                                                              : "Panel's " CABIN_COMPASS " " DOT " standing in for the pod's",
               any ? fmt("%s" DEG " %s", heading3(cabinHeading.degrees), cabinHeading.label()) : "No bearing",
               cabinHeading.disagreement ? "Bearings disagree" : magnetic ? "Magnetic" : any ? "Not calibrated" : "No data",
               magnetic ? good : amber};
@@ -1280,7 +1295,16 @@ void systemsTab() {
       if (!TH_CABIN2) row("Linear acceleration, m/sÂ²", vector3(cabin.linear, cabin.linearAt, 2));
       if (!TH_CABIN2) row("Gravity, m/sÂ²", vector3(cabin.gravity, cabin.gravityAt, 2));
       row("Turn compensation", cabin.ahrsSpeed > 0 ? fmt("%.0f kt along the nose", cabin.ahrsSpeed / .514444f) : "No speed");
-      row("Accelerometer trust", fmt("%.2f", cabin.ahrsTrust));
+      // With a pod that has a gyro: how far apart the two sources are, and which is not believed.
+      if (attitudeChain.podExpected)
+        row("Pod and panel apart",
+            attitudeChain.podDoubted     ? "Pod's doubted"
+            : attitudeChain.panelDoubted ? "Panel's doubted"
+            : isfinite(attitudeChain.apart) ? fmt("%.1f" DEG, attitudeChain.apart)
+                                            : "Only one",
+            attitudeChain.podDoubted || attitudeChain.panelDoubted || !isfinite(attitudeChain.apart) ? amber : ink);
+      else
+        row("Accelerometer trust", fmt("%.2f", cabin.ahrsTrust));
       if (!TH_CABIN2) row("BNO085 fusion", freshSample(cabin.bnoAt, 500) ? fmt("%+.1f" DEG "  %+.1f" DEG, cabin.bnoBank, cabin.bnoPitch) : "No feed");
       // The cross-check (GpsAttitude.h): the bank GPS velocity gives, and how far the shown one is from it.
       row("Bank from GPS velocity",
@@ -1584,8 +1608,17 @@ void observeLevel() {
   logNote("PANEL MOUNT level taken %.1f s after the tap: attitude read pitch %+.1f bank %+.1f before it, accelerometer weight %.2f",
           (now - levelStartedAt) * .001f, hand.pitch, hand.bank, cabin.ahrsTrust);
   mount.level(levelSteady.pose());
+  // The pod's gyro on the same level, from its frame of this moment. The aircraft is still, so both feel gravity
+  // alone. Not heard, the pod keeps the level it had, or none, and is then not a source of attitude.
+  const PodStatus pod = readPodStatus();
+  if (pod.has(PodLink::Attitude)) {
+    const int16_t* p = pod.attitude.pose;
+    podMount.level(Rotation{p[0] / 32767.f, p[1] / 32767.f, p[2] / 32767.f, p[3] / 32767.f});
+    bool kept = prefsReady && prefs.putBytes("mount_pod", &podMount, sizeof(podMount)) == sizeof(podMount);
+    logNote("PANEL MOUNT pod level taken%s", kept ? "" : ", not stored");
+  }
   gesture = Idle;
-  alignmentNote = "Level saved.";
+  alignmentNote = pod.has(PodLink::Attitude) ? "Level saved, panel and pod." : "Level saved.";
   storeMount("level");
 }
 void observeGesture() {

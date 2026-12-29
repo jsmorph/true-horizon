@@ -96,8 +96,8 @@ inline void rowsPlain(Rows* t, int width) {
     if (x1 > t->to) x1 = t->to;
     if (x0 < x1) {
       int start = x0 & ~7;
-      Run run{int16_t(uint32_t(t->r) + uint32_t(t->dr) * start >> 7), int16_t(uint32_t(t->g) + uint32_t(t->dg) * start >> 8),
-              int16_t(uint32_t(t->b) + uint32_t(t->db) * start >> 7), t->d[0], t->d[1], t->d[2], t->s[0], t->s[1], t->s[2]};
+      Run run{int16_t((uint32_t(t->r) + uint32_t(t->dr) * start) >> 7), int16_t((uint32_t(t->g) + uint32_t(t->dg) * start) >> 8),
+              int16_t((uint32_t(t->b) + uint32_t(t->db) * start) >> 7), t->d[0], t->d[1], t->d[2], t->s[0], t->s[1], t->s[2]};
       runPlain(t->line + start, ((x1 - 1) >> 3) - (start >> 3) + 1, &run, dither + 2 * (t->y & 3), from + (x0 & 7), upTo + ((x1 - 1) & 7));
     }
     t->left += t->leftStep, t->right += t->rightStep;

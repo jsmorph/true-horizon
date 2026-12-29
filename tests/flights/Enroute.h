@@ -407,7 +407,7 @@ void cedarHill() {
     pilot.heading = toMast();
     float nm = float(
         directLeg(simLatitudeNow(), simLongitudeNow(), tallest->latitude, tallest->longitude).nauticalMiles);
-    if (alerts.text && !first) {
+    if (alerts.text && !first && strcmp(alerts.text, "NEARBY TRAFFIC")) {
       first = alerts.text, nmAtAlert = nm;
       fly(1);
       snap("warning");

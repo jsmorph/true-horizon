@@ -177,6 +177,14 @@ bool beginBands() {
 // unfinished and must not be shown.
 void sampleTouch();  // Below: between the bands, a quick tap is still seen.
 bool touchUrgent();
+int bandBuffersHeld() {
+#if TH_PANEL7 == 2
+  return drawers::buffersHeld;
+#else
+  return 2;
+#endif
+}
+
 #if TH_PANEL7 == 2
 uint16_t* bandsTarget = nullptr;
 // Both cores run this at once (Drawers.h), the main loop's also looking at the glass between its bands.
@@ -1179,11 +1187,16 @@ void serviceUsb(uint32_t now) {
     case 'N': act(OpenMap, 0); break;  // The moving map.
     case 'u': usbdisk::start(); break;  // The panel's own USB port, for an upload over it (UsbDisk.h).
     case 'Q': {  // Internal memory: what is free, the largest block, and the least there has been.
+#if TH_PANEL7 == 2
+      const TaskHandle_t helper = drawers::helper;
+#else
+      const TaskHandle_t helper = nullptr;  // One core draws.
+#endif
       multi_heap_info_t dma, internal;
       heap_caps_get_info(&dma, MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA);
       heap_caps_get_info(&internal, MALLOC_CAP_INTERNAL);
       Serial.printf("PANEL STACK loop_least_free=%u drawer_least_free=%u\n", unsigned(uxTaskGetStackHighWaterMark(nullptr)),
-                    unsigned(drawers::helper ? uxTaskGetStackHighWaterMark(drawers::helper) : 0));
+                    unsigned(helper ? uxTaskGetStackHighWaterMark(helper) : 0));
       Serial.printf("PANEL HEAP dma_free=%u dma_largest=%u dma_least=%u dma_used=%u dma_blocks=%u/%u internal_free=%u psram_free=%u\n",
                     unsigned(dma.total_free_bytes), unsigned(dma.largest_free_block), unsigned(dma.minimum_free_bytes),
                     unsigned(dma.total_allocated_bytes), unsigned(dma.free_blocks), unsigned(dma.total_blocks),
@@ -1492,7 +1505,7 @@ void loop() {
           "battery", "bootline", "usbdisk", "cardtick", "underrun", "status", "delay"};
       static uint32_t refreshes = 0, refreshAt = 0;
       Serial.printf("PANEL LOOP refresh=%.1f buffers=%d", (vsyncCount - refreshes) * 1000.f / fmaxf(1, millis() - refreshAt),
-                    TH_PANEL7 == 2 ? drawers::buffersHeld : 2);
+                    bandBuffersHeld());
       refreshes = vsyncCount, refreshAt = millis();
       for (int i = 0; i < 40; i++)
         if (steps[i] && loopSpent[i] > drawCount * 50) Serial.printf(" L%s=%.2f", steps[i], loopSpent[i] / 1000.f / drawCount);

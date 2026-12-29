@@ -2043,7 +2043,12 @@ void drawMap() {
     drawMapKeys();
     // In the keys' row, in the room between what the profile is cut along and the view keys:
     // the profile's own words are under it.
-    drawAlerts(dp(8), (dp(176) + mapMiniX - dp(8)) / 2);
+    // An advisory's line would cover the start of theirs, though, and ground above the path is worth more: it goes
+    // to the foot, where the other pages have theirs.
+    if (alerts.level == PanelAlerts::Advisory && (m.state == Below || m.state == Tight))
+      drawPageAlert();
+    else
+      drawAlerts(dp(8), (dp(176) + mapMiniX - dp(8)) / 2);
     mapTimes.rest += micros() - t1;
     return;
   }

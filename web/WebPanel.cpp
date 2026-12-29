@@ -34,6 +34,7 @@ bool selectPod(const char* id) {
 bool requestPitotZero() {
   return true;
 }
+void doubtPodAirspeed(bool) {}
 // The phone link's random numbers (PhoneLink.h): the same every run here, so what is drawn and
 // checked does not change. Only the panel's own are secret.
 uint32_t phoneRandom() {
@@ -513,6 +514,49 @@ EXPORT("start") void start(uint32_t now, int utcSeconds) {
 EXPORT("pixels") const uint8_t* pixels() {
   return rgba;
 }
+// The other aircraft in the simulator: the four it has of its own, none, or one that comes nearly head on from 5 NM,
+// 300 ft above, and passes. NEARBY TRAFFIC tells of it first, then TRAFFIC.
+struct Passing {
+  double latitude = 0, longitude = 0;
+  int track = 0, altitudeFt = 0;
+  uint32_t from = 0, sent = 0;  // 0: not flying.
+} passing;
+void setTraffic(int which) {
+  simTraffic.table = traffic::Table{};
+  simTraffic.placed = false;
+  simTraffic.from = which == 1 ? SimTraffic::Fleet : SimTraffic::Given;
+  passing.from = 0;
+  if (which != 2) return;
+  float nose = (isfinite(trueHeadingOf(shown)) ? trueHeadingOf(shown) : 0) + 8;
+  passing.latitude = simLatitudeNow() + 5 * cosf(nose * DEG_TO_RAD) / 60;
+  passing.longitude = simLongitudeNow() + 5 * sinf(nose * DEG_TO_RAD) / 60 / cos(simLatitudeNow() * DEG_TO_RAD);
+  passing.track = int(fmodf(nose + 180 + 360, 360));
+  passing.altitudeFt = int(altitudeTape.value) + 300;
+  passing.from = millis();
+  passing.sent = 0;
+}
+void stepPassing(uint32_t now) {
+  if (!passing.from || (passing.sent && now - passing.sent < 1000)) return;
+  passing.sent = now;
+  constexpr int kt = 140;
+  double nm = kt * ((now - passing.from) / 3600000.0);
+  traffic::Aircraft a;
+  a.icao = 5, a.at = now, a.frames = 1;
+  a.airborne = a.placed = a.hasAltitude = a.hasTrack = a.hasSpeed = true;
+  strcpy(a.call, "SIM505");
+  a.latitude = passing.latitude + nm / 60 * cos(passing.track * DEG_TO_RAD);
+  a.longitude = passing.longitude + nm / 60 * sin(passing.track * DEG_TO_RAD) / cos(passing.latitude * DEG_TO_RAD);
+  a.trackDeg = passing.track, a.speedKt = kt, a.altitudeFt = passing.altitudeFt;
+  simTraffic.table.keep(a);
+}
+// The panel's own power and its ADS-B receiver, for Settings, Systems: on USB with nothing in the battery socket, as
+// the cabin unit v2 is on its power bank, and a receiver that answers.
+void feedBoard(uint32_t now) {
+  if (boardPower.at && now - boardPower.at < 5000) return;
+  constexpr uint8_t block[BoardPower::blockBytes] = {0xA5, 0x0C, 0, 0, 0x94, 0x11, 0, 0, 100, 0, 0};  // 3,237 and 4,500 mV.
+  boardPower.take(block, now);
+  trafficBaud = 1000000;
+}
 // One pass of the sketch's loop().
 EXPORT("tick") void tick(uint32_t now) {
   if (!now) now = 1;
@@ -531,6 +575,8 @@ EXPORT("tick") void tick(uint32_t now) {
     }
     flight.step(dt);
   }
+  if (!paused) stepPassing(now);
+  feedBoard(now);
   // The instruments read the bench's reports, or the simulator's sensors', as the panel's loop does.
   takeReadings(now);
   region::impact = flight.crashed;
@@ -605,6 +651,15 @@ void inFlight() {
   alerts.flying = true;
   alerts.departureFt = flight.ground / flight.foot;
 }
+// The page's own keys start the simulator whatever the bench is doing. The panel's refuses in flight (UseSim), which
+// the bench's aircraft may be in.
+void useSimulator() {
+  if (live) {
+    positionKeeper.flying = false;
+    airGroundState = AirGround{};
+  }
+  act(UseSim, 0);
+}
 // The simulator, put into a state worth looking at. It is placed level at the trim speed and the
 // pilot rolls and pitches into the scene's attitude, as fast as the aircraft does: an attitude
 // that arrived in one frame would be felt by no sensor as it is here. It flies on from there.
@@ -626,7 +681,7 @@ void simulatorScene(int scene) {
   };
   if (scene < 0 || scene >= int(sizeof(scenes) / sizeof(*scenes))) return;
   const auto& s = scenes[scene];
-  if (live) act(UseSim, 0);
+  if (live) useSimulator();
   page = Instrument;
   paused = false;
   airGroundState = AirGround{};  // Told afresh from the new place: it would hold the old answer for a second.
@@ -653,6 +708,7 @@ EXPORT("command") void command(int c, int arg) {
       act(SelectTab, c - '1');
       break;
     case '7': act(OpenSimulator, 0); break;  // The simulator's page, where its settings group was.
+    case 'o': setTraffic(arg); break;  // 0 no other aircraft, 1 the simulator's own four, 2 one that passes close.
     // For the page's Faults tab: the panel's own page for a group of faults. The simulator's page with that
     // group's tab chosen, and the sensor in Settings, Systems that the group is set on (SimFaultSystem).
     case 'z':
@@ -726,7 +782,7 @@ EXPORT("command") void command(int c, int arg) {
       feedBench(now, 0);
       act(UseLive, 0);
       break;
-    case 'M': act(UseSim, 0); break;
+    case 'M': useSimulator(); break;
     case 'B': switchOn(now, arg == 1); break;
     // The showcase's scripts: 1, heading and altitude set from the present values, the ones the panel has a
     // reading for (sent again until both are: the altimeter settles a moment after a move); 2, every target
@@ -914,7 +970,7 @@ EXPORT("regionClear") void regionClear() {
 // level at 80 % load, over the region's ground when there is one (50 ft over it at least).
 // `pitch` is from the level attitude.
 EXPORT("origin") void origin(double latitude, double longitude, float feet, float heading, float bank, float pitch) {
-  act(UseSim, 0);
+  useSimulator();
   act(LowReset, 0);
   placeSim(latitude, longitude, feet, NAN);
   flight.heading = fmodf(heading + 360, 360);

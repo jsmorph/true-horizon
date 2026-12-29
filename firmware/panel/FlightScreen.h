@@ -2525,12 +2525,16 @@ inline float trueHeadingOf(const Shown& s) {
 // fed by rather than what is wrong, keep the top right (drawModeChips). The phone is sent the same (PhoneLink.h).
 struct FlightChips {
   const char *attitude, *heading, *position, *terrain, *inhibit, *landing, *driving, *sim;
+  // On the backup, or without one (AttitudeChain.h).
+  const char *attitudeSource, *compassSource;
 };
 inline FlightChips flightChips(const Shown& s) {
   FlightChips c{};
   // Not while its own caution says it: the banner for its 8 s, then the chip for as long as it lasts.
   bool said = alerts.text && !strcmp(alerts.text, "ATT DISAGREE");
-  c.attitude = positionKeeper.flying && gpsAttitude.disagree && !said ? "ATT DISAGREE" : nullptr;
+  c.attitude = positionKeeper.flying && (gpsAttitude.disagree || attitudeChain.differ) && !said ? "ATT DISAGREE" : nullptr;
+  c.attitudeSource = attitudeChain.chip(millis());
+  c.compassSource = s.hdg ? attitudeChain.compassChip(millis()) : nullptr;
   // The heading's references apart, or one left out (HeadingFusion.h): on the ground too, where a compass
   // that cannot be trusted is best found.
   c.heading = s.hdg ? headingFusion.chip() : nullptr;
@@ -2604,10 +2608,10 @@ struct AlertLog {
       Tint tint;
       bool banner;
     };
-    Up up[8];
+    Up up[10];
     int ups = 0;
     if (bannerText) up[ups++] = {bannerText, bannerTint, true};
-    for (const char* f : {c.attitude, c.heading, c.position, c.terrain})
+    for (const char* f : {c.attitude, c.attitudeSource, c.heading, c.compassSource, c.position, c.terrain})
       if (f) up[ups++] = {f, tint::Amber, false};
     for (const char* m : {c.inhibit, c.landing})
       if (m) up[ups++] = {m, tint::Ice, false};
@@ -2669,7 +2673,7 @@ struct ListRow {
 // still runs from when it came.
 inline int alertListRows(const FlightChips& c, ListRow* rows, const char* banner) {
   int n = 0;
-  for (const char* f : {c.attitude, c.heading, c.position, c.terrain})
+  for (const char* f : {c.attitude, c.attitudeSource, c.heading, c.compassSource, c.position, c.terrain})
     if (f && !(banner && !strcmp(f, banner))) rows[n++] = {f, tint::Amber, OpenAlertLog};
   if (c.inhibit) rows[n++] = {c.inhibit, tint::Ice, EndTerrainInhibit};
   if (c.landing) rows[n++] = {c.landing, tint::Ice, NotLandingHere};
@@ -2681,8 +2685,46 @@ void historyGlyph(float cx, float cy, uint16_t c, unsigned a = opaque) {
   stroke(cx, cy, cx, cy - dp(4), 1.1f, c, a);
   stroke(cx, cy, cx + dp(3), cy + dp(1.5f), 1.1f, c, a);
 }
+// With no attitude from the pod or the panel: the turn GPS still knows (GpsTurn.h), as a turn indicator, a bar
+// from a centre. Amber as the banner under it is, headed GPS TURN, and never a horizon: no sky, no ground, no
+// pitch. The marks are a standard-rate turn, 3 degrees a second, and twice it. The bank in words is what a
+// coordinated turn like this one has, to 5 degrees, as it is worth no more. Gone with the GPS.
+constexpr int gpsTurnW = dp(340), gpsTurnTop = dp(118), gpsTurnH = dp(112);
+void drawGpsTurn() {
+  const GpsTurn& t = gpsTurn;
+  if (!t.known() || !rowsVisible(gpsTurnTop, gpsTurnTop + gpsTurnH)) return;
+  constexpr int left = CX - gpsTurnW / 2, base = gpsTurnTop + dp(66);
+  constexpr float perDps = dp(24.f), most = 6.8f;
+  fill(left, gpsTurnTop, gpsTurnW, gpsTurnH, rgb(0x0E131C));
+  box(left, gpsTurnTop, gpsTurnW, gpsTurnH, white, 12, 1);
+  // The box stands where the ATTITUDE banner would, so it says that too: the caution goes once it is
+  // acknowledged, and that there is no horizon must not go with it.
+  label(CX, gpsTurnTop + dp(18), "NO ATTITUDE " DOT " GPS TURN", amber, Centre, 1);
+  for (int d : {-6, -3, 3, 6}) {
+    int x = CX + int(d * perDps);
+    fill(x - 1, base - dp(12), 2, dp(24), abs(d) == 3 ? ink : dim);
+    text(listWords, x, base - dp(18), abs(d) == 3 ? "STD" : "2x", dim, Centre);
+  }
+  float rate = t.turning() ? fmaxf(-most, fminf(most, t.rateDps)) : 0;
+  int x = CX + int(lroundf(rate * perDps));
+  if (x < CX - dp(6)) {
+    fill(x + dp(8), base - dp(6), CX - x - dp(8), dp(12), amber);
+    const float tip[] = {float(x - dp(3)), float(base), float(x + dp(9)), float(base - dp(11)), float(x + dp(9)), float(base + dp(11))};
+    polygon(tip, 3, amber);
+  } else if (x > CX + dp(6)) {
+    fill(CX, base - dp(6), x - dp(8) - CX, dp(12), amber);
+    const float tip[] = {float(x + dp(3)), float(base), float(x - dp(9)), float(base - dp(11)), float(x - dp(9)), float(base + dp(11))};
+    polygon(tip, 3, amber);
+  }
+  fill(CX - 1, base - dp(18), 3, dp(36), white);
+  int bank = int(lroundf(fabsf(t.bankDeg) / 5)) * 5;
+  const char* words = !t.turning() ? "NOT TURNING"
+                      : bank ? fmt("TURNING %s " DOT " ABOUT %d" DEG " BANK", t.rateDps < 0 ? "LEFT" : "RIGHT", bank)
+                             : fmt("TURNING %s", t.rateDps < 0 ? "LEFT" : "RIGHT");
+  text(rowFigures, CX, gpsTurnTop + gpsTurnH - dp(10), words, ink, Centre);
+}
 void drawAlertList(const FlightChips& c) {
-  ListRow rows[6];
+  ListRow rows[8];
   int n = alertListRows(c, rows, alerts.text);
   constexpr int x = alertListX, y = alertListY, key = alertRowH, keyW = wide ? 46 : key;
   // The log's key, always at the list's head, so the log opens whatever is up: as quiet as anything on the view
@@ -3182,7 +3224,9 @@ const char* alertDetailNow() {
                  steadyFigure(f.gpsSpeedKt, fmaxf(0, (shown.tasKt - gap) / ratio), 5));  // To 5 kt.
     return "Fly pitch and power";
   }
-  if (is("ATTITUDE FAIL")) return "No attitude data " DOT " fly the standby";
+  if (is("ATTITUDE FAIL"))
+    return gpsTurn.known() ? "No attitude " DOT " fly the standby or centre the bar"
+                           : "No attitude data " DOT " fly the standby";
   if (is("POD LOST")) return "No airspeed or laser height";
   if (is("AIRSPEED FAIL")) {
     float least = podBoardFresh ? podBoard.atLeastKt() : NAN;
@@ -3194,6 +3238,7 @@ const char* alertDetailNow() {
   if (is("BATTERY LOW")) return "This display will go dark " DOT " plug in USB power";
   if (is("POD BATTERY")) return "Pod cell low " DOT " the laser stops before the pod";
   if (is("ATT DISAGREE")) {
+    if (attitudeChain.differ && !gpsAttitude.disagree) return "Pod and panel differ " DOT " fly the standby";
     const GpsAttitude& g = gpsAttitude;
     if (isfinite(g.bankError) && isfinite(g.bank)) {
       long bank = steadyFigure(f.gpsBankDeg, g.bank, 1);
@@ -3979,7 +4024,8 @@ inline ViewWords viewWords(const Shown& s) {
             !s.sim && unmoved.holds(frameNow) ? "Hold the unit steady for two seconds" : "Turning " DOT " fly the standby until the horizon returns",
             tint::Ice};
   if (alerts.text && !strcmp(alerts.text, "ATTITUDE FAIL")) return {false, false, false, "", "", tint::Amber};
-  return {false, false, false, "ATTITUDE", "No data from the cabin attitude sensor", tint::Amber};
+  return {false, false, false, "ATTITUDE",
+          attitudeChain.podExpected ? "No attitude from the pod or the panel" : "No data from the cabin attitude sensor", tint::Amber};
 }
 // The clock, in the bar beside the Menu key: four rows, each label dim at the left and its figures flush right in the
 // condensed face's figures, which share one width, so a row holds still as it counts. Top to bottom, as an
@@ -4332,6 +4378,7 @@ GLASS_HOT void drawFlight() {
     if (!powerOn.running && !(page == Altimeter && alerts.text)) drawTrafficChip(s), drawGpsChip(s);
     { PerfTimer t{36}; drawAirspaceLine(); }  // Airspace: while no alert is up.
     drawDirectorEditor(s);  // A sheet over the chips; an alert over the sheet.
+    if (!s.att && !s.attAligning && !booting) drawGpsTurn();
     drawAlertLog();
     // Under the menu a warning is drawn once, over the dimmed view (drawMenu).
     if (!(menu.open && alerts.level == PanelAlerts::Warning)) drawAlerts(alertTop(), alertMiddle());

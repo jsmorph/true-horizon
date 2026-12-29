@@ -47,7 +47,7 @@ Run `python web/build.py --serve` and open [the local showcase](http://localhost
 
 If the primary instruments go dark in cloud, what terrain lies ahead? Which airfields are within gliding distance? True Horizon explores how a backup display could answer those questions alongside attitude, airspeed and altitude.
 
-The cabin unit has its own attitude sensor, Global Positioning System (GPS) receiver and pressure sensor. A separate pod sends pitot and static pressure and laser height by radio. [Common failures](docs/certification/safety/common-cause.md) can still affect both displays.
+The cabin unit has its own attitude sensor, Global Positioning System (GPS) receiver and pressure sensor. A separate pod sends pitot and static pressure and laser height by radio. The next pod adds a gyro and a compass of its own, used first, with the cabin's as their backup; so far they run in the simulator only. [Common failures](docs/certification/safety/common-cause.md) can still affect both displays.
 
 ## What it does
 
@@ -97,7 +97,7 @@ You can run the checks and review the gaps.
 | **Flight comparison** | [Compare two revisions](docs/guides/testing.md#repository-checks) to see which alerts, callouts and guidance modes changed. |
 | **Mutation testing** | Bugs put into the code on purpose, to find the ones every check would miss. |
 | **Safety assessment** | Review [hazards](docs/certification/safety/hazards.md), [failures](docs/certification/safety/failures.md) and [common causes](docs/certification/safety/common-cause.md). |
-| **Road tests** | [Aggregate results from three drives](docs/certification/drives.md) include failures and unresolved questions. |
+| **Road tests** | [Aggregate results from nine drives](docs/certification/drives.md) include failures and unresolved questions. No drive passed every limit. |
 
 The project has no flight trials, approvals or demonstrated compliance with the DO-178C airborne software standard. [Certification progress](docs/certification/README.md) tracks the outstanding work.
 

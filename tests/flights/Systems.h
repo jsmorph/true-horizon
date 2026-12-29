@@ -161,12 +161,14 @@ void warningEnded() {
   expect(raised, "no PULL UP on the way to Mount Si");
   if (!raised) return;
   // Proves ALR-219.
-  expect(tapOn(OpenMenu), "no Menu key under PULL UP");
+  // Opened under PULL UP, each stays. The climb may bring the warning down to TERRAIN between two taps.
+  auto groundAlert = [] { return alerts.pullUpShown() || (alerts.text && !strcmp(alerts.text, "TERRAIN")); };
+  expect(alerts.pullUpShown() && tapOn(OpenMenu), "no Menu key under PULL UP");
   fly(.4f);
-  expect(alerts.pullUpShown() && menu.open, "the menu %s, the alert %s", menu.open ? "open" : "shut", alerts.text ? alerts.text : "none");
+  expect(groundAlert() && menu.open, "the menu %s, the alert %s", menu.open ? "open" : "shut", alerts.text ? alerts.text : "none");
   expect(tapOn(OpenSettings), "no Settings in the menu");
   fly(.4f);
-  expect(alerts.pullUpShown() && page == Settings, "Settings under PULL UP: on %s", pageName(page));
+  expect(groundAlert() && page == Settings, "Settings under PULL UP: on %s", pageName(page));
   expect(tapOn(SelectTab, 0), "no Flight tab");
   fly(.3f);
   expect(tapOn(TerrainInhibit), "no inhibit on the Flight tab");
