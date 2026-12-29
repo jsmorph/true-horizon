@@ -17,7 +17,7 @@ Open **MENU → Simulator**. The page shows only what can be done now, so it is 
 
 ![The simulator's page while it flies: controls at the left, sensor faults at the right](../screens/simulator.png)
 
-**While the cabin's sensors fly the display** it offers two ways to start, each one touch: **650 ft above the ground** or **5,000 ft above the ground**, over the terrain where the panel is. Either starts the simulator and shows the flight display. The panel always powers on with the cabin sensors.
+**While the cabin's sensors fly the display** it offers two ways to start, each one touch: **650 ft above the ground** or **5,000 ft above the ground**, over the terrain where the panel is. Either starts the simulator and shows the flight display. The panel always powers on with the cabin sensors. Neither works in flight or on the move: it would put a made-up horizon in place of the aircraft's.
 
 **While the simulator flies the display** it has the controls at the left and the sensors' faults at the right:
 
@@ -68,7 +68,7 @@ The faults are under six tabs, by the sensor each is set on. A tab is amber whil
 | GPS height: reads 400 ft high | Stated as good | **TERRAIN N/A** within 12 s, by the altimeter |
 | **Air** | | |
 | Cabin static: sensor fails | Silent | Nothing shown: it is the pod's check, and the check is gone |
-| Cabin static: repeats itself | One pressure | **ALT DISAGREE** in the climb; the tape stays on the pod |
+| Cabin static: repeats itself | One pressure | Taken for silent after 2 s. With a pod nothing changes: its static drives the tape; without one the altitude goes |
 | Cabin static: drifts | 4 Pa a second, to 500 Pa | **ALT DISAGREE** within 80 s |
 | Static line: blocks | The BMP585 and both airspeed sensors' low ports keep its pressure | **ALT DISAGREE**, the cabin sensor on the tape; the airspeed falls away in the climb and **IAS DISAGREE** says so, then **AIRSPEED FAIL** when the tape has none |
 | BMP585 static: goes silent | No pressure, the pod alive | The cabin sensor stands in within 4 s, **CABIN STATIC** |
@@ -211,7 +211,7 @@ tools/flights.sh summary                       # the last run's alerts, short al
 or by hand:
 
 ```
-g++ -std=c++17 -O1 -I tests/host -I firmware/libraries/PodLink/src -o .build/Flights tests/Flights.cpp
+g++ -std=c++17 -O1 -I tests/host -I firmware/libraries/PodLink/src -I firmware/libraries/CabinV2/src -o .build/Flights tests/Flights.cpp
 .build/Flights <folder holding terrain/ | region file> [<picture folder> | -] [<folder holding approach/> | -]
                [only=<name>,<name>] [jobs=<n>] [timeline=<folder>] [list]
 python tools/screens.py <picture folder> <png folder>

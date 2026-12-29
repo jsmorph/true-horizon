@@ -7,7 +7,7 @@ plugins {
 
 // The app's files compiled here, unchanged. Everything else of the app's is Android's alone.
 val appFiles = listOf(
-    "FlightDisplay.kt", "FlightGeometry.kt", "Instruments.kt", "MapInset.kt",
+    "AirTraffic.kt", "FlightDisplay.kt", "FlightGeometry.kt", "Instruments.kt", "MapInset.kt",
     "gpu/Batch.kt", "gpu/Glyphs.kt", "gpu/Pace.kt", "gpu/Stage.kt",
     "world/AirWalls.kt", "world/Airfield.kt", "world/Geo.kt", "world/PathHold.kt", "world/Sky.kt", "world/Terrain.kt",
     "link/Wire.kt", "link/Pairing.kt",

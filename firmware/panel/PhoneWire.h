@@ -6,7 +6,7 @@
 #include <string.h>
 
 namespace phonewire {
-constexpr uint8_t version = 7;
+constexpr uint8_t version = 8;
 constexpr uint16_t port = 42086;
 constexpr uint16_t magic = 0x4854;
 
@@ -24,6 +24,8 @@ enum : uint16_t {
   Words = 11,  // Panel to app, 2 a second and on change: what the panel writes on its flight display, ready to draw
   GroundPiece = 12,  // Panel to app, while the phone wants terrain: one piece of a chunk of the terrain store, packed (TerrainCodec.h)
   GroundStore = 13,  // Panel to app, every 2 seconds: the terrain store on the card, and how the panel is serving it to the phone
+  Traffic = 14,  // Panel to app, 2 a second and on change: the aircraft its ADS-B receiver hears, the nearest first
+  Clock = 15,  // Panel to app, 2 a second and on change: the timer, the time, the take-off and the time to go
   Ack = 16,  // Panel to app: the answer to one command
   Pong = 17,  // Panel to app: the answer to a ping, for matching the two clocks
   Welcome = 18,  // Panel to app: the answer to a hello
@@ -76,7 +78,7 @@ enum : uint16_t {
 };
 }
 namespace Chip {
-enum : uint16_t {
+enum : uint32_t {
   AttDisagree = 1u << 0,  // ATT DISAGREE
   DeadReckoning = 1u << 1,  // DR
   NoPosition = 1u << 2,  // NO POSITION
@@ -91,6 +93,9 @@ enum : uint16_t {
   TerrainInhibit = 1u << 11,  // TERRAIN INHIBIT, in ice: the pilot's inhibit, a mode chosen
   LandingHere = 1u << 12,  // LANDING HERE, in ice: the pilot's forced landing, a mode chosen
   Driving = 1u << 13,  // DRIVING, in ice, at the top right with SIM: the panel is in a car (drivingMode), and shows no wind. Since version 7
+  PanelAttitude = 1u << 14,  // PANEL ATT: the pod's attitude is out and the panel's own is drawn. Since version 8
+  NoAttitudeBackup = 1u << 15,  // NO ATT BACKUP: the pod's attitude is drawn and the panel's own is out. Since version 8
+  PanelCompass = 1u << 16,  // PANEL COMPASS: the pod's compass is out and the panel's own is used. Since version 8
 };
 }
 namespace State {
@@ -392,6 +397,7 @@ enum : uint16_t {
   Recorder = 1u << 5,  // The recorder has something to say: an amber dot on the Menu key
   Gliding = 1u << 6,  // The engine is out: a tap on the altitude head opens the emergency page
   ViewAligning = 1u << 7,  // The attitude is there and still being found, after a restart in a turn: no horizon, `viewLine` in its tone with the working mark, `viewDetail` under it in Dim. Not a failure: no caution
+  LandingOffer = 1u << 8,  // LANDING HERE is offered under the alert: a ground alert, low and going down. Since version 8
 };
 }
 namespace GpsFlag {
@@ -432,6 +438,13 @@ enum : uint16_t {
   Clear = 8,  // a: 0 the heading (the leg itself is kept), 1 the altitude, 2 the speed. That target is unset
   DirectTo = 10,  // a: waypoint kind (0 point, 1 aerodrome, 2 navaid, 3 fix); text: identifier; latitude, longitude: where it is
   EndRoute = 11,  // Stop flying the leg
+  PlanAdd = 12,  // A waypoint into the flight plan. a: waypoint kind; b: the place it goes in at, -1 at the end; text, latitude, longitude: which. Since version 8
+  PlanMove = 13,  // a: which waypoint of the plan; b: -1 earlier, 1 later; text: its identifier, so that a plan changed meanwhile is not touched
+  PlanRemove = 14,  // a: which; text: its identifier
+  PlanClear = 15,  // The whole plan
+  PlanReverse = 16,  // The plan, last waypoint first
+  PlanFly = 17,  // Fly the plan from its top
+  PlanDirect = 18,  // Direct to a waypoint of the plan, and on along it. a: which; text: its identifier
   FlyApproach = 20,  // text: aerodrome; a: approach number in its block; b: join choice, -1 for the usual one; x: the approach's final course, as a check
   GoAround = 21,
   StopApproach = 22,
@@ -449,8 +462,43 @@ enum : uint16_t {
   ShowTelemetry = 52,  // a: 1 or 0
   ShowRibbon = 53,  // Retired: was the course ribbon's switch, gone on 12 December 2026. Ignored; not to be used again
   MarkLog = 60,  // Put a mark in the blackbox
+  Timer = 61,  // The clock's timer. a: 0 start or stop, 1 back to nothing. Since version 8
+  PutAway = 62,  // a: 0 the advisory on the banner, b: its Flight.alertSerial; 1 the airspace told of. Since version 8
+  LandHere = 63,  // The forced landing is here: the ground alerts keep quiet. Only while it is offered (WordsFlag.LandingOffer). Since version 8
+  EndMode = 64,  // a: the mode to end, by its Chip bit: TerrainInhibit, LandingHere or Driving. Since version 8
   PackOpen = 70,  // a: one of PackKind. b: a number of the phone's own choosing, new for each PackOpen, which the panel's signed Pack carries back in `opener`; its lowest bit set asks for the file to be read through again though its hash is known. Get that file of the card ready to fetch. Sent again for a pack that is open, it changes `opener` and nothing else. Refused while flying
   PackClose = 71,  // a: one of PackKind. The fetch is over
+};
+}
+namespace TrafficFlag {
+enum : uint16_t {
+  Shown = 1u << 0,  // The traffic chip is drawn
+  Count = 1u << 1,  // `heard` is written on it
+  Answers = 1u << 2,  // A receiver answers
+};
+}
+namespace CraftFlag {
+enum : uint16_t {
+  Placed = 1u << 0,  // It has sent where it is: latitude, longitude, nm and bearing are set as far as they are known
+  Airborne = 1u << 1,
+  Near = 1u << 2,  // Within 5 NM and 1,200 ft: its symbol is filled
+  Alerted = 1u << 3,  // It comes too close: TRAFFIC is for it, or could be
+  Level = 1u << 4,  // Within 2,700 ft of our height, or neither is known. The others are drawn fainter
+  Climbing = 1u << 5,  // Faster than 500 ft a minute
+  Descending = 1u << 6,  // Faster than 500 ft a minute
+  Resolution = 1u << 7,  // It says its TCAS is telling it to climb or descend
+  Ident = 1u << 8,  // It is squawking ident
+  Military = 1u << 9,
+  Lost = 1u << 10,  // Heard no more
+};
+}
+namespace ClockFlag {
+enum : uint16_t {
+  TimerRunning = 1u << 0,
+  Utc = 1u << 1,  // The receiver has given the time
+  Takeoff = 1u << 2,  // A take-off is known
+  Flying = 1u << 3,  // Not landed since: `flightMs` runs
+  Leg = 1u << 4,  // Something is flown, so an arrival is dashed and not N/A when it is not known
 };
 }
 namespace PackKind {
@@ -528,8 +576,40 @@ struct PlanPoint {
   char ident[8];  // Identifier
   int32_t latitude;  // 1e-7 deg
   int32_t longitude;  // 1e-7 deg
+  uint8_t kind;  // 0 point, 1 aerodrome, 2 navaid, 3 fix
+  uint8_t pad0;
+  uint16_t legNm10;  // 0.1 NM · The leg that ends here. 0 for the first
+  char name[20];  // Cut to fit
 };
-static_assert(sizeof(PlanPoint) == 16, "PlanPoint");
+static_assert(sizeof(PlanPoint) == 40, "PlanPoint");
+struct Craft {
+  uint32_t icao;  // Its 24-bit address
+  int32_t latitude;  // 1e-7 deg · By now: carried on from its last report along its track
+  int32_t longitude;  // 1e-7 deg
+  int32_t altitudeFt;  // ft · Pressure altitude, as transponders send it. -2147483648 when it has sent none
+  float relativeFt;  // ft · Its height less ours. Not a number when either is not known
+  float nm;  // NM · From us. Not a number without a position of ours or its own
+  float bearing;  // deg true · From us
+  int16_t track;  // deg true · -1 when it has not said
+  int16_t speedKt;  // kt · Over the ground. -1 when it has not said
+  int16_t rateFpm;  // ft/min · -32768 when it has not said
+  uint16_t squawk;  // As the four octal digits' value. 65535 when it has not said
+  uint16_t flags;  // CraftFlag
+  uint8_t category;  // The ADS-B emitter category, as the receiver numbers it
+  uint8_t clock;  // Where to look: the hour from the nose, 1 to 12. 0 without a heading or a track
+  uint16_t heardS;  // s · Since it was last heard
+  uint16_t placedS;  // s · Since its position last moved
+  uint16_t accuracyM;  // m · What it says of its position. 0 not given
+  int8_t signalDbm;  // dBm · 0 for none yet
+  uint8_t frames;  // Good frames from it in the last second
+  uint16_t passNm10;  // 0.1 NM · How near it will come, both going on as they are now: set while `passS` is 1 to 65532
+  uint16_t passS;  // s · Until then. 0 it is going away, 65533 not for 20 minutes, 65534 it keeps its distance, 65535 it cannot be said
+  int16_t gpsAltitude25;  // 25 ft · Its altitude by GPS. -32768 when it has sent none
+  uint8_t version;  // Of ADS-B, 255 when it has not said
+  uint8_t pad0;
+  char call[8];  // Its call sign. Empty: it has sent none, and it is named by its address
+};
+static_assert(sizeof(Craft) == 64, "Craft");
 struct PathPoint {
   int16_t east;  // 0.5 m · East of the origin
   int16_t north;  // 0.5 m · North of the origin (true)
@@ -588,8 +668,9 @@ struct Flight {
   uint32_t panelMs;  // ms · The panel's clock when this was sent
   uint32_t frameMs;  // ms · The panel's clock when the slow readings were settled (its last frame)
   uint32_t valid;  // Valid · Which readings are real. The panel's own decisions for its dashes
-  uint16_t chips;  // Chip · The small notices on the outside view, top to bottom in the order of their bits: amber for a fault, ice for SIM and for a mode the pilot chose
+  uint32_t chips;  // Chip · The small notices on the outside view, top to bottom in the order of their bits: amber for a fault, ice for SIM and for a mode the pilot chose
   uint16_t state;  // State
+  uint16_t pad6;
   uint16_t ageAttitude;  // ms · Age of the attitude when sent. 65535: never
   uint16_t ageAir;  // ms · Age of the pod's last reply (airspeed)
   uint16_t ageAltitude;  // ms · Age of the pressure the altitude is from
@@ -709,9 +790,11 @@ struct Flight {
   uint8_t ringShow;  // 0..255 · The ring's strength, before it fades with its age. Escape: full for the first 1.3 s of the escape, whatever else, then 1 - boxLit, so the rings stop as the marker is held in the box. Green: full
   uint8_t headGlow;  // HeadGlow · The head whose target was just set on the panel: by one of its keys, or by an escape that ended and left what was flown selected. A command from the phone starts none
   uint8_t pad5;
+  float gpsTurnRate;  // deg/s · With no attitude: the turn by the GPS track, right positive, 0 while there is none worth a word. Not a number when it is not known, and then the turn indicator is not drawn
+  float gpsTurnBank;  // deg · The bank a coordinated turn like it has, right positive
   uint8_t mac[8];  // Signature, under the session's key: the message is dropped without it
 };
-static_assert(sizeof(Flight) == 356, "Flight");
+static_assert(sizeof(Flight) == 368, "Flight");
 // 2 a second. Signed. Bits in `leg` and `approach` say what is set. Text fields are empty when they do not apply.
 struct Nav {
   Header header;
@@ -774,7 +857,7 @@ struct Nav {
   char positionDetail[40];  // Second line
   uint8_t mac[8];  // Signature, under the session's key: the message is dropped without it
 };
-static_assert(sizeof(Nav) == 892, "Nav");
+static_assert(sizeof(Nav) == 1180, "Nav");
 // 2 a second, and at once when it is rebuilt. Signed. `count` is 0 when there is no path. Points are metres from the origin, which is where the aircraft was at `panelMs`.
 struct Path {
   Header header;
@@ -908,6 +991,10 @@ struct Words {
   uint8_t bootChecks[9];  // CheckState · One for each start-up check, in the Systems page's order
   char viewLine[20];  // With no attitude: ATTITUDE ALIGNING while the panel starts or while ViewAligning, else the caution ATTITUDE, which is empty while the ATTITUDE FAIL alert says it. Empty while there is an attitude
   char viewDetail[56];  // Under the line: No data from the cabin attitude sensor; aligning, Turning · fly the standby until the horizon returns
+  char barDescent[32];  // Under a leg's progress when nothing comes after the waypoint, in place of `barThen`: DESCEND IN 4:10 TO 1,400. Since version 8
+  uint8_t barDescentTone;  // Tone
+  uint8_t pad5;
+  uint16_t pad6;
   uint8_t barNearCount;  // How many of `barNear` are set. 0 unless `barLeft` is Nearest
   uint16_t pad1;
   Nearby barNear[4];  // The nearest aerodromes with a runway long enough, nearest first
@@ -919,10 +1006,42 @@ struct Words {
   uint16_t pad4;
   char gpsWords[16];  // After the satellite: 2D, DR ±0.4 NM, SEARCHING, NO POSITION, NO RECEIVER, NO DATA, SPOOFING, JAMMING. Empty for a 3D fix: the satellite and the count say it
   char baroGpsWord[16];  // What qualifies `baroGps`, at its key's top right: DOUBTED or INTERFERENCE, SETTLING, ABOVE 18,000, or how far it may be out (±0.03). Empty while the check offers it
-  uint32_t chipSince[16];  // ms · For each bit of the Flight message's `chips`, by its number: the panel's clock when that row of the alert list came up, which the list counts its time from. 0 when it is not up, and for SIM, SIM PAUSED and DRIVING, which are not timed
+  uint32_t chipSince[20];  // ms · For each bit of the Flight message's `chips`, by its number: the panel's clock when that row of the alert list came up, which the list counts its time from. 0 when it is not up, and for SIM, SIM PAUSED and DRIVING, which are not timed
   uint8_t mac[8];  // Signature, under the session's key: the message is dropped without it
 };
-static_assert(sizeof(Words) == 988, "Words");
+static_assert(sizeof(Words) == 1040, "Words");
+// 2 a second, and at once when TRAFFIC comes or goes. Signed. The panel judges which aircraft is near or too close; the app draws what it says.
+struct Traffic {
+  Header header;
+  uint32_t panelMs;  // ms
+  uint8_t flags;  // TrafficFlag
+  uint8_t count;  // How many of `craft` are set: the nearest 20 at most, those with no position last
+  uint8_t heard;  // How many are heard in all, as the chip writes it
+  uint8_t unplaced;  // Of those, how many send no position
+  uint8_t chipTone;  // Tone · Amber with TRAFFIC, or a receiver that has stopped; Ink otherwise
+  uint8_t pad0;
+  uint16_t pad1;
+  uint32_t alertIcao;  // The one TRAFFIC is up for. 0: none
+  uint32_t nearIcao;  // The one NEARBY TRAFFIC is up for. 0: none
+  char chipWords[16];  // After TRAFFIC on the chip, with no count: NO RECEIVER, NO DATA
+  Craft craft[20];
+  uint8_t mac[8];  // Signature, under the session's key: the message is dropped without it
+};
+static_assert(sizeof(Traffic) == 1332, "Traffic");
+// 2 a second, and at once when the timer is touched. Signed. The app runs the seconds on between messages by the panel's clock.
+struct Clock {
+  Header header;
+  uint32_t panelMs;  // ms
+  uint8_t flags;  // ClockFlag
+  uint8_t pad0;
+  uint16_t pad1;
+  uint32_t timerMs;  // ms · What the timer reads
+  int32_t utc;  // s · Into the day. -1 before the receiver has given it
+  uint32_t flightMs;  // ms · Since the take-off, held once landed
+  float toGoS;  // s · To the end of what is flown, at the groundspeed. Not a number when it is not known
+  uint8_t mac[8];  // Signature, under the session's key: the message is dropped without it
+};
+static_assert(sizeof(Clock) == 40, "Clock");
 // every 4 seconds for each pack, and twice a second for one that is open. Signed, as every message of the stream is. `hash`, `tag` and `opener` are set once `state` is Ready: the app fetches only on a Ready Pack that carries the number of its own PackOpen.
 struct Pack {
   Header header;
@@ -1112,7 +1231,7 @@ inline void dump(const Flight& m, FILE* f) {
   fprintf(f, "panelMs=%lu\n", (unsigned long)m.panelMs);
   fprintf(f, "frameMs=%lu\n", (unsigned long)m.frameMs);
   fprintf(f, "valid=%lu\n", (unsigned long)m.valid);
-  fprintf(f, "chips=%d\n", int(m.chips));
+  fprintf(f, "chips=%lu\n", (unsigned long)m.chips);
   fprintf(f, "state=%d\n", int(m.state));
   fprintf(f, "ageAttitude=%d\n", int(m.ageAttitude));
   fprintf(f, "ageAir=%d\n", int(m.ageAir));
@@ -1231,6 +1350,8 @@ inline void dump(const Flight& m, FILE* f) {
   fprintf(f, "ringKind=%d\n", int(m.ringKind));
   fprintf(f, "ringShow=%d\n", int(m.ringShow));
   fprintf(f, "headGlow=%d\n", int(m.headGlow));
+  fprintf(f, "gpsTurnRate=%08x\n", bits32(m.gpsTurnRate));
+  fprintf(f, "gpsTurnBank=%08x\n", bits32(m.gpsTurnBank));
   for (int i = 0; i < 8; i++) fprintf(f, "mac[%d]=%d\n", i, int(m.mac[i]));
 }
 inline void dump(const Nav& m, FILE* f) {
@@ -1270,6 +1391,9 @@ inline void dump(const Nav& m, FILE* f) {
     fprintf(f, "plan[%d].ident=\"%.8s\"\n", i2, m.plan[i2].ident);
     fprintf(f, "plan[%d].latitude=%d\n", i2, int(m.plan[i2].latitude));
     fprintf(f, "plan[%d].longitude=%d\n", i2, int(m.plan[i2].longitude));
+    fprintf(f, "plan[%d].kind=%d\n", i2, int(m.plan[i2].kind));
+    fprintf(f, "plan[%d].legNm10=%d\n", i2, int(m.plan[i2].legNm10));
+    fprintf(f, "plan[%d].name=\"%.20s\"\n", i2, m.plan[i2].name);
   }
   fprintf(f, "nearestIdent=\"%.8s\"\n", m.nearestIdent);
   fprintf(f, "nearestNm=%08x\n", bits32(m.nearestNm));
@@ -1493,6 +1617,8 @@ inline void dump(const Words& m, FILE* f) {
   for (int i = 0; i < 9; i++) fprintf(f, "bootChecks[%d]=%d\n", i, int(m.bootChecks[i]));
   fprintf(f, "viewLine=\"%.20s\"\n", m.viewLine);
   fprintf(f, "viewDetail=\"%.56s\"\n", m.viewDetail);
+  fprintf(f, "barDescent=\"%.32s\"\n", m.barDescent);
+  fprintf(f, "barDescentTone=%d\n", int(m.barDescentTone));
   fprintf(f, "barNearCount=%d\n", int(m.barNearCount));
   for (int i2 = 0; i2 < 4; i2++) {
     fprintf(f, "barNear[%d].ident=\"%.8s\"\n", i2, m.barNear[i2].ident);
@@ -1510,7 +1636,64 @@ inline void dump(const Words& m, FILE* f) {
   fprintf(f, "baroGps=%d\n", int(m.baroGps));
   fprintf(f, "gpsWords=\"%.16s\"\n", m.gpsWords);
   fprintf(f, "baroGpsWord=\"%.16s\"\n", m.baroGpsWord);
-  for (int i = 0; i < 16; i++) fprintf(f, "chipSince[%d]=%lu\n", i, (unsigned long)m.chipSince[i]);
+  for (int i = 0; i < 20; i++) fprintf(f, "chipSince[%d]=%lu\n", i, (unsigned long)m.chipSince[i]);
+  for (int i = 0; i < 8; i++) fprintf(f, "mac[%d]=%d\n", i, int(m.mac[i]));
+}
+inline void dump(const Traffic& m, FILE* f) {
+  fprintf(f, "header.magic=%d\n", int(m.header.magic));
+  fprintf(f, "header.version=%d\n", int(m.header.version));
+  fprintf(f, "header.type=%d\n", int(m.header.type));
+  fprintf(f, "header.sequence=%d\n", int(m.header.sequence));
+  fprintf(f, "header.size=%d\n", int(m.header.size));
+  fprintf(f, "panelMs=%lu\n", (unsigned long)m.panelMs);
+  fprintf(f, "flags=%d\n", int(m.flags));
+  fprintf(f, "count=%d\n", int(m.count));
+  fprintf(f, "heard=%d\n", int(m.heard));
+  fprintf(f, "unplaced=%d\n", int(m.unplaced));
+  fprintf(f, "chipTone=%d\n", int(m.chipTone));
+  fprintf(f, "alertIcao=%lu\n", (unsigned long)m.alertIcao);
+  fprintf(f, "nearIcao=%lu\n", (unsigned long)m.nearIcao);
+  fprintf(f, "chipWords=\"%.16s\"\n", m.chipWords);
+  for (int i2 = 0; i2 < 20; i2++) {
+    fprintf(f, "craft[%d].icao=%lu\n", i2, (unsigned long)m.craft[i2].icao);
+    fprintf(f, "craft[%d].latitude=%d\n", i2, int(m.craft[i2].latitude));
+    fprintf(f, "craft[%d].longitude=%d\n", i2, int(m.craft[i2].longitude));
+    fprintf(f, "craft[%d].altitudeFt=%d\n", i2, int(m.craft[i2].altitudeFt));
+    fprintf(f, "craft[%d].relativeFt=%08x\n", i2, bits32(m.craft[i2].relativeFt));
+    fprintf(f, "craft[%d].nm=%08x\n", i2, bits32(m.craft[i2].nm));
+    fprintf(f, "craft[%d].bearing=%08x\n", i2, bits32(m.craft[i2].bearing));
+    fprintf(f, "craft[%d].track=%d\n", i2, int(m.craft[i2].track));
+    fprintf(f, "craft[%d].speedKt=%d\n", i2, int(m.craft[i2].speedKt));
+    fprintf(f, "craft[%d].rateFpm=%d\n", i2, int(m.craft[i2].rateFpm));
+    fprintf(f, "craft[%d].squawk=%d\n", i2, int(m.craft[i2].squawk));
+    fprintf(f, "craft[%d].flags=%d\n", i2, int(m.craft[i2].flags));
+    fprintf(f, "craft[%d].category=%d\n", i2, int(m.craft[i2].category));
+    fprintf(f, "craft[%d].clock=%d\n", i2, int(m.craft[i2].clock));
+    fprintf(f, "craft[%d].heardS=%d\n", i2, int(m.craft[i2].heardS));
+    fprintf(f, "craft[%d].placedS=%d\n", i2, int(m.craft[i2].placedS));
+    fprintf(f, "craft[%d].accuracyM=%d\n", i2, int(m.craft[i2].accuracyM));
+    fprintf(f, "craft[%d].signalDbm=%d\n", i2, int(m.craft[i2].signalDbm));
+    fprintf(f, "craft[%d].frames=%d\n", i2, int(m.craft[i2].frames));
+    fprintf(f, "craft[%d].passNm10=%d\n", i2, int(m.craft[i2].passNm10));
+    fprintf(f, "craft[%d].passS=%d\n", i2, int(m.craft[i2].passS));
+    fprintf(f, "craft[%d].gpsAltitude25=%d\n", i2, int(m.craft[i2].gpsAltitude25));
+    fprintf(f, "craft[%d].version=%d\n", i2, int(m.craft[i2].version));
+    fprintf(f, "craft[%d].call=\"%.8s\"\n", i2, m.craft[i2].call);
+  }
+  for (int i = 0; i < 8; i++) fprintf(f, "mac[%d]=%d\n", i, int(m.mac[i]));
+}
+inline void dump(const Clock& m, FILE* f) {
+  fprintf(f, "header.magic=%d\n", int(m.header.magic));
+  fprintf(f, "header.version=%d\n", int(m.header.version));
+  fprintf(f, "header.type=%d\n", int(m.header.type));
+  fprintf(f, "header.sequence=%d\n", int(m.header.sequence));
+  fprintf(f, "header.size=%d\n", int(m.header.size));
+  fprintf(f, "panelMs=%lu\n", (unsigned long)m.panelMs);
+  fprintf(f, "flags=%d\n", int(m.flags));
+  fprintf(f, "timerMs=%lu\n", (unsigned long)m.timerMs);
+  fprintf(f, "utc=%d\n", int(m.utc));
+  fprintf(f, "flightMs=%lu\n", (unsigned long)m.flightMs);
+  fprintf(f, "toGoS=%08x\n", bits32(m.toGoS));
   for (int i = 0; i < 8; i++) fprintf(f, "mac[%d]=%d\n", i, int(m.mac[i]));
 }
 inline void dump(const Pack& m, FILE* f) {

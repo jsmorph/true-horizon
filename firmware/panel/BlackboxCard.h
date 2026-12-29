@@ -500,7 +500,9 @@ void keepCoreDump(uint32_t previous) {
   ok = fsync(fd) == 0 && ok;
   close(fd);
   if (!ok) return;
-  esp_core_dump_image_erase();
+  // Its first sector, which is enough for it not to be found again. The whole of it is 64 KB, and the picture is lost
+  // while flash is erased: at a restart in flight, just after the horizon had come back.
+  esp_partition_erase_range(part, 0, 4096);
   logNote("PANEL BBOX core dump kept as %s (%u bytes)", path + 8, unsigned(size));
 }
 void cardFault(const char* what) {
@@ -591,7 +593,8 @@ bool openSession() {
   return true;
 }
 // A write that fails is tried again from where the file ends: the records stay in the ring until
-// they are on the card. A card that keeps failing for 30 s is given up.
+// they are on the card. A card that has failed for 30 s is said to have (state, attention), and tried every 10 s from
+// then on: the ring holds the last minutes until it answers (sectors::restart).
 uint32_t failingSince = 0, retriedAt = 0, cardRetries = 0;
 bool reopen() {
   if (fileFd >= 0) close(fileFd);
@@ -606,8 +609,15 @@ void trouble(const char* what, uint32_t now) {
   cardRetries++;
   if (!failingSince) failingSince = now ? now : 1;
   if (now - failingSince >= 30000) {
-    errno = error;
-    cardFault(what);
+    if (state != CardError) {
+      event(CardFault, error);
+      logNote("PANEL BBOX card %s failed errno=%d for 30 s: recording to memory, tried every 10 s", what, error);
+    }
+    state = CardError;
+    attention = true;
+    retriedAt = now;
+    if (fileFd >= 0) close(fileFd);
+    fileFd = -1;
     return;
   }
   event(CardFault, error);
@@ -729,7 +739,7 @@ void run(void*) {
     uint32_t now = millis();
     if (usbdisk::closing) park();
     uint32_t pending = cardPending();
-    if (state == Recording && fileFd < 0 && now - retriedAt >= 1000) {
+    if ((state == Recording || state == CardError) && fileFd < 0 && now - retriedAt >= (state == CardError ? 10000 : 1000)) {
       retriedAt = now;
       if (!reopen()) trouble("open", now);
     }
@@ -746,6 +756,7 @@ void run(void*) {
         if (failingSince) {
           logNote("PANEL BBOX card writing again after %lu ms", (unsigned long)(now - failingSince));
           failingSince = 0;
+          state = Recording;
         }
         t = millis() - t;
         if (t > writeWorstMs) writeWorstMs = t;
@@ -759,7 +770,7 @@ void run(void*) {
       unsynced = true;
     }
     if (fileFd >= 0 && !named && current.year && now - nameTriedAt >= 10000) nameSession(now);
-    if (fileFd >= 0 && unsynced && now - syncedAt >= 5000) {
+    if (fileFd >= 0 && unsynced && now - syncedAt >= 2000) {
       cardBusy = true;
       if (fsync(fileFd)) trouble("sync", now);
       else markSynced();

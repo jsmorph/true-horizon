@@ -278,6 +278,16 @@ int main() {
   PackHeader bad = europe;
   bad.version = 2;
   assert(choose(bad, nullptr) == navinstall::BadFile);
+  // When it may: at a start somebody asked for, with no speed that says moving. No speed at all is no bar.
+  {
+    using navinstall::mayInstall;
+    const float none = NAN;
+    assert(mayInstall(true, false, none, none) && mayInstall(true, false, 0, none) && mayInstall(true, false, none, 2) && mayInstall(true, false, 0, 2));
+    assert(!mayInstall(true, false, none, 25) && !mayInstall(true, false, 45, none) && !mayInstall(true, false, 0, 110) && !mayInstall(true, false, 60, 0));
+    // After a crash, a watchdog or a brownout, which may be in the air: never.
+    assert(!mayInstall(true, true, none, none));  // Last seen in the air: its supply was knocked out there.
+    assert(!mayInstall(false, false, none, none) && !mayInstall(false, false, 0, 0));
+  }
   assert(builtinNewer(naOld) && !builtinNewer(na) && !builtinNewer(europeOlder));
   printf("NavData for the card: %u airports, %u navaids, %u fixes of %s in %zu bytes, taken and refused as it should be\n",
          h.airports, h.navaids, h.fixes, h.region, file.size());

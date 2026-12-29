@@ -201,7 +201,7 @@ The panel is one ESP32-P4 with two cores. The drawing loop has one core; everyth
 
 **The clocks.** On a drive the operating system's tick stopped on both cores at once, four times, and the interrupt watchdog restarted the panel. The probable cause is a fault known in this chip: a counter of its system timer loses part of its count, so that the tick stops or the panel's time runs backwards. The panel now compares both counters with a third clock and puts back what one lost within about a millisecond, tried on the bench with about 1,000 jumps made on purpose ([Blackbox](../../systems/blackbox.md)). Not seen yet with the fault itself. A jump during a long write to flash may still restart the panel.
 
-**Watchdogs.** The firmware sets none. The chip's standing ones, as the installed build tools configure them, are a 5 s watchdog on the shared core's idle time and a 300 ms watchdog on interrupts. So a task that spins without sleeping on the shared core restarts the panel after 5 s. A task that waits for ever, and anything at all on the drawing loop's core, is seen by neither. Three waits in the drawing loop have no time limit: for the screen's frame signal, for a band of the picture to be copied, and for the terrain strip helper. This is [readiness](../readiness.md) row C-4.
+**Watchdogs.** The firmware sets one, on the drawing loop: 5 s without a frame drawn restarts the panel. The chip's standing ones, as the installed build tools configure them, are a 5 s watchdog on the shared core's idle time and a 300 ms watchdog on interrupts. So a task that spins without sleeping on the shared core restarts the panel after 5 s. Another task that waits for ever is seen by none. The drawing loop's own waits, for the screen's frame signal, for a band of the picture to be copied and for the terrain strip helper, end in that restart. This is [readiness](../readiness.md) row C-4.
 
 **A crash.** The chip prints the fault, saves a memory dump and restarts. The cause of the last restart, the last six log lines and counts of crashes and brownouts are kept, and shown as an amber dot on the MENU key and lines on the Blackbox tab. The bar at the foot of the flight display says **PANEL RESTARTED**, with how the session ended and the count since power-on, for the start-up checks and 8 s more. It is not an alert and is not said aloud.
 
@@ -211,7 +211,7 @@ The panel is one ESP32-P4 with two cores. The drawing loop has one core; everyth
 | --- | --- |
 | The altimeter setting, once it has stood 1.5 s with the finger up | The leg or direct-to being flown |
 | Brightness, volume, the aircraft, the mount, the flight plan, recent places | The approach being flown, and a declared glide |
-| The last position, saved at most once a minute | The flight director's mode and targets |
+| The last position, saved every ten minutes on the move and at each stop | The flight director's mode and targets |
 | The pairing with the pod and the phone | The learned wind, which takes 20 s to learn again, and the learned offset between the two static sources |
 
 **How long it takes**, measured on the bench from the reset, after a watchdog restart and after a crash: the attitude in 1.6 s, the cabin's static in 1.7 s, the pod's airspeed and laser in 4.7 s, the pod's static in 6.7 s and the start-up checks settled in 7.6 s. GPS data comes in 1.6 s; on the last drive the receiver then reported interference for 27 to 35 s, which a change not yet driven is meant to end. A watchdog restart first waits 0.3 s for the watchdog and about 0.7 s for the memory dump.
@@ -235,7 +235,7 @@ The card is mounted once at power-on and never again.
 | Part | Failure | How it shows | Caught by | The pilot sees | Test |
 | --- | --- | --- | --- | --- | --- |
 | The card | Absent, or unreadable at power-on | No stores | The mount | **NO CARD** in Settings; the flat grid; **TERRAIN N/A** in flight; the blackbox in memory only | `RenderScreens` (no card) |
-| The card | Pulled out or failed in flight | Reads fail and are asked for again, for ever. Terrain already read stays | Nothing notices the card has gone | **TERRAIN N/A** over ground not yet read; after 30 s of failed writes, the blackbox's **Card error** and the amber dot | None |
+| The card | Pulled out or failed in flight | Reads fail and are asked for again. Terrain already read stays, and is still warned of | The failed reads: the same card is started again, every 5 s until it answers. A card pulled out and put back is not tried here | **TERRAIN N/A** once a finer level has been wanted for 3 s; after 30 s of failed writes, the blackbox's **Card error** and the amber dot | `RenderScreens` (the reads stop before a ridge); the start again on the bench only (`jbenche`) |
 | The card | Slow | A read over 0.4 s is logged. The drawing loop never waits for the card | The log | A coarser picture for a moment | None |
 | Terrain store | Its description file is wrong or damaged | Refused | The file's fields | **TERRAIN FAIL**, said once in flight | `RenderScreens` sets the failed flag. None feeds a damaged file to the reader |
 | Terrain store | A damaged block that still reads | Used as terrain. Each file's first four bytes are checked and nothing else: no checksum | Nothing | Ground drawn, and watched for, where it is not | None |

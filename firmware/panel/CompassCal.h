@@ -58,7 +58,8 @@ struct Level {
 // The installation calibration, as kept (Preferences "compass"): corrected = matrix * (raw - offset), in the
 // sensor's frame.
 struct Install {
-  static constexpr uint32_t mark = 0x31504d43;  // "CMP1"
+  static constexpr uint32_t mark = 0x31504d43;          // "CMP1"
+  static constexpr uint32_t markMeasured = 0x324d4d43;  // "CMM2": the world's field measured in the swing, no position.
   uint32_t magic = 0;
   float offset[3]{};     // Hard iron: the field the installation adds, uT.
   float matrix[9]{};     // Soft iron, row by row: an ellipse back to a circle, the world's size.
@@ -66,13 +67,15 @@ struct Install {
   float errorDeg = 0;    // The corrected bearing's RMS disagreement with the gyro's turn through the swing.
   float horizontalUt = 0, downUt = 0;  // The world's field where it was swung, for when there is no position.
   bool valid() const {
-    if (magic != mark) return false;
+    if (magic != mark && magic != markMeasured) return false;
     for (float v : offset)
       if (!isfinite(v)) return false;
     for (float v : matrix)
       if (!isfinite(v)) return false;
     return horizontalUt > 1 && isfinite(downUt) && isfinite(errorDeg);
   }
+  // Compared then with what was measured, wherever the unit is: the two scales are the sensor's and the model's.
+  bool measured() const { return magic == markMeasured; }
   void apply(const float raw[3], float out[3]) const {
     float d[3] = {raw[0] - offset[0], raw[1] - offset[1], raw[2] - offset[2]};
     for (int i = 0; i < 3; i++) out[i] = matrix[3 * i] * d[0] + matrix[3 * i + 1] * d[1] + matrix[3 * i + 2] * d[2];
@@ -123,7 +126,8 @@ struct Swing {
   static constexpr float maxErrorDeg = 4;       // The fit's bearing against the gyro's turn, RMS.
   static constexpr float maxAxisRatio = 1.6f;   // An ellipse longer than this is a field that moved, not iron.
   static constexpr float maxOffsetUt = 400;     // More than this saturates the sensor's range in a turn.
-  enum Result : uint8_t { Fitted, TooLittleTurn, NoModel, Tilted, Unfit, Inconsistent, Collecting };
+  static constexpr float leastWorldUt = 20, mostWorldUt = 75;  // The Earth's field, 22 to 67, and some over.
+  enum Result : uint8_t { Fitted, TooLittleTurn, NoModel, Tilted, Unfit, Inconsistent, Collecting, NotEarths };
   static const char* name(Result r) {
     switch (r) {
       case Fitted: return "fitted";
@@ -131,6 +135,7 @@ struct Swing {
       case NoModel: return "no position for the world's field";
       case Tilted: return "tilted too much through the turn";
       case Unfit: return "the field drew no circle";
+      case NotEarths: return "the field is not the Earth's strength";
       case Inconsistent: return "the field's turn disagreed with the gyro's";
       default: return "collecting";
     }
@@ -145,12 +150,17 @@ struct Swing {
   double upSum[3]{};
   uint32_t taken = 0;
   float modelHorizontalUt = NAN, modelDownUt = NAN;
+  // The sensor has no offset of its own (the cabin unit v2's is magnetised both ways and subtracted). With no
+  // position the world's field is then what it measured: the circle's radius, and the vertical as it reads, iron
+  // over or under the unit not told from the Earth's. Level, that changes no bearing.
+  bool ownField = false;
 
   // Each count, sum and model back to none, in place. Never `*this = Swing{}`: that builds the whole swing, its
   // 3.5 KB of samples, on the caller's stack first. Inlined into act() it made act's frame 3.9 KB, and Start
   // simulator, which calls act() from act(), ran the loop task's 8 KB stack out (12 December 2026). The samples
   // need no clearing: a slice's count says how many of them are its own.
-  void start() {
+  void start(bool sensorHasNoOffset = false) {
+    ownField = sensorHasNoOffset;
     memset(count, 0, sizeof(count));
     memset(next, 0, sizeof(next));
     upSum[0] = upSum[1] = upSum[2] = 0;
@@ -198,7 +208,8 @@ struct Swing {
   // unable to show it any other way. Then back into the sensor's frame at the swing's mean tilt.
   Result fit(Install& out) const {
     if (!enough()) return TooLittleTurn;
-    if (!(modelHorizontalUt > 1) || !isfinite(modelDownUt)) return NoModel;
+    bool measured = !(modelHorizontalUt > 1) || !isfinite(modelDownUt);
+    if (measured && !ownField) return NoModel;
     if (tiltSpreadDeg() > maxTiltSpreadDeg) return Tilted;
     // Centred and scaled, for the conditioning of the normal equations.
     double mx = 0, my = 0, mz = 0;
@@ -245,11 +256,13 @@ struct Swing {
     double l1 = .5 * (tr + sqrt(fmax(0., tr * tr - 4 * dq))), l2 = dq / l1;
     if (!(l2 > 0) || sqrt(l1 / l2) > maxAxisRatio) return Unfit;
     // The symmetric square root of Q, times the world's horizontal field: the ellipse to its circle.
-    double t = sqrt(tr + 2 * root), H = modelHorizontalUt;
+    double t = sqrt(tr + 2 * root), H = measured ? 1 / sqrt(root) : modelHorizontalUt;
     double w11 = H * (q11 + root) / t, w12 = H * q12 / t, w22 = H * (q22 + root) / t;
     double kz = H * sqrt(root);  // The vertical's gain: the horizontal's mean.
     // Corrected up = kz (z - bz) = -down.
-    double bz = mz + modelDownUt / kz;
+    double worldDown = measured ? -mz : modelDownUt;
+    if (measured && !(hypot(H, worldDown) >= leastWorldUt && hypot(H, worldDown) <= mostWorldUt)) return NotEarths;
+    double bz = mz + worldDown / kz;
     // How well it fits: the corrected field's size against the circle, and its bearing against the gyro's turn.
     double radial = 0, sinSum = 0, cosSum = 0;
     for (int s = 0; s < slices; s++)
@@ -275,8 +288,8 @@ struct Swing {
     Install fitted;
     fitted.residualUt = float(sqrt(radial / n));
     fitted.errorDeg = float(sqrt(spread / n) * 57.29577951308232);
-    fitted.horizontalUt = modelHorizontalUt;
-    fitted.downUt = modelDownUt;
+    fitted.horizontalUt = float(H);
+    fitted.downUt = float(worldDown);
     if (fitted.errorDeg > maxErrorDeg) {
       out = fitted;
       out.magic = 0;
@@ -298,7 +311,7 @@ struct Swing {
         fitted.matrix[3 * i + j] = float(m);
       }
     if (fitted.offsetUt() > maxOffsetUt) return Unfit;
-    fitted.magic = Install::mark;
+    fitted.magic = measured ? Install::markMeasured : Install::mark;
     out = fitted;
     return Fitted;
   }

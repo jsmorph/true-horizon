@@ -111,7 +111,7 @@ The mounting angles are then kept, and a change in them between flights is a not
 
 ## A frozen display
 
-A display that freezes is worse than one that goes dark, because it looks alive. Today nothing detects it ([failure table](failures.md#processors-and-tasks)): no watchdog watches the drawing loop, three of its waits have no time limit, and the loop itself is the only judge of whether each value is fresh. This is the design for [readiness](../readiness.md) row C-4.
+A display that freezes is worse than one that goes dark, because it looks alive. A watchdog now restarts the panel 5 s after the drawing loop's last frame ([failure table](failures.md#processors-and-tasks)); until then nothing tells, nothing checks that the glass shows what was drawn, and the loop itself is the only judge of whether each value is fresh. This is the rest of the design for [readiness](../readiness.md) row C-4.
 
 What it needs, in order:
 

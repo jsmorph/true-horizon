@@ -14,11 +14,19 @@ uint32_t hostMillis = 600000;
 // Every text the display draws passes Glass.h's hook, and is kept while a check has asked for it (textsDrawn):
 // a Settings pane's rows are then read as words, not saved as a picture. Flights.cpp has its own hook.
 static std::vector<std::string>* drawnTexts = nullptr;
+// Every one is measured too against what it is written on, while a check asks (textMeasured, checkReadable).
+namespace glass {
+struct Font;
+}
+void textMeasured(const glass::Font& f, int x, int y, const char* s, uint16_t c, int align, float tracking, unsigned a);
+static bool measuringTexts = false;
 #ifndef GLASS_TEXT_SEEN
 inline void textDrawn(const char* s) {
   if (drawnTexts) drawnTexts->push_back(s);
 }
-#define GLASS_TEXT_SEEN(s) ::textDrawn(s)
+#define GLASS_TEXT_SEEN(s) \
+  ::textDrawn(s);          \
+  if (measuringTexts) ::textMeasured(f, x, y, s, c, int(align), tracking, a)
 #endif
 #include "../firmware/panel/PanelScreens.h"
 
@@ -60,7 +68,7 @@ double cabinDownAt(uint32_t) {
   return NAN;
 }
 float lastAttitudeSpeed = NAN;  // What the attitude filter was last given, m/s.
-void setAttitudeSpeed(float metresPerSecond, float, float, float) {
+void setAttitudeSpeed(float metresPerSecond, float, float, float, float) {
   lastAttitudeSpeed = metresPerSecond;
 }
 bool backlight() {
@@ -90,6 +98,77 @@ alignas(8) static uint16_t memory[guard + W * H + guard];
 static std::string folder;
 static int failures = 0;
 
+// ---- Can it be read -------------------------------------------------------------------------
+// The contrast of two colours, 1 to 21, as the web's accessibility rules reckon it: from their light, not their numbers.
+float lightOf(uint16_t c) {
+  auto linear = [](float v) { return v <= .04045f ? v / 12.92f : powf((v + .055f) / 1.055f, 2.4f); };
+  return .2126f * linear((c >> 11) / 31.f) + .7152f * linear((c >> 5 & 63) / 63.f) + .0722f * linear((c & 31) / 31.f);
+}
+float contrastOf(float a, float b) {
+  return (fmaxf(a, b) + .05f) / (fminf(a, b) + .05f);
+}
+// A text as it was written: how it stands out from the pixels round its strokes, as they were the moment before (the
+// view, its glass, its halo), and some of its own pixels, to see at the end whether anything was drawn over it.
+struct WrittenText {
+  std::string words;
+  int x, y, w, cap;
+  uint16_t colour;
+  unsigned alpha;
+  float contrast;
+  std::vector<std::pair<int, uint16_t>> strokes;
+};
+static std::vector<WrittenText> writtenTexts;
+void textMeasured(const glass::Font& f, int x, int y, const char* s, uint16_t c, int align, float tracking, unsigned a) {
+  if (!*s || a < 24) return;  // Going, or coming: a scale's figures fade at its ends.
+  WrittenText t{s, x, y, textWidth(f, s, tracking), f.cap, c, a, 0, {}};
+  if (align != Left) t.x -= align == Centre ? t.w / 2 : t.w;
+  int left = t.x - 4, top = y - f.size - 4, w = t.w + 12, h = f.size * 4 / 3 + 10;
+  std::vector<uint8_t> cover(size_t(w) * h, 0);
+  int pen = t.x * 4, track = int(lroundf(tracking * 4));
+  for (const char* p = s; *p;) {
+    const Glyph* g = findGlyph(f, nextCode(p));
+    if (!g) continue;
+    int gx = (pen + 2) / 4 + g->dx - left, gy = y + g->dy - top, stride = (g->w + 1) / 2;
+    const uint8_t* row = fontAt(f.data) + g->offset;
+    for (int j = 0; j < g->h; j++)
+      for (int i = 0; i < g->w; i++) {
+        int v = i & 1 ? row[j * stride + i / 2] & 15 : row[j * stride + i / 2] >> 4, px = gx + i, py = gy + j;
+        if (px >= 0 && px < w && py >= 0 && py < h && v > cover[py * w + px]) cover[py * w + px] = uint8_t(v);
+      }
+    pen += g->advance + track;
+  }
+  auto inside = [](int px, int py) { return px >= clipL && px < clipR && py >= clipT && py < clipB; };
+  std::vector<float> round;
+  double own = 0;
+  for (int j = 0; j < h; j++)
+    for (int i = 0; i < w; i++) {
+      int px = left + i, py = top + j;
+      if (!inside(px, py)) continue;
+      int v = cover[j * w + i];
+      if (v >= 14) {
+        uint16_t drawn = mix(frame[py * W + px], c, unsigned(v * a + 7) / 15);
+        own += lightOf(drawn);
+        t.strokes.push_back({py * W + px, drawn});
+        continue;
+      }
+      if (v > 2) continue;  // A stroke's soft edge.
+      bool beside = false;
+      for (int dj = -2; dj <= 2 && !beside; dj++)
+        for (int di = -2; di <= 2 && !beside; di++) {
+          int qi = i + di, qj = j + dj;
+          beside = qi >= 0 && qi < w && qj >= 0 && qj < h && cover[qj * w + qi] >= 14;
+        }
+      if (beside) round.push_back(lightOf(frame[py * W + px]));
+    }
+  if (t.strokes.size() < 6 || round.empty()) return;
+  own /= double(t.strokes.size());
+  // The three quarters mark on the side of the text's own light: a stroke lost against part of its ground is lost.
+  std::sort(round.begin(), round.end());
+  float middle = round[round.size() / 2], worst = own > middle ? round[round.size() * 3 / 4] : round[round.size() / 4];
+  t.contrast = contrastOf(float(own), worst);
+  writtenTexts.push_back(std::move(t));
+}
+
 void checkGuards(const char* scene) {
   for (int i = 0; i < guard; i++)
     if (memory[i] != 0xdead || memory[guard + W * H + i] != 0xdead) {
@@ -101,8 +180,10 @@ void checkGuards(const char* scene) {
 }
 // The panel draws each frame as bands in a small buffer (panel.ino). Every band must
 // stay inside its own rows, and together they must equal the frame drawn in one piece.
-void checkBands(const char* scene) {
-  constexpr int rows = 80;
+void checkBands(const char* name) {
+  std::string kept = name;  // `name` may be a fmt() buffer that drawing reuses.
+  const char* scene = kept.c_str();
+  constexpr int rows = wide ? 16 : 80;  // As panel.ino has them on the 7-inch build.
   alignas(8) static uint16_t band[guard + rows * W + guard], pieces[W * H];
   uint16_t* whole = frame;
   for (int top = 0; top < H; top += rows) {
@@ -118,21 +199,65 @@ void checkBands(const char* scene) {
         failures++;
         break;
       }
-    memcpy(pieces + top * W, band + guard, rows * W * sizeof(uint16_t));
+    memcpy(pieces + top * W, band + guard, (top + rows < H ? rows : H - top) * W * sizeof(uint16_t));
   }
   frame = whole;
   if (memcmp(pieces, whole, sizeof(pieces))) {
-    int count = 0, firstX = -1, firstY = -1;
-    for (int i = 0; i < W * H; i++)
-      if (pieces[i] != whole[i] && !count++) {
+    // At 1024 x 600 the outside view's dither rounds a few pixels a frame the other way in a band: one step of
+    // one channel, not a mark. Those are let be, up to a score of them; at 800 x 480 there are none.
+    auto step = [](uint16_t a, uint16_t b) {
+      return abs((a >> 11) - (b >> 11)) <= 1 && abs((a >> 5 & 63) - (b >> 5 & 63)) <= 1 && abs((a & 31) - (b & 31)) <= 1;
+    };
+    int count = 0, rounded = 0, firstX = -1, firstY = -1;
+    for (int i = 0; i < W * H; i++) {
+      if (pieces[i] == whole[i] || (wide && step(pieces[i], whole[i]) && ++rounded <= 20)) continue;
+      if (!count++) {
         firstX = i % W;
         firstY = i / W;
       }
+    }
+    if (!count) return;
     printf("FAIL %s: drawn in bands, %d pixels differ from the whole frame, the first at %d,%d\n", scene, count, firstX,
            firstY);
     failures++;
   }
 }
+#ifdef TWO_DRAWERS
+// Drawn as the 7-inch panel draws it: two cores each taking the next band (Drawers.h). Built with a race
+// detector (-fsanitize=thread) this finds anything one band changes that another reads.
+#include <atomic>
+#include <thread>
+void checkTwoDrawers(const char* scene) {
+  constexpr int rows = wide ? 16 : 40;
+  static uint16_t pieces[W * H];
+  uint16_t* whole = frame;
+  std::atomic<int> next{0};
+  settlePage();
+  auto draw = [&next](int who) {
+    drawer = who;
+    frame = pieces;
+    for (int i; (i = next.fetch_add(1)) < (H + rows - 1) / rows;) {
+      Clip clip(0, i * rows, W, rows);
+      drawPage();
+    }
+  };
+  std::thread helper(draw, 1);
+  draw(0);
+  helper.join();
+  settled = false;
+  frame = whole;
+  if (memcmp(pieces, whole, sizeof(pieces))) {
+    int count = 0, first = -1, most = 0;
+    for (int i = 0; i < W * H; i++)
+      if (pieces[i] != whole[i]) {
+        if (!count++) first = i;
+        most = fmaxf(most, fmaxf(abs((pieces[i] >> 11) - (whole[i] >> 11)), abs((pieces[i] & 31) - (whole[i] & 31))));
+      }
+    printf("FAIL %s: drawn by two, not the same: %d pixels, by up to %d, the first at %d,%d\n", scene, count, most, first % W, first / W);
+    failures++;
+  }
+}
+#endif
 // What an explanation line breaks of the line's grammar (alerting.md, Its line), or nullptr: sentence case,
 // no full stop, parts joined by " · " alone, thousands with a comma except a minimum as the plate writes it,
 // and each figure with its unit. The page's own lines leave the unit off an altitude ("240 ft below 4,500",
@@ -162,7 +287,7 @@ const char* lineGrammar(const char* s) {
       return "has a line with thousands not written as the rule has them";
     while (digit(*end) || ((*end == ',' || *end == '.') && digit(end[1]))) end++;
     bool unit = !strncmp(end, DEG, 2);
-    for (const char* u : {" ft", " kt", " fpm", " NM", " g"})
+    for (const char* u : {" ft", " kt", " fpm", " NM", " g", " o'clock"})
       if (!strncmp(end, u, strlen(u)) && (!end[strlen(u)] || end[strlen(u)] == ' ')) unit = true;
     bool bare = minimum;  // And an altitude or a setting, after the word that says which.
     for (const char* word : {"below ", "above ", "to ", "suggests "}) bare = bare || follows(p, word);
@@ -171,6 +296,8 @@ const char* lineGrammar(const char* s) {
   }
   return nullptr;
 }
+// Nothing to tell, or only that one of the simulator's own aircraft (SimTraffic, the cabin unit v2's) is near.
+bool noAlert() { return !alerts.text || !strcmp(alerts.text, "NEARBY TRAFFIC"); }
 // The alert up, against its row in alertSpecs (PanelAlerts.h): it has one, at its level. A warning has no
 // explanation line. A caution or an advisory has its line once it has had time to fade in, the line fits its
 // pill, and whenever it has one the line keeps the line's grammar.
@@ -193,12 +320,157 @@ void checkAlert(const char* scene) {
          detail ? detail : "");
   failures++;
 }
+// Every control lies on the screen (a cell's shared edge may hang one pixel over its right side or foot), and a
+// finger on the middle of it does what it says, or what a later control written over it on purpose says.
+int targetAt(int x, int y);
+// The menu, a sheet over the flight display and an alert over a page's foot cover what is under them; the nearest
+// aerodromes' keys lie on the bar's own touch, and the waypoint's mark may stand under a tape.
+bool coveredOnPurpose(Action under, Action over) {
+  return menu.open || editor.open != NoEditor || editor.slide > 0 || alertLogOpen || over == ShowFlight || over == TapNotice ||
+         (under == OpenDirect && over == DirectNearest) || (under == GoToWaypoint && (over == SpeedTouch || over == TapeTouch));
+}
+// The least a finger has of a control on the 7-inch glass, each way: 8.1 mm among others, 9 mm by itself. The panel is
+// used in a shaking cockpit, with one hand, at arm's length.
+constexpr int leastTouch = 54, aloneTouch = 60;
+struct TouchException {
+  Action action;
+  int least;
+  const char* why;
+};
+const TouchException touchExceptions[] = {
+    {ApproachTab, 54, "a cell of a strip, by itself only while the cells beside it are the one shown and one with nothing to show"},
+    {TrafficTap, 24, "two aircraft close together on the view share the room there; the list has both"},
+    {Dimmer, 54, "half of a pair, a row's height, whose other half takes no touch at full brightness"},
+    {ToggleDriving, 54, "half of Off and On, a row's height, whose other half is the one in use and takes no touch"},
+};
+void checkTargets(const char* scene) {
+  for (unsigned i = 0; i < targetCount; i++) {
+    const Target& t = targets[i];
+    // The waypoint's mark goes with the horizon; what takes its finger never lies under a tape, a sheet or a list.
+    for (unsigned k = i + 1; wide && t.action == GoToWaypoint && k < targetCount; k++) {
+      const Target& o = targets[k];
+      if ((o.x >= t.x + t.w || t.x >= o.x + o.w || o.y >= t.y + t.h || t.y >= o.y + o.h) && !sheetCuts(t.x, t.y, t.x + t.w, t.y + t.h)) continue;
+      if (menu.open || o.w >= W) break;  // The menu over it all.
+      printf("FAIL %s: the waypoint's mark takes a finger at %d,%d, under the control for action %d\n", scene, t.x, t.y, o.action);
+      failures++;
+    }
+    int hit = targetAt(t.x + t.w / 2, t.y + t.h / 2);
+    // The waypoint's diamond lies on the horizon: a steep bank turns it, and its target, out of the view.
+    bool moves = !wide && t.action == GoToWaypoint, on = moves || (t.x >= 0 && t.y >= 0 && t.x + t.w <= W + 1 && t.y + t.h <= H + 1);
+    bool answered = hit < 0 ? moves : targets[hit].action == t.action || coveredOnPurpose(Action(t.action), Action(targets[hit].action));
+    if (!on || !answered) {
+      printf("FAIL %s: the control for action %d, arg %d, at %d,%d and %d x %d, is %s\n", scene, t.action, t.arg, t.x, t.y, t.w, t.h,
+             !on ? "off the screen" : "under another");
+      failures++;
+    }
+    auto top = [&](int x, int y) {  // The control drawn there, without the reach a near miss has.
+      for (int k = int(targetCount) - 1; k >= 0; k--)
+        if (x >= targets[k].x && y >= targets[k].y && x < targets[k].x + targets[k].w && y < targets[k].y + targets[k].h) return k;
+      return -1;
+    };
+    if (!wide || top(t.x + t.w / 2, t.y + t.h / 2) != int(i)) continue;
+    // What answers a finger moving across and down from the middle of it: its own size, less what lies over it.
+    int cx = t.x + t.w / 2, cy = t.y + t.h / 2, size[2];
+    for (int down = 0; down < 2; down++) {
+      auto own = [&](int d) {
+        int x = cx + (down ? 0 : d), y = cy + (down ? d : 0), at = x < 0 || y < 0 || x >= W || y >= H ? -1 : top(x, y);
+        return at >= 0 && targets[at].action == t.action && targets[at].arg == t.arg;
+      };
+      int from = 0, to = 0;
+      while (own(from - 1)) from--;
+      while (own(to + 1)) to++;
+      size[down] = to - from + 1;
+    }
+    bool alone = true;  // Nothing else to touch within 12 pixels of it, all round.
+    for (unsigned k = 0; k < targetCount && alone; k++) {
+      const Target& o = targets[k];
+      alone = k == i || o.w > W / 2 || (o.action == t.action && o.arg == t.arg) ||
+              !(o.x < t.x + t.w + 12 && o.x + o.w > t.x - 12 && o.y < t.y + t.h + 12 && o.y + o.h > t.y - 12);
+    }
+    const TouchException* excused = nullptr;
+    for (const TouchException& e : touchExceptions)
+      if (e.action == t.action) excused = &e;
+    int least = alone ? aloneTouch : leastTouch;
+    if (excused && size[0] >= excused->least && size[1] >= excused->least) continue;
+    if (size[0] < least || size[1] < least) {
+      printf("FAIL %s: a finger has %d x %d pixels of the control for action %d, arg %d, at %d,%d, where %d is the least\n", scene, size[0], size[1],
+             t.action, t.arg, t.x, t.y, least);
+      failures++;
+    }
+  }
+}
+// What a pilot reads on the flight display has 3 to 1 against what is behind it, whatever the view shows there, and an
+// alert's words and the clock 4.5 to 1. The 7-inch glass: the 5-inch keeps the picture it was flown with.
+void checkReadable(const char* name) {
+  std::string kept = name;  // `name` may be a fmt() buffer that drawing reuses.
+  const char* scene = kept.c_str();
+  if (!wide || page != Instrument || menu.open) return;
+  writtenTexts.clear();
+  measuringTexts = true;
+  drawPage();
+  measuringTexts = false;
+  const char* detail = alertDetail();
+  for (const WrittenText& t : writtenTexts) {
+    if (t.colour == night || t.colour == off) continue;  // A halo; a key that cannot be used.
+    unsigned seen = 0;
+    for (const auto& s : t.strokes) seen += frame[s.first] == s.second;
+    if (seen * 10 < t.strokes.size() * 7) continue;  // Drawn over since.
+    bool clock = t.x >= clockSheet.x && t.x < clockSheet.x + clockSheet.w && t.y > clockSheet.y;
+    bool alert = (alerts.text && t.words == alerts.text) || (detail && t.words == detail) ||
+                 (t.x >= alertListX && t.x < alertListX + 200 && t.y > alertListY && t.y < alertListY + 160);
+    float least = clock || alert ? 4.5f : 3;
+    if (t.contrast >= least) continue;
+    printf("FAIL %s: \"%s\" at %d,%d stands out %.1f to 1, where %.1f is the least\n", scene, t.words.c_str(), t.x, t.y, t.contrast, least);
+    failures++;
+  }
+}
+// The figures over the outside view, drawn by their own code over each ground there is: the horizon's glow, the high sky,
+// water, grass, snow, and the ground in the terrain alerts' two colours.
+void checkOverGrounds() {
+  static const struct {
+    const char* name;
+    uint16_t colour;
+  } grounds[] = {{"glow", rgb(0xE3F4FF)}, {"sky", rgb(0x0B2A55)}, {"water", rgb(0x12304A)}, {"grass", rgb(0x4B5B33)},
+                 {"snow", rgb(0xF4F6FA)}, {"amber ground", rgb(0xE8A020)}, {"red ground", rgb(0xE03030)}};
+  for (const auto& g : grounds) {
+    fill(0, 0, W, barTop, g.colour);
+    writtenTexts.clear();
+    measuringTexts = true;
+    Attitude level(0, 2);
+    drawLadder(level, 2);
+    drawWindUnderWings();
+    auto kept = attitudeFigures;
+    attitudeFigures.bank.lit = attitudeFigures.pitch.lit = 1;
+    drawAttitudeFigures(18);
+    attitudeFigures = kept;
+    bool director_ = director.valid;
+    director.valid = false;
+    drawCourse(level, 6, "CZBA");
+    director.valid = director_;
+    measuringTexts = false;
+    unsigned read = 0;
+    for (const WrittenText& t : writtenTexts) {
+      if (t.colour == night) continue;
+      read++;
+      if (t.contrast >= 3) continue;
+      printf("FAIL over %s: \"%s\" stands out %.1f to 1, where 3 is the least\n", g.name, t.words.c_str(), t.contrast);
+      failures++;
+    }
+    assert(read >= 7);  // Four of the ladder's, the wind's, the bank and the pitch, the name.
+  }
+  drawPage();
+}
 void save(const char* name) {
   std::string kept = name;  // `name` may be a fmt() buffer that drawing reuses.
   const char* scene = kept.c_str();
   checkGuards(scene);
   checkBands(scene);
+#ifdef TWO_DRAWERS
+  checkTwoDrawers(scene);
+#endif
   checkAlert(scene);
+  checkTargets(scene);
+  checkReadable(scene);
   if (folder.empty()) return;
   FILE* f = fopen((folder + "/" + scene + ".rgb565").c_str(), "wb");
   assert(f);
@@ -312,6 +584,28 @@ std::string rowValue(const std::vector<std::string>& seen, const char* name) {
 bool wasDrawn(const std::vector<std::string>& seen, const char* words) {
   return std::find(seen.begin(), seen.end(), words) != seen.end();
 }
+// The waypoint's mark across the whole view and up and down it, under every tape and the sheet that is open: where
+// it is in the open it takes a finger, and nowhere under what is drawn over it (checkTargets).
+void waypointAcross(const char* sheet) {
+  if (!wide) return;
+  float view = navNow.view, pitch = shown.pitch;
+  int taken = 0, left = 0;
+  for (int p = -28; p <= 28; p += 4)
+    for (int v = -60; v <= 60; v++) {
+      navNow.view = float(v);
+      shown.pitch = float(p);
+      drawPage();
+      bool there = false;
+      for (unsigned i = 0; i < targetCount; i++) there |= targets[i].action == GoToWaypoint;
+      (there ? taken : left)++;
+      std::string scene = std::string(sheet) + ", waypoint at " + std::to_string(v) + ", pitch " + std::to_string(p);
+      checkTargets(scene.c_str());
+    }
+  navNow.view = view;
+  shown.pitch = pitch;
+  drawPage();
+  if (taken <= 60 || left <= 60) printf("FAIL %s: the waypoint's mark took a finger in %d places and none in %d\n", sheet, taken, left), failures++;
+}
 unsigned airportIndex(const char* ident) {
   for (unsigned i = 0; i < navdata::airportCount; i++)
     if (!strcmp(navdata::airports[i].ident, ident)) return i;
@@ -323,7 +617,7 @@ void tap(int x, int y) {
   touchDown(x, y, millis());
   // On a target's head, strip or tape, as a finger taps it: held 60 ms (touchUp's tapLeastMs). Elsewhere no
   // time passes.
-  if (directorDrag != NoDrag || dmapDragging) hostMillis += 60;
+  if (directorDrag != NoDrag || dmapDragging || touch.onLift) hostMillis += 60;
   touchUp();
 }
 // The control of the page as it is drawn now that does `action` (with `arg`, when one is given): the
@@ -378,7 +672,7 @@ void menuTo(int i) {
   assert(menu.open);
   // The touch that opened it, landing again, is not an answer to it.
   tap(menuTileX(i) + menuTileW / 2, menuTileY + menuTileH / 2);
-  tap(400, menuOutsideY);
+  tap(CX, menuOutsideY);
   assert(menu.open && page == Instrument);
   hostMillis += menuGuardMs + 50;
   paint();
@@ -611,7 +905,7 @@ void gpsScenes() {
   // Proves part of SNS-052.
   // A jamming warning on the ground (the monitor gives them indoors): the GPS page's business,
   // not the flight display's.
-  gps.jamming = 2;
+  gps.jamming = 3;
   gps.securityAt = millis();
   runFor(5000);
   show();
@@ -683,10 +977,24 @@ void gpsScenes() {
   runFor(9000);
   show();
   assert(shown.placeSource == PositionSource::Gps && !alerts.text);
+  // Proves SNS-197.
+  // The receiver's warning while the fix stands, on many satellites and good to 2 m: nothing is told, the chip stays
+  // quiet, and the GPS page alone gives the figure.
+  gps.jamming = 2, gps.horizontalAccuracyM = 2;
+  gps.rf[0] = {56, 110, 558}, gps.rfAt = millis();
+  runFor(6000);
+  gps.rfAt = millis();
+  show();
+  assert(gps.interfered() && !gps.jammed() && !alerts.text && !flightChips(shown).position && !*gpsChip(shown).words);
+  page = Settings, tab = SystemsTab, systemRow = gpsRow;
+  show();
+  assert(wasDrawn(textsDrawn(), "Interference 56 of 255"));
+  save("settings-systems-gps-interference");
+  page = Instrument;
   // Proves ALR-087.
   // Proves part of SNS-050.
-  // Jamming reported while the fix holds: after 3 s, one caution, and the GPS page says so.
-  gps.jamming = 2;
+  // The same warning with the accuracy gone: after 3 s, one caution, and the GPS page says so.
+  gps.horizontalAccuracyM = 25;
   runFor(4000);
   show();
   assert(alerts.text && !strcmp(alerts.text, "GPS INTERFERENCE"));
@@ -707,11 +1015,11 @@ void gpsScenes() {
   save("live-gps-interference");
   page = Settings;
   tab = SystemsTab;
-  systemRow = 4;
+  systemRow = gpsRow;
   show();
   save("settings-systems-gps-jammed");
   // In dead reckoning, the page says where the panel thinks it is and how sure it is.
-  gps.jamming = 1;
+  gps.jamming = 1, gps.horizontalAccuracyM = 2;
   gps.valid = false;
   // Without a fix the receiver still hears satellites but uses none of them.
   for (uint8_t i = 0; i < gps.skyCount; ++i) gps.sky[i].used = gps.sky[i].dual = false;
@@ -744,7 +1052,7 @@ void flightScenes() {
   simulatorFlight();
   show();
   assert(navNow.valid && fabsf(navNow.crossTrackNm) < 30 && north.magnetic && north.variation < -8 && north.variation > -12);
-  assert(!alerts.text);
+  assert(noAlert());
   // A two degree a second turn to the left is on the heading strip in figures, and one G is unremarkable.
   assert(turnCue.written && turnCue.figure == 2 && loadRange == LoadNormal);
   save("flight");
@@ -851,7 +1159,7 @@ void flightScenes() {
   // Past 3 degrees a second each further degree a second is a third as long, 2 degrees of the strip, and the
   // bar never leaves the strip.
   assert(fabsf(turnPixels(4) - 20 * HPD) < .01f && fabsf(turnPixels(-6) + 24 * HPD) < .01f);
-  assert(turnPixels(200) == 262 && turnPixels(-200) == -262 && 262 < 688 - CX);
+  assert(turnPixels(200) == turnMost && turnPixels(-200) == -turnMost && turnMost < stripRight - CX);
   // Wandering a little inside the turn moves neither the figure nor the bar's presence.
   fly(2.4f, 1000);
   fly(2.0f, 1000);
@@ -926,7 +1234,7 @@ void flightScenes() {
   flight.bank = flight.pitch = flight.turn = 0;
   flight.vertical = 0;
   show();
-  assert(nearest.known && !alerts.text);
+  assert(nearest.known && noAlert());
   save("flight-level");
   // Proves SNS-027.
   // The vertical speed is written in steps of 50 ft/min: 574 is +550, 576 is +600, and so going down.
@@ -1001,7 +1309,13 @@ void flightScenes() {
     accelerate(0, 1000);
   }
   // Proves part of SNS-004.
-  // The flight path marker is drawn from 20 kt over the ground, and not under it.
+  // The flight path marker is drawn from 20 kt over the ground, and until under 17.
+  flight.forward = 17.5f * flight.knot;
+  show();
+  assert(shown.gs && shown.vs && fabsf(shown.gsKt - 17.5f) < .1f && isfinite(pathMarkerX) && isfinite(pathMarkerY));
+  flight.forward = 16.5f * flight.knot;
+  show();
+  assert(isnan(pathMarkerX) && isnan(pathMarkerY));
   flight.forward = 19.5f * flight.knot;
   show();
   assert(shown.gs && shown.vs && fabsf(shown.gsKt - 19.5f) < .1f && isnan(pathMarkerX) && isnan(pathMarkerY));
@@ -1086,8 +1400,10 @@ void startupScenes() {
   lastFix = RememberedFix{};
   positionKeeper = PositionKeeper{};  // As after a power cycle.
   // Powered up nose-down: the warning waits for the outside view it refers to, and no longer.
+  // As restarted in the air: one that has not moved since power-on is quiet (ALR-209).
   float benchPitch = cabin.pitch;
   cabin.pitch = -30;
+  unmoved.moved = true;
   for (uint32_t early = 0; early < PowerOn::worldAt; early += 20) {
     at(early);
     paint();
@@ -1097,6 +1413,7 @@ void startupScenes() {
   paint();
   assert(alerts.text && !strcmp(alerts.text, "PITCH UP") && attitudeArrival.was);
   cabin.pitch = benchPitch;
+  unmoved = Unmoved{};
   alerts = PanelAlerts{};
   at(0);
   startBoot(start);
@@ -1379,12 +1696,19 @@ void settingsScenes() {
     tab = NavDataTab;
     show();
     save("settings-navdata-installed");
-    // While it installs, at a start on the ground, the page is the panel's: nothing else is drawn or touched.
+    // Before it installs, at a start on the ground, the page is the panel's: it says the screen goes dark, and only the
+    // key that puts it off takes a finger. While it is written nothing does.
+    navinstall::phase = navinstall::Telling;
+    navinstall::putOff = false;
+    show();
+    assert(targetCount == 1 && wasDrawn(textsDrawn(), "The screen goes dark for about 15 seconds,"));
+    save("navdata-installing");
+    press(NavInstallLater);
+    assert(navinstall::putOff);
+    navinstall::putOff = false;
     navinstall::phase = navinstall::Installing;
-    navinstall::toWrite = 254716, navinstall::written = 120000;
     show();
     assert(targetCount == 0);
-    save("navdata-installing");
     navinstall::phase = navinstall::Restarting;
     navinstall::written = navinstall::toWrite;
     show();
@@ -1471,12 +1795,16 @@ void settingsScenes() {
   tab = SystemsTab;
   for (int row = 0; row < systemRows; row++) {
     paint();
+    if (targetFor(SelectSystem, row) < 0) {  // The 7-inch glass shows a group at a time: its tab first.
+      press(SelectSystem, row < podFirstRow ? 0 : podFirstRow);
+      paint();
+    }
     press(SelectSystem, row);
     assert(systemRow == row);
     paint();
     if (row == 1) save("settings-systems-compass");
     if (row == 2) save("settings-systems-barometer");
-    if (row == 4) save("settings-systems-gps");
+    if (row == gpsRow) save("settings-systems-gps");
     if (row == podStaticRow) save("settings-systems-static");
     if (row == laserRow) save("settings-systems-laser");
     if (row == pitotRow) save("settings-systems-pitot");
@@ -1485,6 +1813,25 @@ void settingsScenes() {
     if (row == airRow) save("settings-systems-air");
     if (row == batteryRow) save("settings-systems-battery-unread");
     if (row == terrainRow) save("settings-systems-terrain");
+    if (row == trafficRow) {
+      // No receiver; then one that hears two aircraft, the nearer with a position.
+      assert(wasDrawn(textsDrawn(), "No answer"));
+      trafficBaud = 1000000;
+      trafficHeard.statsAt = millis(), trafficHeard.heard = 41, trafficHeard.valid = 33;
+      traffic::Aircraft a;
+      a.icao = 1, a.at = millis(), a.airborne = a.placed = a.hasAltitude = a.hasTrack = a.hasSpeed = true;
+      strcpy(a.call, "TEST1");
+      a.latitude = shown.placeLatitude + .1, a.longitude = shown.placeLongitude, a.altitudeFt = 4500, a.trackDeg = 271, a.speedKt = 105;
+      trafficHeard.keep(a);
+      a.icao = 2, a.placed = false;
+      trafficHeard.keep(a);
+      paint();
+      assert(wasDrawn(textsDrawn(), "2 aircraft"));
+      save("settings-systems-traffic");
+      checkGuards("the traffic row");
+      trafficHeard = traffic::Table{}, trafficBaud = 0;
+      paint();
+    }
     checkGuards("systems rows");
   }
   // The terrain settings, in Flight. INHIBIT takes a second tap, and a touch on anything else between forgets
@@ -1530,6 +1877,36 @@ void settingsScenes() {
   save("settings-systems-battery");
   boardPower = BoardPower();
   systemRow = 0;
+  // The panel's own cell nearly down, on the ground: told, with its line, and told once.
+  // Proves ALR-207 and part of ALR-208.
+  {
+    const uint8_t flat[] = {0x31, 0x0a, 0, 0, 0x2a, 0x0e, 0, 0, 9, 3, 4};  // 3.626 V, on the cell.
+    const bool flyingWas = positionKeeper.flying;
+    const Page pageWas = page;
+    positionKeeper.flying = false;
+    page = Instrument;
+    uint32_t t = millis();
+    for (int i = 0; i < 3; i++) boardPower.take(flat, t);
+    AlertInputs told;
+    noticeSensors(t, told);
+    assert(!told.panelBattery);
+    noticeSensors(t + SensorNotice::holdMs, told);
+    assert(told.panelBattery && sensorNotice.panelCellTold.owed);
+    const PanelAlerts alertsWas = alerts;
+    show();
+    alerts.text = "BATTERY LOW", alerts.level = PanelAlerts::Caution, alerts.since = frameNow - 2000;
+    assert(!strcmp(alertDetailNow(), "This display will go dark " DOT " plug in USB power"));
+    settleDisplay();
+    assert(alertDetail() && !strcmp(alertDetail(), alertDetailNow()));
+    paint();
+    save("flight-battery-low");
+    for (uint32_t ms = 0; ms <= SensorNotice::sayMs + 500; ms += 100) noticeSensors(t + 2000 + ms, told);
+    assert(!told.panelBattery && sensorNotice.panelCellLow);
+    alerts = alertsWas;
+    page = pageWas, positionKeeper.flying = flyingWas;
+    boardPower = BoardPower(), sensorNotice = SensorNotice{};
+    paint();
+  }
 
   // The panes' rows, read as the words drawn. What the pod sent goes in before the frame; what the panel
   // works out each frame is set after it, and the pane drawn again.
@@ -1771,10 +2148,16 @@ void settingsScenes() {
       hand.fieldAt = hand.magAt = millis();
       hand.fieldQuality = 2, hand.magQuality = 3, hand.compassSave = 0;
       std::vector<std::string> seen = textsDrawn();
+#if TH_CABIN2
+      // The cabin unit v2's compass is given raw, with nothing of its own to grade or save: what it reads, and the swing.
+      assert(!wasDrawn(seen, "Save sensor's") && wasDrawn(seen, "Field strength") && wasDrawn(seen, "Swing compass"));
+      save("settings-calibrate-compass-v2");
+#else
       assert(wasDrawn(seen, "Ready to save") && rowValue(seen, "Field") == "2/3" && rowValue(seen, "Rotation") == "3/3");
       hand.fieldQuality = 1;
       seen = textsDrawn();
       assert(!wasDrawn(seen, "Ready to save") && rowValue(seen, "Field") == "1/3");
+#endif
       hand = handWas;
       calibrationRow = LevelCal;
     }
@@ -1795,6 +2178,10 @@ void settingsScenes() {
     int section = i < aircraftSpeedFigures ? 0 : 1;
     if (aircraftSection != section) {
       press(AircraftSection, section);
+      paint();
+    }
+    if (targetFor(AircraftField, i) < 0) {  // On the other page of the 7-inch glass's speeds.
+      press(AircraftSpeedsPage, targetFor(AircraftSpeedsPage, 1) >= 0);
       paint();
     }
     press(AircraftField, i);
@@ -2037,16 +2424,19 @@ void settingsScenes() {
   assert(!confirmZero);
 
   // Proves SNS-144.
-  // Set wings level: one tap starts it, it takes the level by itself once the unit has been still a second,
-  // and says what it is waiting for meanwhile. A unit that keeps moving is not levelled, and is told so; a
+  // Set wings level: one tap starts it, it takes the level by itself once the unit has been held steady for 1.5 s,
+  // the middle of a hand's shake, and says what it is waiting for meanwhile. A unit that keeps moving is not levelled, and is told so; a
   // second tap cancels. Never a tap that does nothing.
   {
     const Mount mountWas = mount;
     const CabinImu handWas = hand;
-    auto wait = [](uint32_t ms) {
+    float shakeDeg = 0;  // The hand's, either side of 6 degrees of bank, at 2 Hz.
+    auto wait = [&](uint32_t ms) {
       for (uint32_t end = hostMillis + ms; hostMillis < end;) {
         hostMillis += 50;
         hand.poseAt = hostMillis;
+        float half = (6 + shakeDeg * sinf(hostMillis * .0125664f)) * DEG_TO_RAD / 2;
+        hand.rawPose = {sinf(half), 0, 0, cosf(half)};
         observeGesture();
       }
     };
@@ -2057,16 +2447,22 @@ void settingsScenes() {
     paint();
     press(LevelMount);
     assert(gesture == Levelling && !mount.leveled);
-    hand.gyro[0] = 10 * DEG_TO_RAD;  // A hand still settling it.
-    wait(2000);
+    shakeDeg = 12;  // Still being moved into place.
+    wait(3000);
     paint();
-    assert(gesture == Levelling && !mount.leveled && wasDrawn(textsDrawn(), "Hold the unit still."));
+    assert(gesture == Levelling && !mount.leveled && wasDrawn(textsDrawn(), "Hold the unit steady."));
     save("settings-calibrate-levelling");
-    hand.gyro[0] = 2 * DEG_TO_RAD;  // An engine idling under it: still enough.
-    wait(900);
+    shakeDeg = 1.8f;  // Held as still as a hand can, over 20 degrees a second at times.
+    wait(1000);
     assert(gesture == Levelling);
-    wait(200);
+    wait(1000);
     assert(gesture == Idle && mount.leveled && !strcmp(alignmentNote, "Level saved."));
+    // The middle of the shake is what was taken: 6 degrees of bank reads level to half a degree.
+    {
+      Rotation middle{sinf(3 * DEG_TO_RAD), 0, 0, cosf(3 * DEG_TO_RAD)};
+      auto tiltDeg = [](const Rotation& q) { return acosf(constrain(1 - 2 * (q.x * q.x + q.y * q.y), -1.f, 1.f)) * RAD_TO_DEG; };
+      assert(tiltDeg(middle * mount.correction()) < .5f);
+    }
     paint();
     save("settings-calibrate-levelled");
     press(LevelMount);  // Again at once, as the attitude comes back from the last one: it waits, then takes it.
@@ -2075,7 +2471,7 @@ void settingsScenes() {
     paint();
     assert(gesture == Levelling && wasDrawn(textsDrawn(), "Waiting for the attitude sensor."));
     hand.aligning = false;
-    wait(1100);
+    wait(1700);
     assert(gesture == Idle && mount.leveled);
     paint();
     press(LevelMount);
@@ -2084,9 +2480,48 @@ void settingsScenes() {
     assert(gesture == Idle && !strcmp(alignmentNote, "Level cancelled."));
     paint();
     press(LevelMount);
-    hand.gyro[1] = 20 * DEG_TO_RAD;
+    shakeDeg = 12;
     wait(levelGiveUpMs + 100);
     assert(gesture == Idle && strstr(alignmentNote, "kept moving"));
+    // Proves SNS-195.
+    // At power-on the level is taken by itself, for the session, once the unit has been still for 3 s, with none
+    // saved. Never over a saved one, however the unit lies, nor once it has moved.
+    {
+      const Unmoved unmovedWas = unmoved;
+      const bool doneWas = startLevelDone, levelledWas = startLevelled;
+      auto start = [&](const Mount& m, float pitch, float dps, bool moved, uint32_t ms) {
+        mount = m;
+        startLevelDone = startLevelled = false;
+        startSteadySince = 0;
+        unmoved = Unmoved{};
+        unmoved.moved = moved;
+        hand.aligning = false;
+        hand.pitch = pitch, hand.bank = 0;
+        hand.gyro[0] = dps * DEG_TO_RAD, hand.gyro[1] = hand.gyro[2] = 0;
+        for (uint32_t end = hostMillis + ms; hostMillis < end;) {
+          hostMillis += 50;
+          hand.poseAt = hostMillis;
+          unmoved.update(NAN, NAN, 450, hostMillis);
+          levelAtStart(hostMillis);
+        }
+        return startLevelled;
+      };
+      Mount saved;
+      saved.leveled = 1;
+      gesture = Idle;
+      assert(!start(Mount{}, 4, 0, false, 2500) && !startLevelDone);  // Not yet.
+      assert(start(Mount{}, 4, .5f, false, 3500));                      // None saved: any angle.
+      calibrationRow = LevelCal;
+      alignmentNote = "";
+      paint();
+      assert(wasDrawn(textsDrawn(), "Set at start-up"));
+      assert(!start(saved, 14, 0, false, 3500) && startLevelDone);     // A tailwheel aircraft parked: the saved one.
+      assert(!start(saved, 82, 0, false, 6000) && startLevelDone);     // Switched on lying on its back.
+      assert(!start(Mount{}, 82, 6, false, 6000) && !startLevelDone);  // In a hand.
+      assert(!start(Mount{}, 82, 0, true, 6000) && startLevelDone);    // Moving: never.
+      unmoved = unmovedWas;
+      startLevelDone = doneWas, startLevelled = levelledWas;
+    }
     mount = mountWas;
     applyCabinMount(mount);
     hand = handWas;
@@ -2212,10 +2647,11 @@ void settingsScenes() {
       for (int x = -qr::quiet; x < qr::size + qr::quiet; x++) {
         bool dark = x >= 0 && y >= 0 && x < qr::size && y < qr::size && code.dark(x, y);
         // The middle of the module, and its corners. The code is at the head of the group's left column.
-        int left = setX + 16 + (x + qr::quiet) * phoneCodeModule, top = railTop + 8 + (y + qr::quiet) * phoneCodeModule;
-        assert(frame[(top + 3) * W + left + 3] == (dark ? night : white));
+        constexpr int edge = phoneCodeModule - 1, middle = phoneCodeModule / 2;
+        int left = setX + dp(16) + (x + qr::quiet) * phoneCodeModule, top = railTop + dp(8) + (y + qr::quiet) * phoneCodeModule;
+        assert(frame[(top + middle) * W + left + middle] == (dark ? night : white));
         if (x >= 0 && y >= 0 && x < qr::size && y < qr::size)
-          assert(frame[top * W + left] == (dark ? night : white) && frame[(top + 6) * W + left + 6] == (dark ? night : white));
+          assert(frame[top * W + left] == (dark ? night : white) && frame[(top + edge) * W + left + edge] == (dark ? night : white));
       }
   };
   codeDrawn();
@@ -2471,6 +2907,8 @@ void directScenes() {
     paint();
     assert(dmapCount == nearbyCount && targetFor(DirectMapPick) < 0 && targetFor(DirectMapZoom, 1) >= 0);
     save("direct-nearest-map");
+    if (wide)  // Among a crowd of navaids the big field keeps its name.
+      for (unsigned i = 0; i < dmapCount; i++) assert(strcmp(dmapMarks[i].ident, "CYYZ") || dmapMarks[i].labelled);
     // A tap on a mark picks the nearest within a fingertip, as the finger lifts.
     int picked = -1;
     for (unsigned i = 0; i < dmapCount && picked < 0; i++) {
@@ -2764,7 +3202,7 @@ void directScenes() {
     press(DirectView, 1);
     paint();
     assert(dmapCount == 2 && fabs(fabs(dmap.longitude) - 180) < .01 && dmap.ppn > 1 &&
-           fabsf(dmapMarks[0].x - dmapMarks[1].x) < 400);
+           fabsf(dmapMarks[0].x - dmapMarks[1].x) < W / 2);
     plan = FlightPlan{};
     plan.add(coordinateWaypoint(89.999, 10));
     fitDirectMap();
@@ -2818,6 +3256,42 @@ void directScenes() {
   paint();
   assert(targetAt(menuCellX, barY) >= 0 && targets[targetAt(menuCellX, barY)].action != OpenMenu);
   show();
+  if (wide)  // The small flight display has its place: no name is written under it.
+    for (unsigned i = 0; i < mapMarkCount; i++) {
+      const MapMark& k = mapMarks[i];
+      int w = textWidth(mapNames, k.text, .4f), l = k.align == Left ? k.labelX : k.align == Right ? k.labelX - w : k.labelX - w / 2;
+      assert(!k.labelled || k.labelY - mapNames.cap > headH || l + w < mapMiniX || l > viewKeyX);
+    }
+  if (wide) {  // Turned right round, over every range: no name touches a figure of the arc's.
+    float heading = flight.heading;
+    int range = mapState.range, seen = 0;
+    for (int r = 0; r < mapRangeCount; r++)
+      for (int t = 0; t < 360; t += 4) {
+        mapState.range = r;
+        flight.heading = float(t);
+        mapState.track = NAN;  // The map eases round to a new track: here it is there at once.
+        show();
+        assert(fabsf(remainderf(mapState.track - gps.track, 360)) < 1);
+        auto touches = [&](const char* text, const Font& f, float tracking, int x, int y, uint8_t align) {
+          int w = textWidth(f, text, tracking), l = align == Left ? x : align == Right ? x - w : x - w / 2;
+          for (unsigned i = 0; i < arcFigureCount; i++) {
+            const ArcFigure& a = arcFigures[i];
+            if (l >= a.x + a.w / 2 + 2 || l + w <= a.x - a.w / 2 - 2 || y - f.cap >= a.y + 7 || y <= a.y - 7) continue;
+            printf("FAIL map turned to %d, %d NM: %s touches the arc's %s\n", t, mapRanges[r], text, a.text);
+            failures++;
+          }
+        };
+        seen += int(arcFigureCount);
+        for (unsigned i = 0; i < mapMarkCount; i++)
+          if (mapMarks[i].labelled) touches(mapMarks[i].text, mapNames, .4f, mapMarks[i].labelX, mapMarks[i].labelY, mapMarks[i].align);
+        for (unsigned i = 0; i < routeMarkCount; i++)
+          if (routeMarks[i].labelled) touches(routeMarks[i].ident, routeMarks[i].to ? k17 : mapNames, .6f, routeMarks[i].labelX, routeMarks[i].labelY, routeMarks[i].align);
+      }
+    assert(seen > 300);
+    mapState.range = range;
+    flight.heading = heading;
+    show();
+  }
   save("map-track-up");
   // Close, in the corner as on every page.
   tap(closeX + closeW / 2, headH / 2);
@@ -2880,7 +3354,7 @@ void directScenes() {
   save("map-profile-open");
   // A tap on the profile sets the altitude, the director turned on to fly it.
   director.disengage();
-  tap(400, profileBox.y0 + 10);
+  tap(CX, profileBox.y0 + 10);
   assert(director.on && director.selectedAltitude == int(lroundf(profileFeet(profileBox.y0 + 10) / 100)) * 100);
   show();
   save("map-profile-set");
@@ -3356,6 +3830,25 @@ void approachScenes() {
   {
     float pathAt = p.thresholdCrossFt + 1.7f * approach::feetPerNm * tanf(p.pathAngle * .0174533f);
     onFinal(1.7f, lat, lon);
+    if (wide) {  // How far off the path, and which way, is never cut on the bar, beside the longest minimums.
+      Shown kept = shown;
+      std::string minimums = flown.minimums;
+      int whole = 0;
+      for (const char* most : {"DA 770 " DOT " RVR 1800", "MDA 1020 " DOT " RVR 4000"})
+        for (int off = -1990; off <= 1990; off += 10) {
+          snprintf(flown.minimums, sizeof(flown.minimums), "%s", most);
+          shown.altFt = flown.guide.pathAltitudeFt + off;
+          const BarWords words = approachBarWords(shown);
+          if (!strstr(words.line, off < 0 ? "low" : "high")) continue;  // On path, or GLIDEPATH's banner says it.
+          std::string line = words.line;
+          if (wasDrawn(textsDrawn(), line.c_str())) whole++;
+          else printf("FAIL the approach bar beside %s: \"%s\" is cut\n", most, line.c_str()), failures++;
+        }
+      assert(whole > 700);
+      snprintf(flown.minimums, sizeof(flown.minimums), "%s", minimums.c_str());
+      shown = kept;
+      drawPage();
+    }
     placeSim(lat, lon, pathAt - 120, p.finalCourse - north.variation);
     flight.vertical = -650 * flight.foot / 60;
     for (int i = 0; i < 25; i++) {
@@ -3792,6 +4285,12 @@ void directorScenes() {
   // The heading's sheet, from its head. Unset, it starts from the present heading and sets nothing until
   // touched. Plus ten times is ten degrees right; held, it runs by fives.
   openSheet(HeadingEditor);
+  if (wide) {  // It leaves the roll scale, its pointer and the wings in sight, and an alert has a place over it.
+    assert(headingSheetY > CY + int(rollRadius) / 2 && headingSheetY + headingSheetH <= barTop);
+    alertPlacedAt = 0;
+    assert(alertTop() >= CY && alertTop() + alertBlock < headingSheetY);
+    alertPlacedAt = 0;
+  }
   save("flight-director-heading-sheet-unset");
   for (int i = 0; i < 10; i++) {
     paint();
@@ -3811,6 +4310,7 @@ void directorScenes() {
   assert(int(director.selectedHeading) % 5 == 0 && remainderf(director.selectedHeading - heading, 360) > 25);
   assert(editor.open == HeadingEditor);
   save("flight-director-heading-sheet");
+  waypointAcross("heading sheet");
   // Left alone for five seconds it closes. The bars meanwhile ask for a right turn, building at
   // the roll rate and stopping at the bank limit.
   runFrames(110);
@@ -3829,18 +4329,18 @@ void directorScenes() {
   assert(headingHead().valueTint.tone == phonewire::Tone::Reaching && guidance.heading.lit < .5f);
   save("flight-director-turn");
 
-  // Dragging the strip moves the bug under the finger, ten degrees for 72 pixels.
+  // Dragging the strip moves the bug under the finger, ten degrees of its own scale.
   paint();
   float before = director.selectedHeading;
-  touchDown(400, 30, millis());
-  touchMove(472, 30);
+  touchDown(CX, 30, millis());
+  touchMove(CX + int(10 * HPD), 30);
   touchUp();
   float moved = remainderf(director.selectedHeading - before, 360);
   assert(moved >= 8.5f && moved <= 12 && editor.open == NoEditor);
   // A tap on it opens the heading's sheet and sets nothing; a second tap shuts it.
   paint();
-  float bugX = isfinite(navNow.view) ? CX + fmaxf(-stripReach, fminf(stripReach, navNow.view)) * HPD : 400;
-  int x = bugX > 400 ? 300 : 500;
+  float bugX = isfinite(navNow.view) ? CX + fmaxf(-stripReach, fminf(stripReach, navNow.view)) * HPD : CX;
+  int x = bugX > CX ? CX - 100 : CX + 100;
   before = director.selectedHeading;
   tap(x, 30);
   assert(editor.open == HeadingEditor && director.selectedHeading == before);
@@ -3887,7 +4387,7 @@ void directorScenes() {
   // The selected rate, plus at most 300 fpm toward the tunnel's height if the climb lags it.
   assert(director.vertical == FlightDirector::VerticalSpeed && director.capturing &&
          fabsf(director.rateTarget - 500) <= FlightDirector::holdHeightMost);
-  assert(director.pitchTarget > shown.pitch + 1 && !alerts.text);
+  assert(director.pitchTarget > shown.pitch + 1 && noAlert());
   // The rate: 700 fpm. The sheet stays open for it.
   openSheet(AltitudeEditor);
   {
@@ -3910,6 +4410,7 @@ void directorScenes() {
   assert(rateChoice(700, -1) && directorRates[rateChoice(700, -1) - 1] == 500 && directorRates[rateChoice(700, 1) - 1] == 1000);
   assert(!rateChoice(300, -1) && !rateChoice(1500, 1) && directorRates[rateChoice(650) - 1] == 700);
   save("flight-director-altitude-sheet");
+  waypointAcross("altitude sheet");
   // FLC with no speed selected: the bars hold the profile's cruise climb speed, a magenta bug on the speed tape.
   press(DirectorRateSet, 0);
   runFrames(2);
@@ -3942,6 +4443,7 @@ void directorScenes() {
     assert(pickAt(SpeedEditor, PickSpeedBestRate, px, py));  // Every one has its row.
   }
   save("flight-director-speed-sheet");
+  waypointAcross("speed sheet");
   // A pick from the profile: FLC now holds the speed selected, and the magenta mark gives way to the bug.
   assert(pickAt(SpeedEditor, PickSpeedGlide, px, py));
   tap(px, py);
@@ -3957,18 +4459,18 @@ void directorScenes() {
   assert(pickAt(SpeedEditor, PickSpeedClimb, px, py));
   tap(px, py);
   assert(director.selectedSpeed == aircraft.climbKt && editor.open == NoEditor);
-  // A drag on the speed tape moves the bug: 30 pixels up is ten knots.
+  // A drag on the speed tape moves the bug by its own scale: here ten knots up.
   paint();
   touchDown(speedSheet.x + speedSheet.w / 2, CY, millis());
-  touchMove(speedSheet.x + speedSheet.w / 2, CY - 30);
+  touchMove(speedSheet.x + speedSheet.w / 2, CY - int(10 * tapeKt));
   touchUp();
   assert(fabsf(director.selectedSpeed - aircraft.climbKt - 10) < 1 && editor.open == NoEditor);
   changeSpeed(aircraft.climbKt);
-  // A drag on the altitude tape: 30 pixels up is 100 ft. A tap on it opens the altitude's sheet.
+  // A drag on the altitude tape: a hundred feet of its own scale up. A tap on it opens the altitude's sheet.
   paint();
   int altitude = director.selectedAltitude;
   touchDown(altitudeSheet.x + altitudeSheet.w / 2, CY, millis());
-  touchMove(altitudeSheet.x + altitudeSheet.w / 2, CY - 30);
+  touchMove(altitudeSheet.x + altitudeSheet.w / 2, CY - int(100 * tapeFt));
   touchUp();
   assert(director.selectedAltitude == altitude + 100 && editor.open == NoEditor);
   paint();
@@ -4458,13 +4960,13 @@ void escapeAlertScenes() {
     // it far, the farthest first to go as it nears, and their way the box's whatever the manoeuvre.
     BoxCue c;
     c.alertStep(true, false, 1);
-    c.dx = 78, c.dy = -62;  // As far as the box goes: 30 degrees of bank and 12 of pitch still to make.
+    c.dx = dp(78), c.dy = -dp(62);  // As far as the box goes: 30 degrees of bank and 12 of pitch still to make.
     bool far = c.arrow(0) > 0 && c.arrow(1) > 0 && c.arrow(2) > 0;
-    c.dx = 0, c.dy = -60;
+    c.dx = 0, c.dy = -dp(60);
     bool nearer = c.arrow(0) > 0 && c.arrow(2) == 0;
-    c.dy = -25;
+    c.dy = -dp(25);
     bool close = c.arrow(0) == 0;
-    c.dy = -60, c.lock.on = true;
+    c.dy = -dp(60), c.lock.on = true;
     bool held = c.arrow(0) == 0;
     c.lock.on = false;
     c.alertStep(false, false, 1);
@@ -4714,7 +5216,7 @@ void gpsTapScenes() {
     g = gpsChip(shown);
     assert(g.tint.tone == phonewire::Tone::Amber && !strcmp(g.words, "2D") && g.count);
     gps.fixType = 3;
-    gps.jamming = 2, gps.securityAt = hostMillis ? hostMillis : 1;
+    gps.jamming = 3, gps.securityAt = hostMillis ? hostMillis : 1;
     g = gpsChip(shown);
     assert(!positionKeeper.flying || (g.tint.tone == phonewire::Tone::Amber && !strcmp(g.words, "JAMMING")));
     gps = keptGps;
@@ -4771,10 +5273,10 @@ void clockScenes() {
   // In the bar beside the Menu key, its rows inside its sheet and its columns apart, the widest figures included.
   const int left = clockSheet.x + clockPad, right = clockSheet.x + clockSheet.w - clockPad;
   assert(clockSheet.x == menuSheet.x + menuSheet.w + 8 && navSheet.x == clockSheet.x + clockSheet.w + 8);
-  assert(clockFirstBase - 11 >= clockSheet.y + 3 && clockFirstBase + 3 * clockRowPitch <= clockSheet.y + clockSheet.h - 5);
-  assert(left + textWidth(b12, "TIMER", 1.3f) + 8 <= clockTimesRight() - textWidth(k14, "00:00Z"));
-  assert(left + textWidth(b12, "UTC", 1.3f) + 8 <= right - textWidth(k14, "00:00:00"));
-  assert(left + textWidth(b12, "TIMER", 1.3f) + 8 <= right - textWidth(k14, "0:00:00"));
+  assert(clockFirstBase - clockFigures.cap >= clockSheet.y + 3 && clockFirstBase + 3 * clockRowPitch <= clockSheet.y + clockSheet.h - 5);
+  assert(left + textWidth(b12, "ETA", 1.3f) + 8 <= clockTimesRight() - textWidth(clockFigures, "00:00Z"));
+  assert(left + textWidth(b12, "UTC", 1.3f) + 8 <= right - textWidth(clockFigures, "00:00:00"));
+  assert(left + textWidth(b12, "TIMER", 1.3f) + 8 <= right - textWidth(clockFigures, "0:00:00"));
   press(TimerTap);
   assert(stopWatch.running);
   hostMillis += 83000;
@@ -5235,9 +5737,9 @@ void glideScenes() {
   assert(nearest.glideFt < glideMarginFt(shown.altFt + baroOffsetFt, nearest.airport.elevationFt, nearest.nm, aircraft.glideRatio));
   // Only the menu key opens the menu: a tap on the horizon is nothing, and a slide there is nothing. A
   // touch off the menu's keys shuts it; left, it shuts by itself.
-  tap(400, 120);
+  tap(CX, 120);
   assert(!menu.open && page == Instrument && !director.on);
-  touchDown(400, 120, millis());
+  touchDown(CX, 120, millis());
   assert(!menu.open);
   touchMove(460, 150);
   touchUp();
@@ -5248,7 +5750,7 @@ void glideScenes() {
   save("menu");
   int key = targetAt(menuTileX(menuEmergency) + menuTileW / 2, menuTileY + menuTileH / 2);
   assert(key >= 0 && targets[key].action == OpenEmergency);
-  tap(400, menuOutsideY);
+  tap(CX, menuOutsideY);
   assert(!menu.open && page == Instrument);
   frames(2);
   tap(menuCellX, barY);
@@ -5268,7 +5770,7 @@ void glideScenes() {
   assert(menu.open);
   hostMillis += menuGuardMs + 50;
   paint();
-  tap(400, menuOutsideY);
+  tap(CX, menuOutsideY);
   assert(!menu.open);
   frames(2);
   // Emergency opens on the fields in reach, the best first, and declares nothing.
@@ -5277,6 +5779,10 @@ void glideScenes() {
   int fields = 0;
   while (fields < glide::Panel::offers && panel.offer[fields] != glide::noAirport) fields++;
   assert(page == Emergency && !panel.active && !leg.active && !director.on && fields >= 2 && panel.offer[0] == panel.best.airport);
+  if (wide) {  // The best field is offered in ice; magenta is for the one flown to.
+    paint();
+    assert(frame[(emergencyRowY(0) + 10) * W + emergencyListX + 1] == ice);
+  }
   save("emergency");
   tap(closeX + closeW / 2, headH / 2);  // Close.
   assert(page == Instrument && !panel.active && !leg.active);
@@ -5303,6 +5809,13 @@ void glideScenes() {
   frames(3);
   assert(director.lateral == FlightDirector::Nav && panel.judged && isfinite(panel.spareFt) && director.speedTarget == aircraft.glideKt);
   assert(nearest.known);
+  if (wide) {  // One time to the field on the screen: the glide's, in the bar.
+    const BarWords bar = navBarWords(shown, navNow);
+    char arrival[8];
+    assert(glide::panel->judged && isfinite(glide::panel->now.secondsToGo));
+    formatArrival(arrival, sizeof(arrival), shown.hour, shown.minute, shown.second, glide::panel->now.secondsToGo / 60);
+    assert(strstr(bar.when, arrival));
+  }
   save("glide-declared");
   // The altitude tape sets nothing while gliding, and the right card opens Emergency.
   assert(targetAt(altitudeSheet.x + 20, 200) < 0);
@@ -5310,7 +5823,7 @@ void glideScenes() {
   tap(menuCellX, barY);
   frames(2);
   save("menu-gliding");
-  tap(400, menuOutsideY);
+  tap(CX, menuOutsideY);
   frames(2);
   // Slow, the bars ask for the nose down; fast, up. Nothing is flashing: the mode is meant.
   liveIas = 74;
@@ -5334,7 +5847,8 @@ void glideScenes() {
   uint32_t saidAt = 0;
   for (int i = 0; i < 80; i++) {
     frames(1);
-    if (panel.notice[0] && panel.noticeAt != saidAt) {
+    // Not the question that comes of the height held in the frames before.
+    if (panel.notice[0] && panel.noticeAt != saidAt && !strstr(panel.notice, "end the glide")) {
       saidAt = panel.noticeAt;
       said++;
       snprintf(words, sizeof(words), "%s", panel.notice);
@@ -5449,7 +5963,7 @@ void flightTouch() {
   // No switch for the flight director: its targets are set on the flight display. The row's keys stand on
   // the cells' edges below.
   assert(controls(DirectorSheet) == 0);
-  assert(spot(PauseSim).x == menuTileX(menuTiles - 1) + menuTileW / 2);
+  assert(abs(spot(PauseSim).x - (menuTileX(menuTiles - 1) + menuTileW / 2)) <= W - menuTiles * menuTileW);  // The last cell has the remainder.
   menuPress(PauseSim);
   assert(paused && menu.open);
   menuPress(PauseSim);
@@ -5509,13 +6023,13 @@ void flightTouch() {
   // the simulator's page has Wings level.
   paint();
   assert(!director.on);
-  touchDown(400, 176, millis());
-  touchMove(500, 126);
+  touchDown(CX, CY, millis());
+  touchMove(CX + 100, CY - 50);
   assert(fabsf(flight.commandBank - (-12 + 28)) < .01f && fabsf(flight.commandPitch - (2 + 9)) < .01f);
   touchUp();
   assert(!menu.open && !director.on);  // A drag is not a tap.
   paint();
-  tap(400, 176);
+  tap(CX, CY);
   assert(!director.on && fabsf(flight.commandBank - 16) < .01f && fabsf(flight.commandPitch - 11) < .01f && !menu.open);
   paint();
   tap(250, 120);
@@ -5581,24 +6095,25 @@ void memoryChecks() {
   assert(fabs(storedFix.latitude - parkedAt) < 1e-9);
   gps.latitude = parkedAt;
   // Proves part of SNS-042.
-  // Flying: the position is stored about once a minute, and when the fix is lost.
+  // Flying: the position is stored every ten minutes and no oftener, not at a fix lost either: a write to flash stops
+  // the picture.
   gps.knots = 110;
-  for (int minute = 0; minute < 3; minute++) {
-    gps.latitude += .03;
-    hostMillis += 61000;
+  for (int times = 0; times < 3; times++) {
+    gps.latitude += .3;
+    hostMillis += 601000;
     gps.updated = gps.lastByte = cabin.poseAt = millis();
     paint();
   }
   double storedLatitude = storedFix.latitude;
   assert(fabs(storedLatitude - gps.latitude) < 1e-9);
-  gps.latitude += .01;
-  hostMillis += 5000;
+  gps.latitude += .1;
+  hostMillis += 200000;
   gps.updated = gps.lastByte = millis();
   paint();
-  assert(storedFix.latitude == storedLatitude);  // Not yet: less than a minute since the last write.
+  assert(storedFix.latitude == storedLatitude);  // Not yet.
   gps.valid = false;
   paint();
-  assert(fabs(storedFix.latitude - gps.latitude) < 1e-9 && storedFix.dated && storedFix.year == 2026);
+  assert(storedFix.latitude == storedLatitude && storedFix.dated && storedFix.year == 2026);
 
   // Proves part of SNS-053.
   // WAAS integrity is on unless the pilot turns it off, and stays as set across power cycles.
@@ -5607,7 +6122,7 @@ void memoryChecks() {
   assert(!gps.wantIntegrity);
   // Proves part of SNS-042, SNS-054.
   // Power off and on.
-  double was = gps.latitude;
+  double was = storedLatitude;
   plan.count = 0;
   aircraft = flownAircraft->figures;
   lastFix = storedFix = RememberedFix{};
@@ -6103,7 +6618,22 @@ void blackboxRecording(const std::string& path) {
     }
   };
   const float airBeforeC = outsideAirC, humidityBefore = outsideHumidity;  // The opening scene's.
-  fly(20000, 0, 0, 260);        // Parked.
+  // Two aircraft heard once a second while parked: one 5 NM away, one 40.
+  trafficBaud = 1000000;
+  for (int second = 0; second < 20; second++) {
+    for (int k = 0; k < 2; k++) {
+      traffic::Aircraft a;
+      a.icao = 0xa00001 + k, a.at = millis(), a.frames = 4, a.signalDbm = -70;
+      a.airborne = a.placed = a.hasAltitude = a.hasTrack = a.hasSpeed = true;
+      snprintf(a.call, sizeof(a.call), "TEST%d", k);
+      a.latitude = gps.latitude + (k ? 40 : 5) / 60.0 + second * .0005, a.longitude = gps.longitude, a.altitudeFt = 4000 + k * 30000, a.speedKt = 110;
+      trafficHeard.keep(a);
+      trafficHeard.lineAt = trafficHeard.statsAt = millis(), trafficHeard.heard = 40, trafficHeard.valid = 30;
+    }
+    gps.rf[0] = {143, 90, 2304}, gps.rfAt = millis();
+    fly(1000, 0, 0, 260);        // Parked.
+  }
+  trafficHeard = traffic::Table{}, trafficBaud = 0;
   fly(20000, 72, 70, 600);      // The takeoff roll and climb.
   hostPod.session++;  // The panel joined the pod anew, which is no restart of the pod.
   fly(60000, 118, 125, 4500, true);  // Cruise, the airspeed blinking out.
@@ -6163,6 +6693,29 @@ void blackboxRecording(const std::string& path) {
   }
   fclose(f);
   hostPod.reply = podBefore.reply, hostPod.session = podBefore.session, hostPod.signalDbm = podBefore.signalDbm;
+  // The aircraft: the near one each second, the far one every five, their names once.
+  {
+    std::string log;
+    if (FILE* in = fopen(path.c_str(), "rb")) {
+      char buffer[65536];
+      while (size_t n = fread(buffer, 1, sizeof(buffer), in)) log.append(buffer, n);
+      fclose(in);
+    }
+    int near = 0, far = 0, names = 0, counts = 0, inputs = 0;
+    for (size_t at = 0; at + 3 <= log.size();) {
+      uint8_t type = uint8_t(log[at + 2]);
+      if (type == TrfcType) {
+        Trfc t;
+        memcpy(&t, &log[at + 3], sizeof(t));
+        (t.icao == 0xa00001 ? near : far)++;
+        assert((t.flags & 31) == 31 && t.lat && t.signalDbm == -70);
+      }
+      names += type == TrfnType, counts += type == TrfsType, inputs += type == RfType;
+      at += lengths.of[type];
+    }
+    printf("  aircraft recorded: near %d, far %d, names %d, receiver %d, inputs %d\n", near, far, names, counts, inputs);
+    assert(near >= 18 && near <= 20 && far >= 4 && far <= 5 && names == 2 && counts >= 5 && inputs >= 5);
+  }
   // Blips of a moment are summed up once a minute, never narrated one by one.
   {
     std::string log;
@@ -6796,6 +7349,13 @@ void simulatorSensorChecks() {
   flySim(1000);
   SIM_CHECK(menu.open && flight.crashed, "into the ground: the menu under GROUND CONTACT is %s", menu.open ? "open" : "shut");
   menu.open = false;
+  if (wide) {  // An alert with a key of its own under it: the heading's sheet gives up the ground the key stands on.
+    editor.open = editor.shown = HeadingEditor;
+    editor.slide = 1;
+    editor.touchedAt = millis();
+    flySim(500);
+    SIM_CHECK(editor.open == NoEditor && !headingSheetOpen(), "into the ground: the heading's sheet is still out under GROUND CONTACT");
+  }
   show();
   save("simulator-ground-contact");
   press(LowReset);
@@ -6822,6 +7382,41 @@ void simulatorSensorChecks() {
               x, pegged, windHeadKt());
   }
   save("flight-wind-ahead");
+  if (wide) {  // The figures over the outside view with the horizon behind each in turn, level and banked.
+    auto kept = flight;
+    auto keptCabin = cabin;
+    // The display flies on the simulated sensor here, not on `flight`: both are set, and what is shown is checked.
+    auto attitude = [](int pitch, int bank) {
+      flight.pitch = cabin.pitch = pitch;
+      flight.bank = cabin.bank = bank;
+      show();
+      SIM_CHECK(fabsf(shown.pitch - pitch) < .6f && fabsf(shown.bank - bank) < .6f,
+                "pitch %d bank %d: the display shows %.1f and %.1f", pitch, bank, shown.pitch, shown.bank);
+    };
+    for (int bank : {0, 25})
+      for (int pitch = -28; pitch <= 28; pitch += 2) {
+        attitude(pitch, bank);
+        checkReadable(fmt("pitch %d bank %d", pitch, bank));
+      }
+    // And each whole in bands wherever a band ends: the bank's goes round with the pointer. The ground and the
+    // horizon's glow come behind it in turn: on the dark sky a halo cut short is within checkBands' rounding.
+    int figures = 0;
+    for (int pitch : {-18, -12, -6, 0, 6})
+      for (int bank = -60; bank <= 60; bank++) {
+        attitude(pitch, bank);
+        attitudeFigures.bank.value = bank;
+        attitudeFigures.bank.lit = 1;
+        drawPage();
+        checkBands(fmt("pitch %d banked %d", pitch, bank));
+        std::string figure = std::to_string(abs(bank)) + DEG;
+        figures += wasDrawn(textsDrawn(), figure.c_str());
+      }
+    assert(figures > 300);
+    flight = kept;
+    cabin = keptCabin;
+    show();
+    checkOverGrounds();
+  }
   // Proves SNS-182.
   // With the simulator flying, Systems and the Sensor pod page show its pod, the one the instruments read:
   // an MK1-B by its own account, its cell read. Not the paired pod, and without the key that forgets that one.
@@ -6969,12 +7564,13 @@ void attitudeCrossCheck() {
   bankDrift = 1;  // A degree a second, toward level, to 20.
   uint32_t drift = caught(driftRoll, 30, 60000);
   SIM_CHECK(drift, "cross-check: roll drifting toward level in a 30 deg turn, no ATT DISAGREE");
-  // The cabin filter with no speed to take the turn out of the accelerometer: the wings level in a
-  // long shallow turn, as the BNO085's own fusion does.
-  uint32_t level = caught(withholdSpeed, 20, 180000);
-  SIM_CHECK(level, "cross-check: filter without its speed in a 20 deg turn, no ATT DISAGREE");
+  // The cabin filter with no speed to take the turn out of the accelerometer: the gyro alone carries it (Ahrs.h). Until
+  // 28 December 2026 the wings levelled, and ATT DISAGREE told of it.
+  uint32_t level = caught(withholdSpeed, 20, 60000);
+  SIM_CHECK(!level && fabsf(cabin.bank - flight.bank) < 4, "cross-check: filter without its speed in a 20 deg turn, %.1f deg out",
+            cabin.bank - flight.bank);
   printf("simulator: ATT DISAGREE %.1f s into a turn with the roll frozen level, %.1f s with it drifting a degree a "
-         "second, %.1f s with the filter levelling the wings\n", frozen * .001f, drift * .001f, level * .001f);
+         "second\n", frozen * .001f, drift * .001f);
   flight.commandBank = 0;
   flySim(15000);
 
@@ -7277,6 +7873,57 @@ void terrainNoticeChecks() {
   flySim(500);
   drawPage();
   save("altimeter-card");
+  // Each reason the card gives beside GPS's setting is read whole: until 24 December 2026 INTERFERENCE and ABOVE 18,000
+  // were written over the key's own name.
+  {
+    const GpsAltitudeCheck checkWas = gpsAltitudeCheck;
+    gpsAltitudeCheck.settingOff = false;
+    for (auto why : {GpsAltitudeCheck::Judging, GpsAltitudeCheck::Settling, GpsAltitudeCheck::Doubted, GpsAltitudeCheck::AboveTransition,
+                     GpsAltitudeCheck::Interference}) {
+      gpsAltitudeCheck.why = why;
+      measuringTexts = true;
+      writtenTexts.clear();
+      drawPage();
+      measuringTexts = false;
+      int over = 0;
+      auto onCard = [](const WrittenText& t) {
+        return t.x >= baroCardX && t.x < baroCardX + baroCardW && t.y > baroCardY && t.y <= baroCardY + baroCardH;
+      };
+      size_t first = 0;  // The card's own words, from its first: it covers what the view had there.
+      while (first < writtenTexts.size() && writtenTexts[first].words != "INDICATED") first++;
+      for (size_t i = first; i < writtenTexts.size(); i++)
+        for (size_t k = i + 1; k < writtenTexts.size(); k++) {
+          const WrittenText &m = writtenTexts[i], &n = writtenTexts[k];
+          if (!onCard(m) || !onCard(n)) continue;
+          if (m.x < n.x + n.w && n.x < m.x + m.w && m.y - m.cap < n.y && n.y - n.cap < m.y) {
+            over++;
+            printf("  \"%s\" is written over \"%s\"\n", n.words.c_str(), m.words.c_str());
+          }
+        }
+      SIM_CHECK(!over && first < writtenTexts.size(), "the altimeter card's words over one another, GPS reason %d", int(why));
+    }
+    save("altimeter-interference");
+    writtenTexts.clear();
+    gpsAltitudeCheck = checkWas;
+    drawPage();
+  }
+  // The beacon's name is whole wherever the beacon is in the view, and leaves with it.
+  if (wide) {
+    const Attitude level(0, 0);
+    const float half = textWidth(ladderFigures, "CZBA", 1.2f) / 2.f;
+    bool whole = true, gone = true;
+    for (int at = viewLeft; at <= viewRight; at++) {
+      float lx, ly;
+      beaconNameAt(level, at - CX, "CZBA", lx, ly);
+      whole = whole && lx - half >= viewLeft && lx + half <= viewRight;
+    }
+    float lx, ly;
+    beaconNameAt(level, viewLeft - 90 - CX, "CZBA", lx, ly);
+    gone = lx + half < viewLeft;
+    beaconNameAt(level, viewRight + 90 - CX, "CZBA", lx, ly);
+    gone = gone && lx - half > viewRight;
+    SIM_CHECK(whole && gone, "the beacon's name: whole in the view %d, gone with the beacon %d", whole, gone);
+  }
   SIM_CHECK(!gpsAltitudeCheck.advising() && gpsAltitudeCheck.settingOff,
             "the card open: the advisory is not seen");
   int draft = draftBaro, bound = gpsAltitudeCheck.suggestBound;
@@ -7349,6 +7996,25 @@ void terrainNoticeChecks() {
             "the pilot's test passed: shows %s", alerts.text ? alerts.text : "nothing");
   drawPage();
   save("terrain-test-ok");
+  // Where the terrain has nothing to draw the panels keep their glass: the ground laid down quickly for it is darker
+  // under each of them than in the open view beside, at every attitude. The 7-inch glass alone lays it so.
+  for (int bank = -40; wide && bank <= 40; bank += 20)
+    for (int pitch = -25; pitch <= 25; pitch += 5) {
+      Attitude att(bank, pitch);
+      drawSkyAndGround(att, true);
+      for (int k = 0; k < activeSheetCount; k++) {
+        const Sheet& each = *activeSheets[k];
+        int x = each.x + sheetRadius + 4, y = each.y + each.h / 2, open = each.x + each.w < W - 24 ? each.x + each.w : each.x - 8;
+        if (y >= horizonBottom || att.below(x, y) < 90 || att.below(open, y) < 90) continue;
+        float glassLight = 0, openLight = 0;
+        for (int i = 0; i < 4; i++) glassLight += lightOf(frame[y * W + x + i]), openLight += lightOf(frame[y * W + open + i]);
+        if (glassLight >= openLight * .9f) {
+          printf("FAIL panel %d has no glass over the ground at pitch %d, bank %d\n", k, pitch, bank);
+          failures++;
+        }
+      }
+    }
+  drawPage();
   // Said once and shown for its 20 s (4 s until 15 December 2026): still up after 8.
   flySim(8000);
   SIM_CHECK(said("TERRAIN TEST OK") == 1 && alerts.text && !strcmp(alerts.text, "TERRAIN TEST OK") && !said("TERRAIN FAIL"),
@@ -7630,6 +8296,8 @@ void departureChecks() {
   // airspeed; nor under 20 kt over the ground, whatever the airspeed. The speed is the profile's.
   {
     terrain::phasing = terrain::Phasing{};
+    const AirGround::State stateWas = airGroundState.state;
+    airGroundState.state = AirGround::Unknown;  // In the air it goes on, whatever the speed (below).
     auto looks = [&](float groundKt, float airKt) {
       Shown s = flyingAt(latitude, longitude, 3000, 0, groundKt, 0);
       s.ias = isfinite(airKt);
@@ -7654,6 +8322,18 @@ void departureChecks() {
     SIM_CHECK(looks(45.5f, NAN) && !looks(44.5f, NAN),
               "a 50 kt stall: looks at 45.5 kt over the ground %d, at 44.5 kt %d",
               looks(45.5f, NAN), looks(44.5f, NAN));
+    // Proves TER-115.
+    // In the air: into a wind under the flying speed over the ground, and by a speed and a track that are only rough.
+    airGroundState.state = AirGround::Airborne;
+    SIM_CHECK(looks(35, NAN) && !looks(19, NAN), "in the air: looks at 35 kt over the ground %d, at 19 %d", looks(35, NAN), looks(19, NAN));
+    {
+      Shown s = flyingAt(latitude, longitude, 3000, 0, 90, 0);
+      s.gs = s.trk = false, s.anyTrack = true;
+      bool airborne = terrainLooking(s);
+      airGroundState.state = AirGround::Ground;
+      SIM_CHECK(airborne && !terrainLooking(s), "a rough speed: looks in the air %d, on the ground %d", airborne, terrainLooking(s));
+    }
+    airGroundState.state = stateWas;
     aircraft = profile;
   }
   // The colour the outside view gives a point of the ground (terrain::colour), by its height against the
@@ -7950,6 +8630,14 @@ void airspaceFlightScenes() {
   show();
   assert(alerts.text && airMap->watch.on && !airspaceOnFlight());
   save("flight-airspace-alert");
+  if (wide) {  // The heading's sheet out under it: the banner and its line stand between the wings and the sheet.
+    openSheet(HeadingEditor);
+    runFor(400);
+    show();
+    assert(alerts.text && headingSheetOpen() && alertTop() > CY && alertTop() + alertBlock < headingSheetY);
+    save("flight-heading-sheet-alert");
+    editor = EditorState{};
+  }
   cabin.bank = 0;
   runFor(2100);  // The caution's least 2 s up (PanelAlerts::keepUp).
   show();
@@ -8105,7 +8793,7 @@ void airspaceFlightScenes() {
     runFor(4500);
     show();
     {
-      // The ridge hides the area's foot from some 60 px left of the nose. Between there and 160 px the near
+      // The ridge hides the area's foot from some 12 degrees left of the nose. Between there and 32 the near
       // wall is one piece from rib to rib; cut where it goes behind, its part in view keeps the line.
       const terrain::Mesh& m = *terrain::front;
       int lined = 0, bare = 0;
@@ -8115,11 +8803,11 @@ void airspaceFlightScenes() {
         if (!(w.flags & terrain::AirWallAt::Told)) continue;
         float x0 = fminf(w.x[0], w.x[1]), x1 = fmaxf(w.x[0], w.x[1]);
         bool line = w.flags & terrain::AirWallAt::Ground;
-        if (x0 <= -100 && x1 >= -100) (line ? lined : bare)++;
+        if (x0 <= -20 * PPD && x1 >= -20 * PPD) (line ? lined : bare)++;
         if (!line) without += x1 - x0;
       }
-      if (!lined || !bare || without > 200) {
-        printf("FAIL flight-airspace-ridge-long: 100 px left of the nose %d pieces of the area's walls have the line on the ground and %d do not; %.0f px of wall without it\n",
+      if (!lined || !bare || without > 40 * PPD) {
+        printf("FAIL flight-airspace-ridge-long: 20 degrees left of the nose %d pieces of the area's walls have the line on the ground and %d do not; %.0f px of wall without it\n",
                lined, bare, without);
         failures++;
       }
@@ -8318,7 +9006,7 @@ void airspaceRuleChecks() {
       size_t n = strlen(shown);
       bool whole = !strcmp(shown, c.published), dotted = n > 3 && !strcmp(shown + n - 3, "...");
       bool part = dotted && !strncmp(shown, c.published, n - 3) && isalnum((unsigned char)shown[n - 4]);
-      if (!(whole || part) || textWidth(b13s, shown) > airTimesW || (c.shown && strcmp(shown, c.shown)) || !strcmp(shown, "Continuous")) {
+      if (!(whole || part) || textWidth(barWordsS, shown) > airTimesW || (c.shown && strcmp(shown, c.shown)) || !strcmp(shown, "Continuous")) {
         printf("FAIL airspace: published times \"%s\" are shown as \"%s\"\n", c.published, shown);
         failures++;
       }
@@ -8894,6 +9582,7 @@ void phoneParityScenes() {
   hostMillis += 590;
   show();
   assert(alerts.recovery() && boxCue.upset == 1 && directorTurn(shown, turnCue).show == 0);
+  if (wide) assert(!tunnelPicture->segs && !tunnelPicture->frameCount);  // And its path, on the 7-inch glass.
   save("flight-director-recovery");
   director.disengage();
 
@@ -8932,7 +9621,901 @@ void phoneParityScenes() {
     headingFusion.verdict = keptVerdict, headingFusion.compassRef = keptCompass, terrainInhibit = false, landingHere = LandingHere{};
   }
 }
+// text() skips a word whose rows miss the clip by the reach every face is held to here.
+void checkFonts() {
+  const Font* faces[] = {&b12, &b13, &b13s, &b15, &b15s, &b17, &b20, &k14, &k17, &k19, &k22, &k26, &k29, &k40};
+  for (const Font* f : faces)
+    for (unsigned i = 0; i < f->count; i++) {
+      const Glyph& g = f->glyphs[i];
+      if (-g.dy > f->size || g.dy + g.h > f->size / 3) {
+        printf("FAIL a letter of the %u px face reaches past what text() allows\n", f->size);
+        failures++;
+        return;
+      }
+    }
+}
+// The chip, the list and the card, and the ways between them and the views.
+template <class At, class Scene>
+void trafficPageScenes(At at, Scene scene) {
+  auto show = [&] {
+    cabin.poseAt = cabin.accelAt = cabin.turnAt = cabin.gyroAt = cabin.magAt = pressure.at = gps.updated = millis();  // The sensors go on.
+    prepareFrame(millis());
+    altitudeTape.value = 3000, shown.alt = shown.hdg = shown.headingMagnetic = shown.gs = shown.trk = true;
+    shown.heading = fmodf(360 - north.variation, 360), shown.placeSource = PositionSource::Gps, shown.gsKt = 100, shown.track = 0;
+    stepTraffic(shown, millis());
+    prepareFlight(millis());
+    trafficPage.sortedAt = 0;
+    if (page == TrafficPage) prepareTrafficPage(millis());
+    drawPage();
+  };
+  auto chosenIs = [](const char* call) {
+    const traffic::Aircraft* a = heardAircraft(trafficPage.chosen);
+    return a && !strcmp(a->call, call);
+  };
+  trafficHeard = traffic::Table{};
+  page = Instrument;
+  // Proves TFC-012.
+  // No receiver yet; one that listens; one that has gone quiet.
+  trafficBaud = 0;
+  scene(0, 0);
+  shown.sim = false;
+  assert(trafficChip(shown).shown == bool(TH_CABIN2) && (!TH_CABIN2 || !strcmp(trafficChip(shown).words, "NO RECEIVER")));
+  trafficBaud = 1000000, trafficHeard.lineAt = millis();
+  assert(trafficChip(shown).count && !trafficChip(shown).heard && trafficChip(shown).colour == ink);
+  // Proves TFC-014.
+  // Nothing heard: the page says so, and that it proves nothing.
+  act(OpenTraffic, 0);
+  show();
+  assert(wasDrawn(textsDrawn(), "No aircraft heard"));
+  save("traffic-none");
+  act(CloseTraffic, 0);
+  for (int i = 0; i < 9; i++) {
+    static const char* const calls[] = {"GABC", "ACA123", "JZA871", "WJA402", "GSKY", "DAL88", "CFTEST", "UPS21", "FDX9"};
+    static const float bearings[] = {20, 300, 95, 170, 230, 45, 350, 270, 135}, miles[] = {4.2f, 7.5f, 9.1f, 12, 14.6f, 22, 31, 46, 58};
+    static const int feet[] = {3800, 7900, 5200, 36000, 1900, 37000, 9500, 38000, 35000}, rates[] = {0, -1200, 1800, 0, 0, 0, 0, 0, 0};
+    at(100 + i, calls[i], bearings[i], miles[i], feet[i], rates[i], (i * 77 + 200) % 360);
+    for (traffic::Aircraft& a : trafficHeard.list)
+      if (a.icao == 100u + i)
+        a.speedKt = i == 0 || i == 4 ? 105 : 300, a.category = i == 0 ? 1 : i == 4 ? 7 : 3, a.hasSquawk = true, a.squawk = i == 4 ? 07600 : 01200, a.signalDbm = -71 - i,
+        a.accuracy = 9 << 8, a.version = 2, a.hasGpsAltitude = true, a.gpsAltitudeFt = a.altitudeFt + 250;
+  }
+  // Two that send no position, the second without a call sign.
+  for (int i = 0; i < 2; i++) {
+    traffic::Aircraft a;
+    a.icao = 0xABCD00 + i, a.at = millis(), a.airborne = a.hasAltitude = true, a.altitudeFt = 2600 + 2000 * i, a.frames = 1;
+    if (!i) strcpy(a.call, "GXYZ");
+    trafficHeard.keep(a);
+  }
+  trafficHeard.lineAt = millis();
+  scene(0, 0);
+  shown.sim = false;
+  show();
+  // Eleven heard, and only that said, by name: the one within 5 NM and 1,200 ft is NEARBY TRAFFIC's.
+  TrafficChip c = trafficChip(shown);
+  assert(c.heard == 11 && c.count && c.colour == ink && !*c.words);
+  assert(wasDrawn(textsDrawn(), "TRAFFIC") && wasDrawn(textsDrawn(), "11"));
+  assert(trafficChipRight(shown) < gpsChipLeft(shown));
+  save("flight-traffic-chip");
+  checkGuards("the traffic chip");
+  // Our own among them is not counted.
+  ownShip.icao = 108;
+  assert(trafficChip(shown).heard == 10);
+  ownShip = traffic::OwnShip{};
+  // Proves TFC-015.
+  // A brush of an aircraft on the view, or a drag from it, opens nothing; a tap opens its card.
+  const TrafficOnView* v = nullptr;
+  for (int i = 0; i < trafficOnViewCount; i++)
+    if (!strcmp(trafficTargets[trafficOnView[i].target].call, "GABC")) v = &trafficOnView[i];
+  assert(v);
+  const int vx = int(v->x), vy = int(v->y);
+  touchDown(vx, vy, millis());
+  touchUp();
+  assert(page == Instrument);
+  hostMillis += 200;
+  show();
+  touchDown(vx, vy, millis());
+  touchMove(vx + 60, vy);
+  hostMillis += 100;
+  touchUp();
+  assert(page == Instrument);
+  hostMillis += 200;
+  show();
+  touchDown(vx, vy, millis());
+  assert(page == Instrument);
+  hostMillis += 100;
+  touchUp();
+  assert(page == TrafficPage && chosenIs("GABC"));
+  act(CloseTraffic, 0);
+  assert(page == Instrument);
+  // Proves TFC-016.
+  // The chip opens the list on the nearest: by distance, then those with no position by height against ours.
+  show();
+  tap(viewLeft + 10, gpsChipMid);
+  assert(page == TrafficPage);
+  show();
+  assert(trafficPage.count == 11 && trafficPage.unplaced == 2 && chosenIs("GABC") && trafficPage.order[0] == 100 && trafficPage.order[8] == 108);
+  assert(trafficPage.order[9] == 0xABCD00 && trafficPage.order[10] == 0xABCD01);
+  auto words = textsDrawn();
+  assert(wasDrawn(words, "11 heard, nearest first " DOT " 2 with no position") && wasDrawn(words, "1 o'clock") && wasDrawn(words, "+800 ft"));
+  assert(wasDrawn(words, "Light aircraft") && wasDrawn(words, "Radio failure"));
+  save("traffic-list");
+  checkGuards("the traffic list");
+  // Proves TFC-017.
+  // Everything else it sends.
+  act(TrafficDetail, 0);
+  show();
+  words = textsDrawn();
+  assert(wasDrawn(words, "000064") && wasDrawn(words, "1200") && wasDrawn(words, "30 m") && wasDrawn(words, "4,050 ft") && wasDrawn(words, MINUS "71 dBm " DOT " 3 a second"));
+  save("traffic-sends");
+  act(TrafficDetail, 0);
+  // A row chosen, and the second page: one that sends no position says what that means, and has no place on the map.
+  act(TrafficRow, 1);
+  show();
+  assert(chosenIs("ACA123"));
+  save("traffic-chosen");
+  act(TrafficPageStep, 1);
+  show();
+  act(TrafficRow, 2);
+  show();
+  words = textsDrawn();
+  assert(trafficPage.first == 1 && trafficPage.chosen == 0xABCD01 && wasDrawn(words, "ABCD01") && wasDrawn(words, "It sends no position") && targetFor(TrafficOnMap) < 0);
+  save("traffic-no-position");
+  // Proves TFC-018.
+  // On the map: ringed, the range the least that holds it.
+  act(TrafficPageStep, 0);
+  act(TrafficRow, 1);
+  show();
+  act(TrafficOnMap, 0);
+  assert(page == MapPage && trafficShown == 101 && mapRangeNm() == 10);
+  frameAt(millis());
+  show();
+  prepareMap(millis());
+  drawPage();
+  save("map-traffic-chosen");
+  bool on = false;
+  for (int i = 0; i < trafficMarkCount; i++) on |= trafficTargets[trafficMarks[i].target].icao == 101;
+  assert(on);
+  act(CloseMap, 0);
+  // The one chosen is heard no more: its card stays and says how long ago.
+  act(OpenTraffic, 0);
+  show();
+  for (traffic::Aircraft& a : trafficHeard.list)
+    if (a.icao == 100) a.at = millis() - 40000;
+  show();
+  assert(trafficPage.count == 10 && chosenIs("GABC") && wasDrawn(textsDrawn(), "Lost 0:40 ago"));
+  save("traffic-lost");
+  // From Settings, and back to it.
+  act(CloseTraffic, 0);
+  page = Settings, tab = SystemsTab, systemRow = trafficRow;
+  if (trafficRow >= 0) {
+    drawPage();
+    save("settings-systems-traffic");
+    press(OpenTraffic);
+    assert(page == TrafficPage);
+    act(CloseTraffic, 0);
+    assert(page == Settings);
+  }
+  page = Instrument, systemRow = 0;
+  // The receiver goes quiet.
+  trafficBaud = 0;
+  assert(trafficChip(shown).shown == bool(TH_CABIN2) && (!TH_CABIN2 || (!strcmp(trafficChip(shown).words, "NO DATA") && trafficChip(shown).colour == amber)));
+}
+// Proves TFC-001, TFC-003, TFC-004, TFC-005, TFC-006.
+// Other aircraft: where they are to be looked for on the outside view and on the map, their height against ours, the near
+// ones filled, our own left out; and none drawn that cannot be placed.
+void trafficScenes() {
+  liveBench();
+  auto at = [](uint32_t icao, const char* call, float bearing, float nm, int altitudeFt, int rate, int track) {
+    traffic::Aircraft a;
+    a.icao = icao, a.at = millis(), a.frames = 3;
+    a.airborne = a.placed = a.hasAltitude = a.hasTrack = a.hasSpeed = a.hasRate = true;
+    strcpy(a.call, call);
+    a.latitude = gps.latitude + nm * cosf(bearing * DEG_TO_RAD) / 60;
+    a.longitude = gps.longitude + nm * sinf(bearing * DEG_TO_RAD) / 60 / cos(gps.latitude * DEG_TO_RAD);
+    a.altitudeFt = altitudeFt, a.rateFpm = rate, a.trackDeg = track, a.speedKt = 0;  // It stays where it is put.
+    trafficHeard.keep(a);
+  };
+  auto scene = [&](float pitch, float bank) {
+    liveBench();
+    cabin.pitch = pitch, cabin.bank = bank;
+    altitudeTape.value = 3000;
+    prepareFrame(millis());
+    altitudeTape.value = 3000;
+    shown.alt = true, shown.hdg = true, shown.headingMagnetic = true;
+    shown.heading = fmodf(360 - north.variation, 360);  // The nose true north.
+    shown.placeSource = PositionSource::Gps;
+    stepTraffic(shown, millis());
+    prepareFlight(millis());
+    settleDisplay();
+  };
+  trafficHeard = traffic::Table{};
+  scene(0, 0);
+  at(1, "AHEAD", 0, 4, 3000, 0, 90);
+  at(2, "ABOVE", 20, 8, 5500, 900, 180);
+  at(3, "BELOW", -24, 12, 1000, -700, 270);
+  at(4, "BEHIND", 180, 3, 3300, 0, 0);
+  at(5, "FAR", 5, 60, 35000, 0, 0);
+  scene(0, 0);
+  assert(trafficTargetCount == 5 && !strcmp(trafficTargets[0].call, "BEHIND") && !strcmp(trafficTargets[4].call, "FAR"));
+  assert(trafficTargets[0].near && trafficTargets[1].near && !trafficTargets[2].near);
+  auto seen = [&](const char* call) -> const TrafficOnView* {
+    for (int i = 0; i < trafficOnViewCount; i++)
+      if (!strcmp(trafficTargets[trafficOnView[i].target].call, call)) return &trafficOnView[i];
+    return nullptr;
+  };
+  assert(trafficOnViewCount == 3 && !seen("BEHIND") && !seen("FAR"));
+  const TrafficOnView *ahead = seen("AHEAD"), *above = seen("ABOVE"), *below = seen("BELOW");
+  assert(ahead && above && below);
+  assert(fabsf(ahead->x - CX) < 2 && fabsf(ahead->y - CY) < 2);  // At our height, dead ahead: on the horizon.
+  float up = atanf(2500 / (8 * 6076.f)) * RAD_TO_DEG;
+  assert(fabsf(above->x - (CX + focal * tanf(20 * DEG_TO_RAD))) < 2 && fabsf(CY - above->y - up * PPD / cosf(20 * DEG_TO_RAD)) < 2);
+  assert(below->x < CX && below->y > CY);
+  drawPage();
+  save("flight-traffic");
+  auto words = textsDrawn();
+  assert(wasDrawn(words, "ABOVE") && wasDrawn(words, "8.0 NM  +25") && wasDrawn(words, "12.0 NM  " MINUS "20"));
+  checkGuards("traffic on the outside view");
+  // The words keep to the symbol's right, level with it, however the unit is turned and tilted: never another side, and
+  // never out while no other aircraft is in their way.
+  {
+    int wide = 0, last = 0;
+    for (int step = 0; step <= 400; step++) {
+      liveBench();
+      altitudeTape.value = 3000;
+      const float turn = -40 + step * .2f;
+      cabin.pitch = 6 * sinf(step * .09f), cabin.bank = 25 * sinf(step * .05f);
+      prepareFrame(millis());
+      altitudeTape.value = 3000;
+      shown.alt = true, shown.hdg = true, shown.headingMagnetic = true;
+      shown.heading = fmodf(720 + turn - north.variation, 360);
+      shown.placeSource = PositionSource::Gps;
+      stepTraffic(shown, millis());
+      prepareFlight(millis());
+      for (int i = 0; i < trafficOnViewCount; i++) {
+        const TrafficOnView& v = trafficOnView[i];
+        assert(v.labelY && v.labelX == int(lroundf(v.x)) + trafficWordsOff && v.labelY == int(lroundf(v.y)) - trafficLineOff);
+        wide++;
+      }
+      last = step;
+    }
+    assert(last == 400 && wide > 500);
+    // Two together: the nearer keeps its words, the other goes without; and at the edge of clear they do not blink.
+    const traffic::Table others = trafficHeard;
+    trafficHeard = traffic::Table{};
+    at(8, "NEARER", -10, 5, 3000, 0, 90);
+    at(9, "FARTHER", -11, 6, 3000, 0, 90);
+    scene(0, 0);
+    assert(seen("NEARER")->labelY && !seen("FARTHER")->labelY);
+    drawPage();
+    save("flight-traffic-together");
+    int changes = 0;
+    bool was = false;
+    for (int step = 0; step <= 60; step++) {  // Slowly apart, with half a pixel of shake.
+      at(9, "FARTHER", -11 - step * .36f + (step & 1 ? .03f : -.03f), 6, 3000, 0, 90);
+      scene(0, 0);
+      bool now = seen("FARTHER") && seen("FARTHER")->labelY;
+      changes += now != was, was = now;
+    }
+    assert(was && changes == 1);
+    trafficHeard = others;
+  }
+  // Nose up and banked, it stays with the world.
+  scene(5, 20);
+  ahead = seen("AHEAD");
+  assert(ahead && ahead->y > CY && hypotf(ahead->x - CX, ahead->y - CY) > 4.5f * PPD);
+  // Nor by dead reckoning: a place that has drifted would have them looked for in the wrong one.
+  shown.placeSource = PositionSource::DeadReckoning;
+  prepareFlight(millis());
+  assert(!trafficOnViewCount);
+  shown.placeSource = PositionSource::Gps;
+  // Without a height of our own it is not put on the horizon; the map still has it, with its altitude.
+  shown.alt = false;
+  stepTraffic(shown, millis());
+  prepareFlight(millis());
+  assert(!trafficOnViewCount && trafficTargetCount == 5 && !strcmp(trafficHeight(trafficTargets[1]), "3,000 ft"));
+  // Ours is left out.
+  scene(0, 0);
+  ownShip.icao = 1;
+  stepTraffic(shown, millis());
+  assert(trafficTargetCount == 4);
+  ownShip = traffic::OwnShip{};
+  // Proves ALR-210, ALR-211, TFC-010, TFC-011.
+  // TRAFFIC: in the air, one coming head on at 300 ft above. Where to look, in the line and in the phrase; amber.
+  {
+    live = true;
+    auto fly = [&](uint32_t ms, AirGround::State state) {
+      for (uint32_t t = 0; t < ms; t += 100) {
+        hostMillis += 100;
+        for (traffic::Aircraft& a : trafficHeard.list)
+          if (a.at) a.at = a.placedAt = millis();
+        airGroundState.state = state;
+        shown.gs = shown.trk = shown.vs = shown.alt = shown.hdg = true;
+        shown.gsKt = 120, shown.track = 330, shown.vsFpm = 0, shown.placeSource = PositionSource::Gps, shown.gpsAglFt = 2500;
+        altitudeTape.value = 3000;
+        stepTraffic(shown, millis());
+      }
+    };
+    trafficHeard = traffic::Table{};
+    ownShip = traffic::OwnShip{};
+    at(6, "CLOSE", 0, 1.8f, 3300, 0, 150);
+    for (traffic::Aircraft& a : trafficHeard.list)
+      if (a.icao == 6) a.speedKt = 130;
+    scene(0, 0);
+    fly(2000, AirGround::Ground);
+    assert(!trafficAlert.on);  // Never on the ground.
+    uint32_t calls = trafficAlert.calls;
+    fly(900, AirGround::Airborne);
+    assert(!trafficAlert.on);
+    fly(300, AirGround::Airborne);
+    assert(trafficAlert.on && trafficAlert.clock == 12 && trafficAlert.calls == calls + 1 && trafficTargets[0].alerted);
+    assert(!strcmp(trafficAlert.said, "TRAFFIC+CLOCK 12+TRAFFIC HIGH+MILES 2"));
+    alerts = PanelAlerts{};
+    AlertInputs in;
+    in.traffic = true, in.trafficCall = trafficAlert.calls, in.trafficSaid = trafficAlert.said;
+    alerts.update(in, millis());
+    assert(alerts.text && !strcmp(alerts.text, "TRAFFIC") && alerts.level == PanelAlerts::Caution);
+    assert(!strcmp(alerts.spoken(alerts.text), trafficAlert.said) && alerts.call == trafficAlert.calls);
+    assert(!strcmp(alertDetailNow(), "12 o'clock " DOT " 300 ft above " DOT " 1.8 NM"));
+    in.cautionAheadS = 30, in.warningAheadS = in.imminentAheadS = INFINITY, in.aheadSpeed = 50;
+    alerts.update(in, millis() + 100), alerts.update(in, millis() + 400);
+    assert(!strcmp(alerts.text, "TERRAIN"));  // The ground first.
+    alerts = PanelAlerts{};
+    in = AlertInputs{};
+    in.traffic = true, in.trafficSaid = trafficAlert.said;
+    alerts.update(in, millis());
+    alerts.since = millis() - 1000;
+    prepareFlight(millis());
+    drawPage();
+    save("flight-traffic-alert");
+    // A second, sooner: called afresh, by its own direction. Without a height it says so.
+    at(7, "SOONER", 100, .3f, 3000, 0, 330);
+    for (traffic::Aircraft& a : trafficHeard.list)
+      if (a.icao == 7) a.hasAltitude = false;
+    fly(1200, AirGround::Airborne);
+    assert(trafficAlert.on && trafficAlert.icao == 7 && trafficAlert.calls == calls + 2);
+    assert(!strcmp(trafficAlert.said, "TRAFFIC+CLOCK 3+MILES 0") && !strcmp(alertDetailNow(), "3 o'clock " DOT " 0.3 NM " DOT " height not known"));
+    // Spoofed, nothing is judged from our position.
+    gps.spoofing = 3, gps.securityAt = millis();
+    fly(200, AirGround::Airborne);
+    assert(!trafficAlert.on);
+    gps.spoofing = 1;
+    fly(200, AirGround::Ground);
+    alerts = PanelAlerts{};
+    trafficHeard = traffic::Table{};
+    at(1, "AHEAD", 0, 4, 3000, 0, 90), at(2, "ABOVE", 10, 8, 5500, 900, 180), at(3, "BELOW", -24, 12, 1000, -700, 270);
+    at(4, "BEHIND", 180, 3, 3300, 0, 0), at(5, "FAR", 5, 60, 35000, 0, 0);
+  }
+  // On the map.
+  scene(0, 0);
+  act(OpenMap, 0);
+  mapState.range = 3;  // 10 NM.
+  act(MapUpSet, NorthUp);
+  frameAt(millis());
+  altitudeTape.value = 3000, shown.alt = true;
+  stepTraffic(shown, millis());
+  prepareMap(millis());
+  drawPage();
+  save("map-traffic");
+  assert(trafficMarkCount == 4 && wasDrawn(textsDrawn(), "BEHIND") && wasDrawn(textsDrawn(), "+25"));
+  checkGuards("traffic on the map");
+  // Proves TFC-013.
+  // One far above steps back: its height without its call sign, on the map and, once two such have words, on the view.
+  at(8, "HIGH", 90, 6, 33000, 0, 0);
+  stepTraffic(shown, millis());
+  prepareMap(millis());
+  drawPage();
+  assert(wasDrawn(textsDrawn(), "+300") && !wasDrawn(textsDrawn(), "HIGH"));
+  // Proves TFC-015.
+  // A tap on one on the map opens its card, and Close goes back to the map.
+  for (int i = 0; i < trafficMarkCount; i++)
+    if (!strcmp(trafficTargets[trafficMarks[i].target].call, "HIGH")) {
+      pickPlace(int(trafficMarks[i].x) + 5, int(trafficMarks[i].y));
+      break;
+    }
+  assert(page == TrafficPage && trafficPage.chosen == 8);
+  act(CloseTraffic, 0);
+  assert(page == MapPage);
+  act(CloseMap, 0);
+  trafficPageScenes(at, scene);
+  trafficHeard = traffic::Table{};
+  liveBench();
+}
+
+// The card failed on the way to a ridge. The coarse levels already read are averages, and the ridge stands lower in them:
+// the panel flew into it with neither a warning nor TERRAIN N/A. Now the look-ahead says it does not know.
+namespace ridge {
+double longitude;
+bool dead = false;
+std::vector<terrain::Chunk*> asked;
+double height(int level, long col) {
+  if (level) return .25 * height(level - 1, 2 * col - 1) + .5 * height(level - 1, 2 * col) + .25 * height(level - 1, 2 * col + 1);
+  double metres = (col * 3.0 / 3600 - 180 - longitude) * 111320 * cos(47.5 * DEG_TO_RAD);
+  return 100 + 900 * exp(-metres * metres / (2 * 300.0 * 300));
+}
+void load(terrain::Chunk* c) {
+  if (dead) {
+    c->state = terrain::Loading;
+    asked.push_back(c);
+    return;
+  }
+  for (int j = 0; j < 256; j++)
+    for (int i = 0; i < 256; i++) c->heights[i * 256 + j] = i ? c->heights[j] : int16_t(lround(height(c->level, c->col * 256 + j) / 2) * 2);
+  terrain::settle(c, true);
+}
+}  // namespace ridge
+void cardFailedChecks() {
+  // Proves TER-116.
+  auto fetchWas = terrain::fetch;
+  const AirGround::State stateWas = airGroundState.state;
+  airGroundState.state = AirGround::Airborne;
+  for (bool fails : {false, true}) {
+    for (auto& c : terrain::cache) c.state = terrain::Empty, c.level = -1, c.failedAt = 0;
+    for (auto& last : terrain::lastChunk) last = nullptr;
+    terrain::fetch = ridge::load;
+    terrain::allocate();
+    for (auto& w : terrain::ground->window) w.row = -1, w.complete = false, w.wantingAt = 0;
+    const double latitude = 47.5, from = -122.3, metres = 111320 * cos(latitude * DEG_TO_RAD), away = 40000;
+    ridge::longitude = from + away / metres;
+    ridge::dead = false;
+    float warned = 0, doubted = 0;
+    int unknownSoon = 0;
+    for (double x = 0; x < away - 100; x += 15) {
+      hostMillis += 250;
+      if (fails && x >= 2000) ridge::dead = true;
+      terrain::Request q;
+      q.valid = q.look = true, q.view = false;
+      q.latitude = latitude, q.longitude = from + x / metres, q.altitude = 900, q.heading = q.track = 90, q.speed = 60, q.at = millis();
+      q.airGround = AirGround::Airborne;
+      terrainWork(q);
+      terrain::acquire();
+      for (auto* c : ridge::asked) c->state = terrain::Empty, c->failedAt = millis();
+      ridge::asked.clear();
+      const terrain::Ahead& a = terrain::front->ahead;
+      float left = float((away - x) / 60);
+      if (isfinite(a.warningS) && !warned) warned = left;
+      if (!a.known && !doubted) doubted = left;
+      if (!a.known && left < 60) unknownSoon++;
+    }
+    if (!fails) SIM_CHECK(warned > 30 && !doubted, "a ridge: warned %.0f s before it, not known %.0f s before", warned, doubted);
+    else SIM_CHECK(doubted > 60 && unknownSoon > 200, "a ridge, the card failed: not known from %.0f s before it, %d of the last 236 looks", doubted, unknownSoon);
+  }
+  for (auto& c : terrain::cache) c.state = terrain::Empty, c.level = -1, c.failedAt = 0;
+  for (auto& last : terrain::lastChunk) last = nullptr;
+  for (auto& w : terrain::ground->window) w.row = -1, w.complete = false, w.wantingAt = 0;
+  terrain::fetch = fetchWas;
+  airGroundState.state = stateWas;
+}
+// The cabin unit flown by itself, with no pod: no airspeed, no laser, one static source, and the GPS for the rest.
+void cabinAloneScenes() {
+  auto aloneSim = [](float feet, float heading) {
+    startSim(43.6, -79.6, feet, heading);
+    simSensors.faults.link = true;
+    flight.setWind(250, 0);
+    flySim(20000);
+  };
+  // The box flown by an autopilot, for so many seconds.
+  auto fly = [](int seconds) {
+    for (int i = 0; i < seconds * 16; i++) {
+      if (director.valid) flight.commandPitch = director.pitchTarget, flight.commandBank = director.bankTarget;
+      flySim(60);
+    }
+  };
+  // An engine out: no altitude is held nor climbed to, whatever was set, and the speed stays over the stall.
+  for (int climb = 0; climb < 2; climb++) {
+    aloneSim(4000, 60);
+    if (climb) changeAltitude(6500);
+    flySim(3000);
+    flight.throttle = flight.cruiseThrottle = 0;
+    glideTo(airportWaypoint(airportIndex("CYTZ")));
+    float slowest = 999;
+    bool held = false;
+    for (int i = 0; i < 60; i++) {
+      fly(1);
+      slowest = fminf(slowest, flight.ias);
+      held = held || director.vertical != FlightDirector::Pitch || (i > 3 && director.pitchTarget > -2);
+    }
+    SIM_CHECK(glide::panel->active && !held && slowest > 1.15f * aircraft.stallKt,
+              "a glide with no airspeed%s: %s, slowest %.0f kt", climb ? " after a climb" : "", director.verticalName(), slowest);
+    endGlide(false);
+    flight.cruiseThrottle = .65f;
+  }
+  // The GPS lost in a turn onto a heading: it ends on the heading. With no heading either, nothing is steered by the old track.
+  aloneSim(4000, 60);
+  changeHeading(normalHeading(shown.heading + 90));
+  fly(5);
+  simSensors.faults.gps = true;
+  fly(60);
+  SIM_CHECK(shown.placeSource == PositionSource::DeadReckoning && fabsf(remainderf(director.selectedHeading - shown.heading, 360)) < 12 &&
+                fabsf(director.bankTarget) < 3,
+            "the GPS lost in a turn: %.0f selected, %.0f flown, %.0f of bank asked", director.selectedHeading, shown.heading, director.bankTarget);
+  {
+    bool was = positionKeeper.onHeading;
+    positionKeeper.onHeading = false;
+    FdInputs in = directorInputs();
+    SIM_CHECK(!isfinite(in.track) && !in.leg, "dead reckoned on the last track, it is steered by");
+    positionKeeper.onHeading = was;
+  }
+  simSensors.faults.gps = false;
+  // Proves SNS-201.
+  // Proves ALR-217.
+  // The one barometer stuck: its altitude goes within seconds, and does not stand through a climb.
+  aloneSim(3000, 60);
+  simSensors.faults.cabinFrozen = true;
+  flySim(5000);
+  SIM_CHECK(!shown.alt, "the only barometer stuck for 5 s: %.0f ft still shown", shown.altFt);
+  simSensors.faults.cabinFrozen = false;
+  flySim(5000);
+  SIM_CHECK(shown.alt, "the barometer good again: no altitude");
+  // And drifting, which nothing else can tell: once GPS's altitude has moved apart from it, ALT DISAGREE.
+  flySim(35000);
+  simGpsBiasFt = 900;
+  bool told = false;
+  for (int i = 0; i < 300 && !told; i++) {
+    flySim(200);
+    told = alerts.text && !strcmp(alerts.text, "ALT DISAGREE");
+  }
+  SIM_CHECK(told, "one static source, and GPS's altitude 900 ft from it: no ALT DISAGREE");
+  simGpsBiasFt = 0;
+
+  // ---- Live, by touch ----
+  auto live110 = [] {
+    liveBench();
+    hostPod = PodStatus{};  // None paired.
+    liveIas = NAN, laserHeight = LaserHeight{};
+    iasState = aglState = hostPod.unavailable(PodLink::Airspeed);
+    gps.knots = 110, gps.track = 250, gps.altitudeFt = 3000, altitudeTape.value = 3000;
+  };
+  live110(), show();
+  airGroundState.state = AirGround::Airborne;
+  SIM_CHECK(underWayLive(), "110 kt live is not under way");
+  // The simulator does not take the display in flight, by its key or its page.
+  act(UseSim, 0);
+  SIM_CHECK(live, "the simulator took the display in flight");
+  act(SimStart, 0);
+  SIM_CHECK(live, "the simulator's start took the display in flight");
+  act(OpenSimulator, 0);
+  paint();
+  save("sim-not-in-flight");
+  SIM_CHECK(targetFor(SimStart) < 0, "the simulator's page offers a start in flight");
+  page = Instrument;
+  // Nor does a computer take the card, with every speed lost.
+  {
+    bool mounted = usbdisk::cardMounted;
+    usbdisk::cardMounted = true;
+    SIM_CHECK(!usbdisk::allowed(underWayLive(), false, 0, false, 0) && usbdisk::allowed(false, false, 0, false, 0), "USB disk in flight");
+    usbdisk::cardMounted = mounted;
+  }
+  // Proves TER-117.
+  // Standing indoors, GPS height wandering down through 500 ft is no call; the same height flown through is.
+  for (int flown = 0; flown < 2; flown++) {
+    live110();
+    gps.knots = flown ? 110 : 0;
+    gpsAltitudeCheck = GpsAltitudeCheck{};
+    groundUnderFix.ground = 0;
+    terrain::front = &groundUnderFix;
+    int calls = 0;
+    bool was = false;
+    for (int i = 0; i < 300; i++) {
+      gps.altitudeFt = i < 50 ? 900 : fmaxf(900 - (i - 50) * 3, 300);
+      gps.verticalAccuracyFt = flown ? 18 : 140;  // Indoors: too poor for the altimeter to doubt it by.
+      altitudeTape.value = (flown ? gps.altitudeFt : 600) - baroOffsetFt;
+      groundUnderFix.at = millis();
+      runFor(200);
+      calls += alerts.heightCall == 500 && !was;
+      was = alerts.heightCall == 500;
+    }
+    SIM_CHECK(calls == flown, "GPS height down through 500 ft %s: called %d times", flown ? "in flight" : "standing", calls);
+    terrain::front = nullptr;
+  }
+  // Proves part of ALR-024.
+  // Proves ALR-219.
+  // A warning closes what is open as it begins, once. The menu and Settings opened under it stay, with the warning
+  // over them; the other pages still give way. On a drive PULL UP stood for ten minutes, and the menu shut in the
+  // frame after each touch, so neither Terrain inhibit nor Driving mode could be reached.
+  {
+    auto upset = [&] {
+      live110(), show();
+      airGroundState.state = AirGround::Airborne;
+      runFor(400);
+    };
+    for (Action open : {OpenMenu, OpenSettings, OpenMap}) {
+      upset();
+      act(open, 0);
+      runFor(400);
+      SIM_CHECK(menu.open || page != Instrument, "action %d opened nothing", int(open));
+      cabin.bank = 75;
+      runFor(400);
+      SIM_CHECK(alerts.level == PanelAlerts::Warning && !menu.open && page == Instrument,
+                "action %d: a warning began (%s) and left it open", int(open), alerts.text ? alerts.text : "none");
+      act(open, 0);
+      runFor(1000);
+      SIM_CHECK(alerts.level == PanelAlerts::Warning, "the warning went by itself");
+      if (open == OpenMap)
+        SIM_CHECK(page == Instrument, "the map stayed over a warning");
+      else
+        SIM_CHECK(open == OpenMenu ? menu.open : page == Settings, "action %d under a warning was closed", int(open));
+      if (open != OpenMap) {
+        paint();
+        std::vector<std::string> drawn = textsDrawn();
+        int said = 0;
+        for (const std::string& t : drawn) said += t == alerts.text;
+        SIM_CHECK(said == 1, "action %d: %s drawn %d times over it", int(open), alerts.text, said);
+        save(open == OpenMenu ? "warning-menu" : "warning-settings");
+      }
+      cabin.bank = 0;
+      menu.open = false, page = Instrument;
+      runFor(400);
+    }
+    // By touch, from the flight display to the two that end it, on the Flight tab, clear of the banner.
+    upset();
+    cabin.bank = 75;
+    runFor(400);
+    press(OpenMenu);
+    runFor(400);
+    press(OpenSettings);
+    runFor(400);
+    press(SelectTab, 0);
+    runFor(400);
+    SIM_CHECK(alerts.level == PanelAlerts::Warning && page == Settings, "Settings by touch under a warning: page %d", int(page));
+    show();
+    save("warning-settings-flight");
+    spot(TerrainInhibit), spot(ToggleDriving);
+    press(ShowFlight);
+    SIM_CHECK(page == Instrument, "a tap on the warning is not the way back to the flight display");
+    cabin.bank = 0;
+    runFor(400);
+    // Which warning is a new one.
+    WarningHold h;
+    SIM_CHECK(h.begins(WarningHold::Ground, true, 1000) && !h.begins(WarningHold::Ground, false, 1100), "the first frame, once");
+    SIM_CHECK(!h.begins(WarningHold::Ground, true, 1200), "opened under it");
+    SIM_CHECK(!h.begins(WarningHold::None, true, 1300) && !h.begins(WarningHold::Ground, true, 9000), "gone 8 s, opened still");
+    SIM_CHECK(h.begins(WarningHold::Stall, true, 9100), "another warning");
+    SIM_CHECK(!h.begins(WarningHold::Stall, true, 9200) && !h.begins(WarningHold::None, true, 9300) &&
+                  h.begins(WarningHold::Stall, true, 19300),
+              "gone 10 s: a new one");
+    SIM_CHECK(!h.begins(WarningHold::None, false, 19400) && !h.begins(WarningHold::None, true, 19500) &&
+                  h.begins(WarningHold::Stall, true, 19600),
+              "opened after it had gone, not under it");
+    SIM_CHECK(WarningHold::kindOf("ROLL LEFT") == WarningHold::kindOf("PITCH UP") &&
+                  WarningHold::kindOf("STALL") != WarningHold::kindOf("PITCH DOWN"),
+              "a recovery's steps are one warning, and a stall is another");
+  }
+  live110(), show();
+  airGroundState.state = AirGround::Airborne;
+  // A level is not taken in a turn.
+  {
+    Mount was = mount;
+    auto level = [&](float turn) {
+      act(LevelMount, 0);
+      for (int i = 0; i < 80 && gesture == Levelling; i++) {
+        hostMillis += 50;
+        hand = cabin, hand.poseAt = millis();
+        cabin.turnRate = turn;
+        observeGesture();
+      }
+      bool taken = gesture == Idle;
+      if (gesture == Levelling) act(LevelMount, 0);
+      mount = was;
+      return taken;
+    };
+    SIM_CHECK(!level(3) && level(.2f), "a level in flight: taken in a turn, or not straight");
+    cabin.turnRate = 0;
+  }
+  // No pod is being looked for: nothing moves on the speed's rail.
+  {
+    live110(), show(), paint();
+    std::vector<uint16_t> was;
+    bool moved = false;
+    for (int i = 0; i < 6; i++) {
+      hostMillis += 90;
+      drawPage();
+      std::vector<uint16_t> rail;
+      for (int y = tapeTop; y < tapeTop + tapeHeight / 2; y++)
+        for (int x = speedSheet.x + speedSheet.w - dp(8); x < speedSheet.x + speedSheet.w; x++) rail.push_back(frame[y * W + x]);
+      moved = moved || (i && rail != was);
+      was = rail;
+    }
+    SIM_CHECK(!moved, "with no pod a light runs down the speed's rail");
+    SIM_CHECK(!shown.laserExpected, "with no pod the laser is missed");
+  }
+  // At 20 kt, give or take what the GPS does, the path marker comes and stays.
+  {
+    live110();
+    int changes = 0;
+    bool was = false;
+    for (int i = 0; i < 60; i++) {
+      hostMillis += 200;
+      keepLive();
+      gps.knots = i % 2 ? 19.6f : 20.4f;
+      show();
+      changes += i && shown.underWay != was;
+      was = shown.underWay;
+    }
+    SIM_CHECK(changes <= 1, "about 20 kt the path marker changed %d times", changes);
+  }
+  // Proves TFC-020.
+  // Aircraft at the edges of what is drawn, their reports going a little each way: each thing changes once at most.
+  {
+    auto changes = [&](auto place, auto what) {
+      trafficHeard = traffic::Table{};
+      int count = 0;
+      long was = 0;
+      for (int i = 0; i < 80; i++) {
+        hostMillis += 500;
+        live110(), trafficBaud = 1000000;
+        auto put = [&](uint32_t icao, float nm, int feet, int rate) {
+          traffic::Aircraft a;
+          a.icao = icao, a.at = millis(), a.frames = 3;
+          a.airborne = a.placed = a.hasAltitude = a.hasTrack = a.hasSpeed = a.hasRate = true;
+          a.latitude = gps.latitude + (icao & 1 ? nm : -nm) / 60, a.longitude = gps.longitude;
+          a.altitudeFt = feet, a.rateFpm = rate;
+          trafficHeard.keep(a);
+        };
+        place(put, i & 1);
+        show();
+        long now = what();
+        count += i && now != was;
+        was = now;
+      }
+      return count;
+    };
+    auto first = [] { return trafficTargetCount ? trafficTargets[0] : TrafficTarget{}; };
+    int arrow = changes([](auto put, bool odd) { put(1, 3, 3500, odd ? 448 : 512); }, [&] { return long(first().trend); }),
+        distance = changes([](auto put, bool odd) { put(1, odd ? 4.98f : 5.02f, 3500, 0); }, [&] { return long(first().near); }),
+        height = changes([](auto put, bool odd) { put(1, 3, odd ? 4190 : 4210, 0); }, [&] { return long(first().near); }),
+        band = changes([](auto put, bool odd) { put(1, 3, odd ? 5690 : 5710, 0); }, [&] { return long(first().level); }),
+        box = changes([](auto put, bool odd) { put(1, odd ? 2.98f : 3.02f, 3500, 0), put(2, 3, 3500, 0); }, [&] { return long(nearbyTraffic.icao); });
+    SIM_CHECK(arrow <= 1 && distance <= 1 && height <= 2 && band <= 1 && box <= 1,
+              "at the edges: the arrow changed %d times, near by distance %d, by height %d, fainter %d, the box's aircraft %d", arrow, distance,
+              height, band, box);
+    trafficHeard = traffic::Table{};
+    trafficBaud = 0;
+  }
+  // Proves ALR-220, ALR-221, TFC-021, TFC-022.
+  // NEARBY TRAFFIC, live and through the panel's own step: the closest not yet told of, where to look for it, 20 s on
+  // screen, once each, never said.
+  {
+    std::vector<traffic::Aircraft> sky;
+    auto put = [&](uint32_t icao, float relativeDeg, float nm, float aboveFt) {
+      traffic::Aircraft a;
+      a.icao = icao, a.frames = 3, a.airborne = a.placed = a.hasAltitude = true;
+      float way = (trafficNose(shown) + relativeDeg) * DEG_TO_RAD;
+      a.latitude = gps.latitude + nm * cosf(way) / 60, a.longitude = gps.longitude + nm * sinf(way) / 60 / cos(gps.latitude * DEG_TO_RAD);
+      a.altitudeFt = int(lroundf(ourPressureFt(shown) + aboveFt));
+      sky.push_back(a);
+    };
+    int saidIt = 0;
+    AlertVoice voice;
+    auto run = [&](uint32_t ms) {
+      for (uint32_t t = 0; t < ms; t += 200) {
+        for (traffic::Aircraft a : sky) a.at = millis(), trafficHeard.keep(a);
+        runFor(200);
+        bool cut = false;
+        const char* phrase = voice.update(alerts.text, alerts.level, false, millis(), cut);
+        saidIt += phrase && strstr(phrase, "TRAFFIC");
+      }
+    };
+    auto up = [] { return alerts.text && !strcmp(alerts.text, "NEARBY TRAFFIC"); };
+    auto fresh = [&](AirGround::State state, bool driving) {
+      live110();
+      drivingMode = driving, trafficBaud = 1000000, trafficHeard = traffic::Table{}, nearbyTraffic = NearbyTraffic{}, sky.clear();
+      trafficHeard.lineAt = millis();
+      airGroundState.state = state;
+      show();
+      for (int i = 0; i < 50 && alerts.text; i++) runFor(1000);  // Whatever the bench itself has to tell.
+      airGroundState.state = state;
+    };
+    fresh(AirGround::Airborne, false);
+    put(1, 180, 3, -400), put(2, 30, 4.2f, 800), put(3, 90, 6, 0), put(4, 0, 2, 2000);
+    run(600);
+    SIM_CHECK(up() && alerts.level == PanelAlerts::Advisory && nearbyTraffic.icao == 1, "an aircraft near: %s, for %u",
+              alerts.text ? alerts.text : "nothing", unsigned(nearbyTraffic.icao));
+    SIM_CHECK(alertDetailNow() && !strcmp(alertDetailNow(), "6 o'clock " DOT " 400 ft below " DOT " 3.0 NM"), "its line: %s",
+              alertDetailNow() ? alertDetailNow() : "none");
+    show();
+    save("flight-traffic-nearby");
+    // The next once the first has had its 20 s, and then no more: the others are too far or too high.
+    run(18000);
+    SIM_CHECK(up() && nearbyTraffic.icao == 1, "gone before 20 s");
+    run(2600);
+    SIM_CHECK(up() && nearbyTraffic.icao == 2, "the next: for %u", unsigned(nearbyTraffic.icao));
+    SIM_CHECK(alertDetailNow() && !strcmp(alertDetailNow(), "1 o'clock " DOT " 800 ft above " DOT " 4.2 NM"), "its line: %s",
+              alertDetailNow() ? alertDetailNow() : "none");
+    run(24000);
+    SIM_CHECK(!up() && !nearbyTraffic.icao, "told of twice, or one that is not near");
+    // One more, put away with two taps; it does not come back. And one that goes is let go.
+    put(5, 270, 2.6f, 0);
+    run(600);
+    SIM_CHECK(up() && nearbyTraffic.icao == 5 && !strcmp(alertDetailNow(), "9 o'clock " DOT " same height " DOT " 2.6 NM"), "a third: %s",
+              up() ? alertDetailNow() : "nothing");
+    paint();
+    press(TapNotice), hostMillis += 150, press(TapNotice);
+    run(8000);
+    SIM_CHECK(!up() && !nearbyTraffic.icao, "put away, it came back");
+    put(6, 60, 3, 300);
+    run(3000);
+    SIM_CHECK(up() && nearbyTraffic.icao == 6, "a fourth did not come");
+    sky.pop_back(), put(6, 60, 7, 300);
+    run(3000);
+    SIM_CHECK(!up() && !nearbyTraffic.icao, "no longer near, it stayed");
+    // A threat is TRAFFIC's, and is not told of again after it.
+    trafficHeard = traffic::Table{}, sky.clear();
+    put(7, 0, .15f, 100);
+    run(3000);
+    SIM_CHECK(alerts.text && !strcmp(alerts.text, "TRAFFIC") && !nearbyTraffic.icao && trafficChip(shown).colour == amber,
+              "a threat: %s", alerts.text ? alerts.text : "nothing");
+    int cautions = saidIt;
+    sky.clear(), put(7, 180, 3, 100);
+    run(9000);
+    SIM_CHECK(!up() && !nearbyTraffic.icao && cautions >= 1, "after TRAFFIC, the same aircraft again");
+    // On the ground nothing; in a car, yes, and silent.
+    fresh(AirGround::Ground, false);
+    saidIt = 0;
+    gps.knots = 0;
+    put(1, 180, 3, -400);
+    run(3000);
+    SIM_CHECK(!up(), "told of on the ground");
+    fresh(AirGround::Ground, true);
+    put(1, 180, 3, -400);
+    run(3000);
+    SIM_CHECK(up() && !saidIt, "in a car: %s, said %d times", alerts.text ? alerts.text : "nothing", saidIt);
+    drivingMode = false, trafficBaud = 0, trafficHeard = traffic::Table{}, nearbyTraffic = NearbyTraffic{};
+  }
+  // A brush on the DRIVING chip ends nothing; a tap does.
+  live110();
+  drivingMode = true;
+  show(), paint();
+  if (int i = targetFor(EndDriving); i >= 0) {
+    int x = targets[i].x + targets[i].w / 2, y = targets[i].y + targets[i].h / 2;
+    touchDown(x, y, millis()), hostMillis += 10, touchUp();
+    bool brushed = drivingMode;
+    show(), paint();
+    touchDown(x, y, millis()), hostMillis += 80, touchUp();
+    SIM_CHECK(brushed && !drivingMode, "the DRIVING chip: still driving after a brush %d, after a tap %d", brushed, drivingMode);
+  } else
+    SIM_CHECK(false, "no DRIVING chip");
+  drivingMode = false;
+
+  // ---- The route ----
+  // A leg chosen on the place of the last flight, the unit since carried 25 NM: from the first fix.
+  liveBench();
+  gps.valid = false;
+  positionKeeper = PositionKeeper{};
+  lastFix.known = true, lastFix.latitude = 43.6, lastFix.longitude = -79.6;
+  leg = ActiveLeg{};
+  show();
+  flyDirect(coordinateWaypoint(44.3, -79.6), -1);
+  show();
+  bool bearing = isfinite(navNow.bearing);
+  gps.valid = true, gps.latitude = 43.6, gps.longitude = -79.02, gps.knots = 100;
+  for (int i = 0; i < 20; i++) hostMillis += 200, keepLive(), show();
+  SIM_CHECK(bearing && navNow.valid && fabsf(navNow.crossTrackNm) < .2f, "a leg from the last flight's place: %.1f NM off it at the first fix",
+            navNow.crossTrackNm);
+  // Out and home: home chosen from the list is the plan's end, and an edit keeps the leg on the second of two the same.
+  auto at = [](const char* ident) { return airportWaypoint(airportIndex(ident)); };
+  plan.count = 0;
+  leg = ActiveLeg{};
+  for (const char* i : {"CYTZ", "CYHM", "CYTZ"}) plan.add(at(i));
+  SIM_CHECK(planIndexOf(at("CYTZ")) == 2 && planIndexOf(at("CYHM")) == 1, "home in the plan twice: its first place taken");
+  plan.count = 0;
+  for (const char* i : {"CYHM", "CYOO", "CYPQ", "CYOO", "CYTZ"}) plan.add(at(i));
+  flyPlanLeg(3);
+  plan.add(at("CYYZ"));
+  planEdited();
+  SIM_CHECK(leg.planIndex == 3 && !leg.direct, "a plan edited on its second CYOO: now on %d", leg.planIndex);
+  // The simulator's leg and glide end with it.
+  startSim(43.6, -79.6, 4000, 60);
+  flySim(3000);
+  glideTo(at("CYTZ"));
+  flySim(500);
+  positionKeeper.flying = false;
+  act(UseLive, 0);
+  SIM_CHECK(live && !leg.active && !glide::panel->active, "live after the simulator: a leg %d, a glide %d", leg.active, glide::panel->active);
+  plan.count = 0;
+  resetNavigation();
+}
 int main(int argc, char** argv) {
+  checkFonts();
   if (argc > 1) folder = argv[1];
   for (int i = 0; i < guard; i++) memory[i] = memory[guard + W * H + i] = 0xdead;
   frame = memory + guard;
@@ -8969,6 +10552,7 @@ int main(int argc, char** argv) {
   attitudeSweep();
   airspaceFlightScenes();
   airspaceRuleChecks();
+  trafficScenes();
   // The recorded session goes beside this program, for tools/blackbox.py check.
   std::string self = argv[0], dir = self.find_last_of("/\\") == std::string::npos ? "." : self.substr(0, self.find_last_of("/\\"));
   blackboxRecording(dir + "/blackbox-sim.BIN");
@@ -8982,6 +10566,8 @@ int main(int argc, char** argv) {
   airTempScenes();
   compassChecks();
   phoneParityScenes();
+  cabinAloneScenes();
+  cardFailedChecks();
   if (failures) return 1;
   puts("Screens rendered inside the frame. Controls, navigation, flight director, glide, memory, slip and blackbox checks passed.");
   return 0;

@@ -4,23 +4,23 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>True Horizon · Open-source standby flight display</title>
-<meta name="description" content="Fly this five-inch standby display for light aircraft in your browser. Explore the open-source firmware, Android app and hardware designs on GitHub.">
+<meta name="description" content="Fly this seven-inch standby display for light aircraft in your browser. Explore the open-source firmware, Android app and hardware designs on GitHub.">
 <meta name="theme-color" content="#03060a">
 <link rel="canonical" href="https://true.aero/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="True Horizon">
 <meta property="og:url" content="https://true.aero/">
 <meta property="og:title" content="True Horizon · Open-source standby flight display">
-<meta property="og:description" content="Fly this five-inch standby display for light aircraft in your browser. Explore the open-source firmware, Android app and hardware designs on GitHub.">
+<meta property="og:description" content="Fly this seven-inch standby display for light aircraft in your browser. Explore the open-source firmware, Android app and hardware designs on GitHub.">
 <meta property="og:image" content="https://true.aero/og.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="True Horizon: a five-inch standby flight display showing attitude, air data and terrain in a mountain valley">
+<meta property="og:image:alt" content="True Horizon: a seven-inch standby flight display showing attitude, air data and terrain in a mountain valley">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="True Horizon · Open-source standby flight display">
-<meta name="twitter:description" content="Fly this five-inch standby display for light aircraft in your browser. Explore the open-source firmware, Android app and hardware designs on GitHub.">
+<meta name="twitter:description" content="Fly this seven-inch standby display for light aircraft in your browser. Explore the open-source firmware, Android app and hardware designs on GitHub.">
 <meta name="twitter:image" content="https://true.aero/og.jpg">
-<meta name="twitter:image:alt" content="True Horizon: a five-inch standby flight display showing attitude, air data and terrain in a mountain valley">
+<meta name="twitter:image:alt" content="True Horizon: a seven-inch standby flight display showing attitude, air data and terrain in a mountain valley">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600&family=Barlow+Semi+Condensed:wght@400;500;600&display=swap" rel="stylesheet">
@@ -135,7 +135,7 @@ svg { flex: none; }
 .case::after { content: "TRUE HORIZON"; position: absolute; left: 0; right: 0; bottom: .9%; text-align: center; font: 600 clamp(6px, .55vw, 9px)/1 var(--label); letter-spacing: .5em; color: #ffffff38; }
 .glass { position: relative; padding: 3.6% 4.4%; border-radius: 4px; background: #020305; box-shadow: inset 0 0 0 1px #000, 0 0 0 1px #ffffff12; overflow: hidden; }
 .glass::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(115deg, #ffffff12 0%, #ffffff05 26%, transparent 42%); }
-#panel { display: block; width: 100%; height: auto; aspect-ratio: 800 / 480; background: var(--night); touch-action: none; cursor: crosshair; }
+#panel { display: block; width: 100%; height: auto; aspect-ratio: 1024 / 600; background: var(--night); touch-action: none; cursor: crosshair; }
 .veil { position: absolute; inset: 0; display: grid; place-items: center; background: #03060ae6; text-align: center; padding: 16px; }
 .veil strong { font: 600 20px/1.2 var(--label); }
 .veil p { color: var(--dim); font-size: 14.5px; margin-top: 4px; }
@@ -162,15 +162,15 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; 
 .phone-head-end { display: inline-flex; align-items: center; gap: 10px; }
 .phone-head-end .icon-key { width: 30px; height: 26px; margin: -4px -8px -4px 0; }
 /* Both screens at their own size, side by side when there is room, else one above the other: the panel's
-   800 by 480 pixels, the phone's 873 by 393 dp at a pixel each. The phone and its heading move beside the
+   1024 by 600 pixels, the phone's 873 by 393 dp at a pixel each. The phone and its heading move beside the
    panel; the controls go under them, the width of the console. Smaller only where the window is. */
 .deck.paired { grid-template-columns: minmax(0, 1fr); }
 .deck.paired .stage { border-right: 0; border-bottom: 1px solid var(--rule); }
 .deck.paired .side { contain: none; }
 .deck.paired .pane { overflow-y: visible; }
 .deck.paired .mount { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 28px 36px; padding: 10px 0 18px; }
-/* A percentage padding is of the row, not the case: the bezel in pixels, so the glass's canvas is 800 px across. */
-.deck.paired .case { flex: none; width: min(937px, 100%); padding: 29px 30px 32px; }
+/* A percentage padding is of the row, not the case: the bezel in pixels, so the glass's canvas is 1024 px across. */
+.deck.paired .case { flex: none; width: min(1183px, 100%); padding: 29px 30px 32px; }
 .deck.paired .phone-cell { flex: none; width: min(925px, 100%); padding: 0; border: 0; background: none; }
 .deck.paired .phone { padding: 18px 26px; }  /* The bezel in pixels, so the glass is 873 px when there is room. */
 @media (max-width: 760px) { .phone-head-end .icon-key { display: none; } }
@@ -302,7 +302,7 @@ input[type="range"]:disabled { opacity: .35; cursor: default; }
 .caveat { display: block; margin-top: 8px; color: var(--faint); font-size: 13.5px; line-height: 1.45; }
 .lead { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
 .shot-frame { position: relative; border: 1px solid var(--rule2); background: #000; }
-.shot-frame img { width: 100%; aspect-ratio: 800 / 480; }
+.shot-frame img { width: 100%; aspect-ratio: 1024 / 600; }
 .lead:hover .shot-frame { border-color: var(--ice-dim); }
 .lead-cap { margin-top: 12px; color: var(--dim); font-size: 14.5px; line-height: 1.45; min-height: 2.9em; }
 .lead-cap b { color: var(--ink); font-weight: 500; }
@@ -310,7 +310,7 @@ input[type="range"]:disabled { opacity: .35; cursor: default; }
 .thumbs figure { display: contents; }
 .thumbs figcaption { display: none; }
 .thumb { display: block; padding: 0; border: 1px solid var(--rule); background: #000; cursor: pointer; }
-.thumb img { width: 100%; aspect-ratio: 800 / 480; opacity: .55; transition: opacity .2s; }
+.thumb img { width: 100%; aspect-ratio: 1024 / 600; opacity: .55; transition: opacity .2s; }
 .thumb:hover img { opacity: .9; }
 .thumb[aria-pressed="true"] { border-color: var(--ice); }
 .thumb[aria-pressed="true"] img { opacity: 1; }
@@ -321,7 +321,7 @@ input[type="range"]:disabled { opacity: .35; cursor: default; }
 .bugs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--rule); border-top: 0; background: var(--deep); }
 .bugs figure, .pages figure { padding: clamp(12px, 1.4vw, 18px); }
 .bugs figure + figure { border-left: 1px solid var(--rule); }
-.bugs img, .pages img { width: 100%; aspect-ratio: 800 / 480; border: 1px solid var(--rule2); }
+.bugs img, .pages img { width: 100%; aspect-ratio: 1024 / 600; border: 1px solid var(--rule2); }
 .bugs figcaption, .pages figcaption { margin-top: 10px; color: var(--dim); font-size: 14px; line-height: 1.45; }
 .bugs figcaption b, .pages figcaption b { color: var(--ink); font-weight: 500; }
 /* The pages behind the menu: the same framed pictures, as many to a row as fit. */
@@ -340,7 +340,7 @@ input[type="range"]:disabled { opacity: .35; cursor: default; }
 .a-grid li { border-right: 1px solid var(--rule); border-bottom: 1px solid var(--rule); margin: 0 -1px -1px 0; }
 .a-grid figure { display: grid; padding: clamp(12px, 1.4vw, 18px); height: 100%; align-content: start; }
 .a-shot { display: block; width: 100%; padding: 0; border: 1px solid var(--rule2); background: #000; cursor: zoom-in; }
-.a-shot img { display: block; width: 100%; aspect-ratio: 800 / 480; }
+.a-shot img { display: block; width: 100%; aspect-ratio: 1024 / 600; }
 .a-shot:hover { border-color: var(--ice-dim); }
 .a-grid figcaption { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 8px 12px; margin-top: 14px; }
 .a-grid figcaption i { font: 600 10.5px/1 var(--label); font-style: normal; letter-spacing: .18em; text-transform: uppercase; color: var(--faint); justify-self: end; }
@@ -707,7 +707,7 @@ input[type="range"]:disabled { opacity: .35; cursor: default; }
           <h1>A whole second panel, <em>on sensors of its own.</em></h1>
         </div>
         <div>
-          <p class="sub">A five-inch display for light aircraft with synthetic vision, terrain alerts and approach guidance. The firmware, Android app and hardware designs are all on GitHub.</p>
+          <p class="sub">A seven-inch display for light aircraft with synthetic vision, terrain and traffic alerts, and approach guidance. The firmware, Android app and hardware designs are all on GitHub.</p>
           <p class="truth">
             <span class="live"><i class="dot on"></i>Real firmware and app, running below</span>
             <span class="warn"><i class="dot"></i>Bench prototype · not flown, not certified</span>
@@ -723,7 +723,7 @@ input[type="range"]:disabled { opacity: .35; cursor: default; }
           <div class="mount">
             <div class="case">
               <div class="glass">
-                <canvas id="panel" width="800" height="480" aria-label="The panel's display, running its firmware. Every key on it works; drag the outside view to fly."></canvas>
+                <canvas id="panel" width="1024" height="600" aria-label="The panel's display, running its firmware. Every key on it works; drag the outside view to fly."></canvas>
                 <div class="veil" id="veil">
                   <div>
                     <strong id="veil-title">Starting the panel</strong>
@@ -850,11 +850,11 @@ input[type="range"]:disabled { opacity: .35; cursor: default; }
 
   <div class="band">
     <ul class="wrap">
-      <li><b class="num">17<small>FPS</small></b><span>synthetic vision on both cores of an ESP32-P4</span></li>
+      <li><b class="num">26<small>FPS</small></b><span>synthetic vision at 1024 × 600, on both cores of an ESP32-P4</span></li>
       <li><b class="num">16.9<small>GB</small></b><span>North American terrain at 90 m, on the card</span></li>
       <li><b class="num">201,411</b><span>FAA obstacles, checked against your path</span></li>
       <li><b class="num">18,282</b><span>aerodromes, with their runways</span></li>
-      <li><b class="num">5.7<small>S</small></b><span>from power to every check settled</span></li>
+      <li><b class="num">7.8<small>S</small></b><span>from power to every check settled</span></li>
     </ul>
   </div>
 
@@ -862,7 +862,7 @@ input[type="range"]:disabled { opacity: .35; cursor: default; }
     <section class="sec" id="features" aria-labelledby="features-title">
       <header class="sec-head">
         <p class="lbl"><span>01</span>Capabilities</p>
-        <h2 id="features-title">Eight things a pilot wants from a second screen.</h2>
+        <h2 id="features-title">Nine things a pilot wants from a second screen.</h2>
         <p>Every picture is the firmware’s own output, and each feature says where it stands.</p>
       </header>
 
@@ -884,9 +884,9 @@ input[type="range"]:disabled { opacity: .35; cursor: default; }
           <p class="state works">Working on the bench</p>
         </div>
         <div class="pics">
-          <figure><img src="img/display.webp" width="800" height="480" alt=""><figcaption><b>Cascades valley.</b> 2,900 ft up the Snoqualmie valley, direct to 4W0. Ground above you is amber.</figcaption></figure>
-          <figure><img src="img/denali.webp" width="800" height="480" alt=""><figcaption><b>Denali.</b> 12,500 ft on the north side. Snow above the snow line.</figcaption></figure>
-          <figure><img src="img/canyon.webp" width="800" height="480" alt=""><figcaption><b>Grand Canyon.</b> 4,500 ft, below the rims.</figcaption></figure>
+          <figure><img src="img/display.webp" width="1024" height="600" alt=""><figcaption><b>Cascades valley.</b> 2,900 ft up the Snoqualmie valley, direct to 4W0. Ground above you is amber.</figcaption></figure>
+          <figure><img src="img/denali.webp" width="1024" height="600" alt=""><figcaption><b>Denali.</b> 12,500 ft on the north side. Snow above the snow line.</figcaption></figure>
+          <figure><img src="img/canyon.webp" width="1024" height="600" alt=""><figcaption><b>Grand Canyon.</b> 4,500 ft, below the rims.</figcaption></figure>
         </div>
       </article>
 
@@ -903,10 +903,10 @@ input[type="range"]:disabled { opacity: .35; cursor: default; }
           <span class="caveat">Alerting in the manner of TAWS; not a certified TAWS. Wires are in no database.</span>
         </div>
         <div class="pics">
-          <figure><img src="img/pullup.webp" width="800" height="480" alt=""><figcaption><b>PULL UP.</b> Level at 11,000 ft toward Mount Rainier’s 14,411 ft summit. The ground you would hit is red, and the box leads the way out.</figcaption></figure>
-          <figure><img src="img/alert-obstacle.webp" width="800" height="480" alt=""><figcaption><b>OBSTACLE.</b> Masts from the FAA file, red where they stand taller than you, with the turn that clears them.</figcaption></figure>
-          <figure><img src="img/towers.webp" width="800" height="480" alt=""><figcaption><b>Towers ahead.</b> Every obstacle in range stands on the terrain, amber near your height.</figcaption></figure>
-          <figure><img src="img/ridge.webp" width="800" height="480" alt=""><figcaption><b>Terrain profile.</b> The ground along your track, the ridge above your path, and the altitude that clears it.</figcaption></figure>
+          <figure><img src="img/pullup.webp" width="1024" height="600" alt=""><figcaption><b>PULL UP.</b> Level at 11,000 ft toward Mount Rainier’s 14,411 ft summit. The ground you would hit is red, and the box leads the way out.</figcaption></figure>
+          <figure><img src="img/alert-obstacle.webp" width="1024" height="600" alt=""><figcaption><b>OBSTACLE.</b> Masts from the FAA file, red where they stand taller than you, with the turn that clears them.</figcaption></figure>
+          <figure><img src="img/towers.webp" width="1024" height="600" alt=""><figcaption><b>Towers ahead.</b> Every obstacle in range stands on the terrain, amber near your height.</figcaption></figure>
+          <figure><img src="img/ridge.webp" width="1024" height="600" alt=""><figcaption><b>Terrain profile.</b> The ground along your track, the ridge above your path, and the altitude that clears it.</figcaption></figure>
         </div>
       </article>
 
@@ -923,9 +923,9 @@ input[type="range"]:disabled { opacity: .35; cursor: default; }
           <span class="caveat">A brief, not a chart: the plate stays the reference.</span>
         </div>
         <div class="pics">
-          <figure><img src="img/brief.webp" width="800" height="480" alt=""><figcaption><b>The brief.</b> RNAV (GPS) Y 14R at Boeing Field: channel, course, minimums, frequencies, missed approach.</figcaption></figure>
-          <figure><img src="img/descent.webp" width="800" height="480" alt=""><figcaption><b>The profile.</b> Altitudes at each fix, the decision altitude, and the descent rate for your groundspeed.</figcaption></figure>
-          <figure><img src="img/final.webp" width="800" height="480" alt=""><figcaption><b>On the path.</b> Three degrees down to a decision altitude of 301 ft. The box is the path; the bar beneath says how high or low you are on it.</figcaption></figure>
+          <figure><img src="img/brief.webp" width="1024" height="600" alt=""><figcaption><b>The brief.</b> RNAV (GPS) Y 14R at Boeing Field: channel, course, minimums, frequencies, missed approach.</figcaption></figure>
+          <figure><img src="img/descent.webp" width="1024" height="600" alt=""><figcaption><b>The profile.</b> Altitudes at each fix, the decision altitude, and the descent rate for your groundspeed.</figcaption></figure>
+          <figure><img src="img/final.webp" width="1024" height="600" alt=""><figcaption><b>On the path.</b> Three degrees down to a decision altitude of 301 ft. The box is the path; the bar beneath says how high or low you are on it.</figcaption></figure>
         </div>
       </article>
 
@@ -941,9 +941,9 @@ input[type="range"]:disabled { opacity: .35; cursor: default; }
           <p class="state trial">On trial in this build</p>
         </div>
         <div class="pics">
-          <figure><img src="img/emergency.webp" width="800" height="480" alt=""><figcaption><b>Emergency.</b> Best glide, the fields in reach with the height to spare at each, the frequencies.</figcaption></figure>
-          <figure><img src="img/glide-turn.webp" width="800" height="480" alt=""><figcaption><b>Gliding to a field.</b> The director turns you toward KBFI at best glide, with the height to spare there.</figcaption></figure>
-          <figure><img src="img/glide-map.webp" width="800" height="480" alt=""><figcaption><b>The reach.</b> In green on the map, with the path to the field and the height to spare there.</figcaption></figure>
+          <figure><img src="img/emergency.webp" width="1024" height="600" alt=""><figcaption><b>Emergency.</b> Best glide, the fields in reach with the height to spare at each, the frequencies.</figcaption></figure>
+          <figure><img src="img/glide-turn.webp" width="1024" height="600" alt=""><figcaption><b>Gliding to a field.</b> The director turns you toward KBFI at best glide, with the height to spare there.</figcaption></figure>
+          <figure><img src="img/glide-map.webp" width="1024" height="600" alt=""><figcaption><b>The reach.</b> In green on the map, with the path to the field and the height to spare there.</figcaption></figure>
         </div>
       </article>
 
@@ -959,9 +959,9 @@ input[type="range"]:disabled { opacity: .35; cursor: default; }
           <p class="state works">Working on the bench</p>
         </div>
         <div class="pics">
-          <figure><img src="img/director.webp" width="800" height="480" alt=""><figcaption><b>Flight director.</b> The tunnel is the leg at 1,400 ft, fixed in the sky. Stray off it and the box leads you back.</figcaption></figure>
-          <figure><img src="img/flight-plan.webp" width="800" height="480" alt=""><figcaption><b>Flight plan.</b> Waypoints by ident or name, distances, the leg you are on.</figcaption></figure>
-          <figure><img src="img/map.webp" width="800" height="480" alt=""><figcaption><b>Moving map.</b> Track up toward Seattle: terrain by height, aerodromes, airspace.</figcaption></figure>
+          <figure><img src="img/director.webp" width="1024" height="600" alt=""><figcaption><b>Flight director.</b> The tunnel is the leg at 1,400 ft, fixed in the sky. Stray off it and the box leads you back.</figcaption></figure>
+          <figure><img src="img/flight-plan.webp" width="1024" height="600" alt=""><figcaption><b>Flight plan.</b> Waypoints by ident or name, distances, the leg you are on.</figcaption></figure>
+          <figure><img src="img/map.webp" width="1024" height="600" alt=""><figcaption><b>Moving map.</b> Track up toward Seattle: terrain by height, aerodromes, airspace.</figcaption></figure>
         </div>
       </article>
 
@@ -978,16 +978,35 @@ input[type="range"]:disabled { opacity: .35; cursor: default; }
           <span class="caveat">Published boundaries only: no NOTAMs, no temporary restrictions, no word on whether a part-time area is active.</span>
         </div>
         <div class="pics">
-          <figure><img src="img/airspace-view.webp" width="800" height="480" alt=""><figcaption><b>Class B ahead.</b> Seattle’s 3,000 ft shelf, 2.2 NM and 1:05 away. Its walls stand in the view; the strip says it once.</figcaption></figure>
-          <figure><img src="img/airspace-restricted.webp" width="800" height="480" alt=""><figcaption><b>Keep out.</b> A restricted area in amber, to 29,000 ft, with when it is in use.</figcaption></figure>
-          <figure><img src="img/airspace-card.webp" width="800" height="480" alt=""><figcaption><b>On the map.</b> Tap a shelf for its card: ceiling, floor, tower frequency, how far its edge.</figcaption></figure>
-          <figure><img src="img/airspace-profile.webp" width="800" height="480" alt=""><figcaption><b>Side-on.</b> The shelves along your track, against your altitude.</figcaption></figure>
+          <figure><img src="img/airspace-view.webp" width="1024" height="600" alt=""><figcaption><b>Class B ahead.</b> Seattle’s 3,000 ft shelf, 2.2 NM and 1:05 away. Its walls stand in the view; the strip says it once.</figcaption></figure>
+          <figure><img src="img/airspace-restricted.webp" width="1024" height="600" alt=""><figcaption><b>Keep out.</b> A restricted area in amber, to 29,000 ft, with when it is in use.</figcaption></figure>
+          <figure><img src="img/airspace-card.webp" width="1024" height="600" alt=""><figcaption><b>On the map.</b> Tap a shelf for its card: ceiling, floor, tower frequency, how far its edge.</figcaption></figure>
+          <figure><img src="img/airspace-profile.webp" width="1024" height="600" alt=""><figcaption><b>Side-on.</b> The shelves along your track, against your altitude.</figcaption></figure>
+        </div>
+      </article>
+
+      <article class="feat" id="traffic">
+        <div class="copy">
+          <p class="lbl"><span>07</span>Traffic</p>
+          <h3>Where to look, and <span class="c">when it matters</span>.</h3>
+          <p>A receiver in the panel hears other aircraft’s ADS-B. They are drawn in the outside view and on the map. The closest one is told of once, in a silent box: which way to look, how high, how far. One that comes too close is a spoken caution.</p>
+          <ul class="facts">
+            <li><b>30 s</b>or so before it passes close, the caution and its clock position</li>
+            <li><b>5 NM</b>and 1,200 ft: near enough for the box, once for each aircraft</li>
+          </ul>
+          <p class="state trial">On trial</p>
+          <span class="caveat">Advisory only, and never which way to fly. It hears only aircraft that send ADS-B at 1090 MHz. Look outside.</span>
+        </div>
+        <div class="pics">
+          <figure><img src="img/alert-traffic.webp" width="1024" height="600" alt=""><figcaption><b>TRAFFIC.</b> Ahead, 200 ft above and closing, 1.7 NM away. Its symbol in the view turns amber too.</figcaption></figure>
+          <figure><img src="img/alert-nearby-traffic.webp" width="1024" height="600" alt=""><figcaption><b>Told once.</b> The same aircraft at 4.1 NM, before it is a threat. Two taps put the box away.</figcaption></figure>
+          <figure><img src="img/traffic-map.webp" width="1024" height="600" alt=""><figcaption><b>On the map.</b> Each with its height against yours in hundreds of feet, and an arrow when it climbs or descends.</figcaption></figure>
         </div>
       </article>
 
       <article class="feat" id="upsets-feat">
         <div class="copy">
-          <p class="lbl"><span>07</span>Upsets and sensors</p>
+          <p class="lbl"><span>08</span>Upsets and sensors</p>
           <h3>One instruction, when it counts.</h3>
           <p>Past the limits, a warning is one word with chevrons the way to go. Every sensor is shown live; when one fails, the panel says which and flies on with the next best source.</p>
           <ul class="facts">
@@ -997,14 +1016,14 @@ input[type="range"]:disabled { opacity: .35; cursor: default; }
           <p class="state works">Working on the bench</p>
         </div>
         <div class="pics">
-          <figure><img src="img/alert-roll-left.webp" width="800" height="480" alt=""><figcaption><b>ROLL LEFT.</b> Past the bank limit: one instruction, with chevrons the way to roll.</figcaption></figure>
-          <figure><img src="img/systems.webp" width="800" height="480" alt=""><figcaption><b>Systems.</b> Every sensor, live, by where it is: the panel’s, then the pod’s.</figcaption></figure>
+          <figure><img src="img/alert-roll-left.webp" width="1024" height="600" alt=""><figcaption><b>ROLL LEFT.</b> Past the bank limit: one instruction, with chevrons the way to roll.</figcaption></figure>
+          <figure><img src="img/systems.webp" width="1024" height="600" alt=""><figcaption><b>Systems.</b> Every sensor, live, by where it is: the panel’s, then the pod’s.</figcaption></figure>
         </div>
       </article>
 
       <article class="feat" id="gyros">
         <div class="copy">
-          <p class="lbl"><span>08</span>Backup horizon</p>
+          <p class="lbl"><span>09</span>Backup horizon</p>
           <h3>Two gyros. Then GPS.</h3>
           <p>The pod’s gyro draws the horizon. If it fails, the panel’s own takes over and the horizon stays. If both fail, the panel draws no horizon at all: GPS still measures the turn, and a bar shows which way and about how steep.</p>
           <ul class="facts">
@@ -1015,8 +1034,8 @@ input[type="range"]:disabled { opacity: .35; cursor: default; }
           <span class="caveat">In the simulator only. The pod’s gyro and compass are not wired yet.</span>
         </div>
         <div class="pics">
-          <figure><img src="img/gps-turn.webp" width="800" height="480" alt=""><figcaption><b>Both gyros gone.</b> No horizon is drawn. The bar is the turn from GPS: centre it and the turn stops.</figcaption></figure>
-          <figure><img src="img/panel-att.webp" width="800" height="480" alt=""><figcaption><b>On the backup.</b> The pod’s gyro has failed in a turn. The horizon is the panel’s, and PANEL ATT says so.</figcaption></figure>
+          <figure><img src="img/gps-turn.webp" width="1024" height="600" alt=""><figcaption><b>Both gyros gone.</b> No horizon is drawn. The bar is the turn from GPS: centre it and the turn stops.</figcaption></figure>
+          <figure><img src="img/panel-att.webp" width="1024" height="600" alt=""><figcaption><b>On the backup.</b> The pod’s gyro has failed in a turn. The horizon is the panel’s, and PANEL ATT says so.</figcaption></figure>
         </div>
       </article>
       </div>
@@ -1031,15 +1050,15 @@ input[type="range"]:disabled { opacity: .35; cursor: default; }
       <div class="anatomy">
         <div>
           <div class="shot" id="shot">
-            <img src="img/bugs.webp" width="800" height="480" alt="The flight display on a leg to 4W0 in a Cascades valley, climbing through 3,100 ft, with a speed, a heading and an altitude set">
+            <img src="img/bugs.webp" width="1024" height="600" alt="The flight display on a leg to 4W0 in a Cascades valley, climbing through 3,100 ft, with a speed, a heading and an altitude set">
           </div>
         </div>
         <ol class="parts" id="parts"></ol>
       </div>
       <div class="bugs" aria-label="Setting the speed, heading and altitude bugs">
-        <figure><img src="img/set-speed.webp" width="800" height="480" loading="lazy" alt=""><figcaption><b>SPD.</b> A tap on SPD: the speed flown now, a knot up or down, or one from the aircraft’s manual.</figcaption></figure>
-        <figure><img src="img/set-heading.webp" width="800" height="480" loading="lazy" alt=""><figcaption><b>HDG.</b> A tap on HDG: a degree at a time, 90° either way, the reverse, direct to the waypoint, or along the leg.</figcaption></figure>
-        <figure><img src="img/set-altitude.webp" width="800" height="480" loading="lazy" alt=""><figcaption><b>ALT.</b> A tap on ALT: up or down by 500 or 1,000 ft, a VFR cruising altitude, and how to get there: a vertical speed, or FLC at the speed set.</figcaption></figure>
+        <figure><img src="img/set-speed.webp" width="1024" height="600" loading="lazy" alt=""><figcaption><b>SPD.</b> A tap on SPD: the speed flown now, a knot up or down, or one from the aircraft’s manual.</figcaption></figure>
+        <figure><img src="img/set-heading.webp" width="1024" height="600" loading="lazy" alt=""><figcaption><b>HDG.</b> A tap on HDG: a degree at a time, 90° either way, the reverse, direct to the waypoint, or along the leg.</figcaption></figure>
+        <figure><img src="img/set-altitude.webp" width="1024" height="600" loading="lazy" alt=""><figcaption><b>ALT.</b> A tap on ALT: up or down by 500 or 1,000 ft, a VFR cruising altitude, and how to get there: a vertical speed, or FLC at the speed set.</figcaption></figure>
       </div>
     </section>
 
@@ -1047,53 +1066,59 @@ input[type="range"]:disabled { opacity: .35; cursor: default; }
       <header class="sec-head">
         <p class="lbl"><span>03</span>Alerts</p>
         <h2 id="alerts-title">Every alert, as the panel draws it.</h2>
-        <p>One at a time, the most urgent first: red to act now, amber to act soon, ice to know. Each is spoken, and says why on the line beneath it. These are the panel's own frames, flown by its test flights over real terrain.</p>
+        <p>One at a time, the most urgent first: red to act now, amber to act soon, ice to know. All but one are spoken, and each says why on the line beneath it. These are the panel's own frames, flown by its test flights over real terrain.</p>
       </header>
       <div class="alerts" id="alert-board">
         <div class="a-tabs" role="tablist" aria-label="Alerts by kind">
           <button type="button" role="tab" class="a-tab" id="atab-0" aria-controls="apane-0" aria-selected="true"><b>Terrain</b><span>8</span></button>
           <button type="button" role="tab" class="a-tab" id="atab-1" aria-controls="apane-1" aria-selected="false" tabindex="-1"><b>Attitude and speed</b><span>8</span></button>
           <button type="button" role="tab" class="a-tab" id="atab-2" aria-controls="apane-2" aria-selected="false" tabindex="-1"><b>Approach</b><span>4</span></button>
-          <button type="button" role="tab" class="a-tab" id="atab-3" aria-controls="apane-3" aria-selected="false" tabindex="-1"><b>Sensors</b><span>11</span></button>
+          <button type="button" role="tab" class="a-tab" id="atab-3" aria-controls="apane-3" aria-selected="false" tabindex="-1"><b>Sensors</b><span>12</span></button>
+          <button type="button" role="tab" class="a-tab" id="atab-4" aria-controls="apane-4" aria-selected="false" tabindex="-1"><b>Traffic</b><span>2</span></button>
         </div>
         <ul class="a-grid" role="tabpanel" id="apane-0" aria-labelledby="atab-0">
-          <li><figure><img src="img/alert-terrain.webp" width="800" height="480" loading="lazy" alt=""><figcaption><b class="plate caution">TERRAIN</b><i>Caution</i><q>Caution, terrain. Caution, terrain.</q><span>Ground ahead within the look-ahead’s caution time. The box leads the escape: here a 30° turn right at full power.</span></figcaption></figure></li>
-          <li><figure><img src="img/alert-obstacle.webp" width="800" height="480" loading="lazy" alt=""><figcaption><b class="plate caution">OBSTACLE</b><i>Caution</i><q>Caution, obstacle. Caution, obstacle.</q><span>A mast from the FAA’s file ahead, near your height. Red where it stands taller than you.</span></figcaption></figure></li>
-          <li><figure><img src="img/alert-pull-up.webp" width="800" height="480" loading="lazy" alt=""><figcaption><b class="plate warning">PULL UP</b><i>Warning</i><q>Obstacle, obstacle. Pull up, pull up.</q><span>You would hit it on this path. The box turns red and the arrows lead the nose to it; fly the box and it clears.</span></figcaption></figure></li>
-          <li><figure><img src="img/alert-sink-rate.webp" width="800" height="480" loading="lazy" alt=""><figcaption><b class="plate caution">SINK RATE</b><i>Caution</i><q>Sink rate. Sink rate.</q><span>Coming down too fast for the height over the ground: TAWS Mode 1, by GPS height over the terrain.</span></figcaption></figure></li>
-          <li><figure><img src="img/alert-dont-sink.webp" width="800" height="480" loading="lazy" alt=""><figcaption><b class="plate caution">DON’T SINK</b><i>Caution</i><q>Don’t sink. Don’t sink.</q><span>Height lost after a lift-off, a go-around or a missed approach: TAWS Mode 3.</span></figcaption></figure></li>
-          <li><figure><img src="img/alert-too-low.webp" width="800" height="480" loading="lazy" alt=""><figcaption><b class="plate caution">TOO LOW</b><i>Caution</i><q>Too low. Too low.</q><span>Too low for the distance still to go to the runway, judged by the height over it.</span></figcaption></figure></li>
-          <li><figure><img src="img/alert-500-ft.webp" width="800" height="480" loading="lazy" alt=""><figcaption><b class="plate advisory">500 FT</b><i>Advisory</i><q>Five hundred.</q><span>Descending through 500 ft over the runway you land on, else over the ground.</span></figcaption></figure></li>
-          <li><figure><img src="img/alert-landing-here.webp" width="800" height="480" loading="lazy" alt=""><figcaption><b class="plate key">LANDING HERE</b><i>Key</i><span>Low and going down under a ground alert, one tap says the landing is here: the six ground alerts keep quiet, the rest still speak.</span></figcaption></figure></li>
+          <li><figure><img src="img/alert-terrain.webp" width="1024" height="600" loading="lazy" alt=""><figcaption><b class="plate caution">TERRAIN</b><i>Caution</i><q>Caution, terrain. Caution, terrain.</q><span>Ground ahead within the look-ahead’s caution time. The box leads the escape: here a 30° turn left at full power.</span></figcaption></figure></li>
+          <li><figure><img src="img/alert-obstacle.webp" width="1024" height="600" loading="lazy" alt=""><figcaption><b class="plate caution">OBSTACLE</b><i>Caution</i><q>Caution, obstacle. Caution, obstacle.</q><span>A mast from the FAA’s file ahead, near your height. Red where it stands taller than you.</span></figcaption></figure></li>
+          <li><figure><img src="img/alert-pull-up.webp" width="1024" height="600" loading="lazy" alt=""><figcaption><b class="plate warning">PULL UP</b><i>Warning</i><q>Obstacle, obstacle. Pull up, pull up.</q><span>You would hit it on this path. The box turns red and the arrows lead the nose to it; fly the box and it clears.</span></figcaption></figure></li>
+          <li><figure><img src="img/alert-sink-rate.webp" width="1024" height="600" loading="lazy" alt=""><figcaption><b class="plate caution">SINK RATE</b><i>Caution</i><q>Sink rate. Sink rate.</q><span>Coming down too fast for the height over the ground: TAWS Mode 1, by GPS height over the terrain.</span></figcaption></figure></li>
+          <li><figure><img src="img/alert-dont-sink.webp" width="1024" height="600" loading="lazy" alt=""><figcaption><b class="plate caution">DON’T SINK</b><i>Caution</i><q>Don’t sink. Don’t sink.</q><span>Height lost after a lift-off, a go-around or a missed approach: TAWS Mode 3.</span></figcaption></figure></li>
+          <li><figure><img src="img/alert-too-low.webp" width="1024" height="600" loading="lazy" alt=""><figcaption><b class="plate caution">TOO LOW</b><i>Caution</i><q>Too low. Too low.</q><span>Too low for the distance still to go to the runway, judged by the height over it.</span></figcaption></figure></li>
+          <li><figure><img src="img/alert-500-ft.webp" width="1024" height="600" loading="lazy" alt=""><figcaption><b class="plate advisory">500 FT</b><i>Advisory</i><q>Five hundred.</q><span>Descending through 500 ft over the runway you land on, else over the ground.</span></figcaption></figure></li>
+          <li><figure><img src="img/alert-landing-here.webp" width="1024" height="600" loading="lazy" alt=""><figcaption><b class="plate key">LANDING HERE</b><i>Key</i><span>Low and going down under a ground alert, one tap says the landing is here: the six ground alerts keep quiet, the rest still speak.</span></figcaption></figure></li>
         </ul>
         <ul class="a-grid" role="tabpanel" id="apane-1" aria-labelledby="atab-1" hidden>
-          <li><figure><img src="img/alert-stall.webp" width="800" height="480" loading="lazy" alt=""><figcaption><b class="plate warning">STALL</b><i>Warning</i><q>Stall.</q><span>Under the stall speed for the load, or slow with the nose well over the flight path.</span></figcaption></figure></li>
-          <li><figure><img src="img/alert-airspeed-low.webp" width="800" height="480" loading="lazy" alt=""><figcaption><b class="plate caution">AIRSPEED LOW</b><i>Caution</i><q>Airspeed low.</q><span>Within its margin of the stall speed for the flap and the load it was judged by.</span></figcaption></figure></li>
-          <li><figure><img src="img/alert-bank-angle.webp" width="800" height="480" loading="lazy" alt=""><figcaption><b class="plate caution">BANK ANGLE</b><i>Caution</i><q>Bank angle. Bank angle.</q><span>Over 45° of bank for a second, or 50° at once.</span></figcaption></figure></li>
-          <li><figure><img src="img/alert-roll-left.webp" width="800" height="480" loading="lazy" alt=""><figcaption><b class="plate warning">ROLL LEFT</b><i>Warning</i><q>Roll left.</q><span>Past 60° of bank, or nose down in a steep bank: one instruction, with chevrons the way to roll.</span></figcaption></figure></li>
-          <li><figure><img src="img/alert-pitch-up.webp" width="800" height="480" loading="lazy" alt=""><figcaption><b class="plate warning">PITCH UP</b><i>Warning</i><q>Pitch up.</q><span>Nose more than 20° down with the wings level.</span></figcaption></figure></li>
-          <li><figure><img src="img/alert-unusual-attitude.webp" width="800" height="480" loading="lazy" alt=""><figcaption><b class="plate warning">UNUSUAL ATTITUDE</b><i>Warning</i><q>Unusual attitude.</q><span>Inverted, or near the vertical, where no one direction holds.</span></figcaption></figure></li>
-          <li><figure><img src="img/alert-caution-speed.webp" width="800" height="480" loading="lazy" alt=""><figcaption><b class="plate caution">CAUTION SPEED</b><i>Caution</i><q>Caution speed.</q><span>Over V<sub>NO</sub>, the gusts taken out.</span></figcaption></figure></li>
-          <li><figure><img src="img/alert-overspeed.webp" width="800" height="480" loading="lazy" alt=""><figcaption><b class="plate warning">OVERSPEED</b><i>Warning</i><q>Overspeed.</q><span>At or over V<sub>NE</sub>.</span></figcaption></figure></li>
+          <li><figure><img src="img/alert-stall.webp" width="1024" height="600" loading="lazy" alt=""><figcaption><b class="plate warning">STALL</b><i>Warning</i><q>Stall.</q><span>Under the stall speed for the load, or slow with the nose well over the flight path.</span></figcaption></figure></li>
+          <li><figure><img src="img/alert-airspeed-low.webp" width="1024" height="600" loading="lazy" alt=""><figcaption><b class="plate caution">AIRSPEED LOW</b><i>Caution</i><q>Airspeed low.</q><span>Within its margin of the stall speed for the flap and the load it was judged by.</span></figcaption></figure></li>
+          <li><figure><img src="img/alert-bank-angle.webp" width="1024" height="600" loading="lazy" alt=""><figcaption><b class="plate caution">BANK ANGLE</b><i>Caution</i><q>Bank angle. Bank angle.</q><span>Over 45° of bank for a second, or 50° at once.</span></figcaption></figure></li>
+          <li><figure><img src="img/alert-roll-left.webp" width="1024" height="600" loading="lazy" alt=""><figcaption><b class="plate warning">ROLL LEFT</b><i>Warning</i><q>Roll left.</q><span>Past 60° of bank, or nose down in a steep bank: one instruction, with chevrons the way to roll.</span></figcaption></figure></li>
+          <li><figure><img src="img/alert-pitch-up.webp" width="1024" height="600" loading="lazy" alt=""><figcaption><b class="plate warning">PITCH UP</b><i>Warning</i><q>Pitch up.</q><span>Nose more than 20° down with the wings level.</span></figcaption></figure></li>
+          <li><figure><img src="img/alert-unusual-attitude.webp" width="1024" height="600" loading="lazy" alt=""><figcaption><b class="plate warning">UNUSUAL ATTITUDE</b><i>Warning</i><q>Unusual attitude.</q><span>Inverted, or near the vertical, where no one direction holds.</span></figcaption></figure></li>
+          <li><figure><img src="img/alert-caution-speed.webp" width="1024" height="600" loading="lazy" alt=""><figcaption><b class="plate caution">CAUTION SPEED</b><i>Caution</i><q>Caution speed.</q><span>Over V<sub>NO</sub>, the gusts taken out.</span></figcaption></figure></li>
+          <li><figure><img src="img/alert-overspeed.webp" width="1024" height="600" loading="lazy" alt=""><figcaption><b class="plate warning">OVERSPEED</b><i>Warning</i><q>Overspeed.</q><span>At or over V<sub>NE</sub>.</span></figcaption></figure></li>
         </ul>
         <ul class="a-grid" role="tabpanel" id="apane-2" aria-labelledby="atab-2" hidden>
-          <li><figure><img src="img/alert-approaching-minimums.webp" width="800" height="480" loading="lazy" alt=""><figcaption><b class="plate advisory">APPROACHING MINIMUMS</b><i>Advisory</i><q>Approaching minimums.</q><span>100 ft above the decision altitude, on the path down.</span></figcaption></figure></li>
-          <li><figure><img src="img/alert-minimums.webp" width="800" height="480" loading="lazy" alt=""><figcaption><b class="plate advisory">MINIMUMS</b><i>Advisory</i><q>Minimums.</q><span>At the decision altitude: land, or go around.</span></figcaption></figure></li>
-          <li><figure><img src="img/alert-glidepath.webp" width="800" height="480" loading="lazy" alt=""><figcaption><b class="plate caution">GLIDEPATH</b><i>Caution</i><q>Below glidepath.</q><span>Well below the path on a final flown to a decision altitude.</span></figcaption></figure></li>
-          <li><figure><img src="img/alert-missed-approach.webp" width="800" height="480" loading="lazy" alt=""><figcaption><b class="plate advisory">MISSED APPROACH</b><i>Advisory</i><q>Missed approach.</q><span>The published missed approach begins, and the director flies it.</span></figcaption></figure></li>
+          <li><figure><img src="img/alert-approaching-minimums.webp" width="1024" height="600" loading="lazy" alt=""><figcaption><b class="plate advisory">APPROACHING MINIMUMS</b><i>Advisory</i><q>Approaching minimums.</q><span>100 ft above the decision altitude, on the path down.</span></figcaption></figure></li>
+          <li><figure><img src="img/alert-minimums.webp" width="1024" height="600" loading="lazy" alt=""><figcaption><b class="plate advisory">MINIMUMS</b><i>Advisory</i><q>Minimums.</q><span>At the decision altitude: land, or go around.</span></figcaption></figure></li>
+          <li><figure><img src="img/alert-glidepath.webp" width="1024" height="600" loading="lazy" alt=""><figcaption><b class="plate caution">GLIDEPATH</b><i>Caution</i><q>Below glidepath.</q><span>Well below the path on a final flown to a decision altitude.</span></figcaption></figure></li>
+          <li><figure><img src="img/alert-missed-approach.webp" width="1024" height="600" loading="lazy" alt=""><figcaption><b class="plate advisory">MISSED APPROACH</b><i>Advisory</i><q>Missed approach.</q><span>The published missed approach begins, and the director flies it.</span></figcaption></figure></li>
         </ul>
         <ul class="a-grid" role="tabpanel" id="apane-3" aria-labelledby="atab-3" hidden>
-          <li><figure><img src="img/alert-gps-lost.webp" width="800" height="480" loading="lazy" alt=""><figcaption><b class="plate caution">GPS LOST</b><i>Caution</i><q>GPS lost.</q><span>No fix in flight. It says what that costs: here the approach path is withdrawn.</span></figcaption></figure></li>
-          <li><figure><img src="img/alert-pod-lost.webp" width="800" height="480" loading="lazy" alt=""><figcaption><b class="plate caution">POD LOST</b><i>Caution</i><q>Pod lost.</q><span>No reply from the sensor pod: no airspeed or laser height. Cabin static stands in for the altitude, and the panel’s gyro for the pod’s.</span></figcaption></figure></li>
-          <li><figure><img src="img/alert-airspeed-fail.webp" width="800" height="480" loading="lazy" alt=""><figcaption><b class="plate caution">AIRSPEED FAIL</b><i>Caution</i><q>Airspeed failed.</q><span>The pod answers and has no airspeed to give. It says why, and that the stall warning has gone with it.</span></figcaption></figure></li>
-          <li><figure><img src="img/alert-pod-battery.webp" width="800" height="480" loading="lazy" alt=""><figcaption><b class="plate caution">POD BATTERY</b><i>Caution</i><q>Pod battery low.</q><span>The MK1-B pod’s cell is under 3.6 V: said before the laser, and then the pod, stop.</span></figcaption></figure></li>
-          <li><figure><img src="img/alert-ias-disagree.webp" width="800" height="480" loading="lazy" alt=""><figcaption><b class="plate caution">IAS DISAGREE</b><i>Caution</i><q>Airspeed disagree.</q><span>The pitot 25 kt from what GPS and the wind say. Fly pitch and power.</span></figcaption></figure></li>
-          <li><figure><img src="img/alert-alt-disagree.webp" width="800" height="480" loading="lazy" alt=""><figcaption><b class="plate caution">ALT DISAGREE</b><i>Caution</i><q>Altitude disagree.</q><span>The pod’s and the cabin’s static ports apart; GPS altitude says which to believe.</span></figcaption></figure></li>
-          <li><figure><img src="img/alert-att-disagree.webp" width="800" height="480" loading="lazy" alt=""><figcaption><b class="plate caution">ATT DISAGREE</b><i>Caution</i><q>Attitude disagree.</q><span>The pod’s gyro and the panel’s apart with GPS unable to say which is right, or the only one left far from the bank GPS gives. Fly the standby.</span></figcaption></figure></li>
-          <li><figure><img src="img/alert-attitude-fail.webp" width="800" height="480" loading="lazy" alt=""><figcaption><b class="plate caution">ATTITUDE FAIL</b><i>Caution</i><q>Attitude failed.</q><span>No attitude from the pod or the panel. Fly the standby, or centre the turn bar GPS still gives.</span></figcaption></figure></li>
-          <li><figure><img src="img/alert-check-altimeter.webp" width="800" height="480" loading="lazy" alt=""><figcaption><b class="plate advisory">CHECK ALTIMETER</b><i>Advisory</i><q>Check altimeter setting.</q><span>GPS altitude and the altimeter steadily apart; GPS suggests the setting.</span></figcaption></figure></li>
-          <li><figure><img src="img/alert-terrain-na.webp" width="800" height="480" loading="lazy" alt=""><figcaption><b class="plate caution">TERRAIN N/A</b><i>Caution</i><q>Terrain not available.</q><span>No position to look ahead from. The laser still watches the ground below.</span></figcaption></figure></li>
-          <li><figure><img src="img/alert-terrain-fail.webp" width="800" height="480" loading="lazy" alt=""><figcaption><b class="plate caution">TERRAIN FAIL</b><i>Caution</i><q>Terrain system failed.</q><span>The terrain store failed its checks: the ground alerts cannot be trusted, and say so.</span></figcaption></figure></li>
+          <li><figure><img src="img/alert-gps-lost.webp" width="1024" height="600" loading="lazy" alt=""><figcaption><b class="plate caution">GPS LOST</b><i>Caution</i><q>GPS lost.</q><span>No fix in flight. It says what that costs: here the approach path is withdrawn.</span></figcaption></figure></li>
+          <li><figure><img src="img/alert-pod-lost.webp" width="1024" height="600" loading="lazy" alt=""><figcaption><b class="plate caution">POD LOST</b><i>Caution</i><q>Pod lost.</q><span>No reply from the sensor pod: no airspeed or laser height. Cabin static stands in for the altitude, and the panel’s gyro for the pod’s.</span></figcaption></figure></li>
+          <li><figure><img src="img/alert-airspeed-fail.webp" width="1024" height="600" loading="lazy" alt=""><figcaption><b class="plate caution">AIRSPEED FAIL</b><i>Caution</i><q>Airspeed failed.</q><span>The pod answers and has no airspeed to give. It says why, and that the stall warning has gone with it.</span></figcaption></figure></li>
+          <li><figure><img src="img/alert-pod-battery.webp" width="1024" height="600" loading="lazy" alt=""><figcaption><b class="plate caution">POD BATTERY</b><i>Caution</i><q>Pod battery low.</q><span>The MK1-B pod’s cell is under 3.6 V: said before the laser, and then the pod, stop.</span></figcaption></figure></li>
+          <li><figure><img src="img/alert-ias-disagree.webp" width="1024" height="600" loading="lazy" alt=""><figcaption><b class="plate caution">IAS DISAGREE</b><i>Caution</i><q>Airspeed disagree.</q><span>The pitot 25 kt from what GPS and the wind say. Fly pitch and power.</span></figcaption></figure></li>
+          <li><figure><img src="img/alert-alt-disagree.webp" width="1024" height="600" loading="lazy" alt=""><figcaption><b class="plate caution">ALT DISAGREE</b><i>Caution</i><q>Altitude disagree.</q><span>The pod’s and the cabin’s static ports apart; GPS altitude says which to believe.</span></figcaption></figure></li>
+          <li><figure><img src="img/alert-att-disagree.webp" width="1024" height="600" loading="lazy" alt=""><figcaption><b class="plate caution">ATT DISAGREE</b><i>Caution</i><q>Attitude disagree.</q><span>The pod’s gyro and the panel’s apart with GPS unable to say which is right, or the only one left far from the bank GPS gives. Fly the standby.</span></figcaption></figure></li>
+          <li><figure><img src="img/alert-attitude-fail.webp" width="1024" height="600" loading="lazy" alt=""><figcaption><b class="plate caution">ATTITUDE FAIL</b><i>Caution</i><q>Attitude failed.</q><span>No attitude from the pod or the panel. Fly the standby, or centre the turn bar GPS still gives.</span></figcaption></figure></li>
+          <li><figure><img src="img/alert-check-altimeter.webp" width="1024" height="600" loading="lazy" alt=""><figcaption><b class="plate advisory">CHECK ALTIMETER</b><i>Advisory</i><q>Check altimeter setting.</q><span>GPS altitude and the altimeter steadily apart; GPS suggests the setting.</span></figcaption></figure></li>
+          <li><figure><img src="img/alert-terrain-na.webp" width="1024" height="600" loading="lazy" alt=""><figcaption><b class="plate caution">TERRAIN N/A</b><i>Caution</i><q>Terrain not available.</q><span>No position to look ahead from. The laser still watches the ground below.</span></figcaption></figure></li>
+          <li><figure><img src="img/alert-terrain-fail.webp" width="1024" height="600" loading="lazy" alt=""><figcaption><b class="plate caution">TERRAIN FAIL</b><i>Caution</i><q>Terrain system failed.</q><span>The terrain store failed its checks: the ground alerts cannot be trusted, and say so.</span></figcaption></figure></li>
+          <li><figure><img src="img/alert-battery-low.webp" width="1024" height="600" loading="lazy" alt=""><figcaption><b class="plate caution">BATTERY LOW</b><i>Caution</i><q>Battery low.</q><span>The panel is on a battery of its own and it is nearly down. A unit on its power bank reads no battery and never says it.</span></figcaption></figure></li>
+        </ul>
+        <ul class="a-grid" role="tabpanel" id="apane-4" aria-labelledby="atab-4" hidden>
+          <li><figure><img src="img/alert-traffic.webp" width="1024" height="600" loading="lazy" alt=""><figcaption><b class="plate caution">TRAFFIC</b><i>Caution</i><q>Traffic, twelve o’clock, level, two miles.</q><span>Another aircraft will pass close within about 30 seconds. Where to look, never which way to fly.</span></figcaption></figure></li>
+          <li><figure><img src="img/alert-nearby-traffic.webp" width="1024" height="600" loading="lazy" alt=""><figcaption><b class="plate advisory">NEARBY TRAFFIC</b><i>Advisory</i><span>The closest aircraft within 5 NM and 1,200 ft that is no threat. Silent, up to 20 seconds, once for each.</span></figcaption></figure></li>
         </ul>
       </div>
     </section>
@@ -1161,12 +1186,12 @@ input[type="range"]:disabled { opacity: .35; cursor: default; }
         <p>The aircraft, every sensor, the data it flies by and the recorder are one menu away, on the same grid as the flight display. Each page is live on the panel above, under Setup.</p>
       </header>
       <ul class="pages">
-        <li><figure><img src="img/page-aircraft.webp" width="800" height="480" loading="lazy" alt=""><figcaption><b>Aircraft.</b> The profile in use and its speeds as the tape draws them, with performance, cruise and airframe from the manual.</figcaption></figure></li>
-        <li><figure><img src="img/page-navdata.webp" width="800" height="480" loading="lazy" alt=""><figcaption><b>Nav data.</b> Every database, where it lives and how old it is. A new set on the card installs into the panel.</figcaption></figure></li>
-        <li><figure><img src="img/page-pod.webp" width="800" height="480" loading="lazy" alt=""><figcaption><b>Sensor pod.</b> The pod’s own account of itself: its link, each sensor and its cell, how long it has been up and how it last started.</figcaption></figure></li>
-        <li><figure><img src="img/page-blackbox.webp" width="800" height="480" loading="lazy" alt=""><figcaption><b>Blackbox.</b> Every power-up is a session on the card. Mark a moment as it happens; a reset leaves its own report.</figcaption></figure></li>
-        <li><figure><img src="img/page-storage.webp" width="800" height="480" loading="lazy" alt=""><figcaption><b>Storage.</b> What is on the card and how much is free. On the ground the card opens as a USB disk.</figcaption></figure></li>
-        <li><figure><img src="img/page-simulator.webp" width="800" height="480" loading="lazy" alt=""><figcaption><b>Simulator.</b> The panel flies itself on the bench: set the power, start again anywhere, fail any sensor.</figcaption></figure></li>
+        <li><figure><img src="img/page-aircraft.webp" width="1024" height="600" loading="lazy" alt=""><figcaption><b>Aircraft.</b> The profile in use and its speeds as the tape draws them, with performance, cruise and airframe from the manual.</figcaption></figure></li>
+        <li><figure><img src="img/page-navdata.webp" width="1024" height="600" loading="lazy" alt=""><figcaption><b>Nav data.</b> Every database, where it lives and how old it is. A new set on the card installs into the panel.</figcaption></figure></li>
+        <li><figure><img src="img/page-pod.webp" width="1024" height="600" loading="lazy" alt=""><figcaption><b>Sensor pod.</b> The pod’s own account of itself: its link, each sensor and its cell, how long it has been up and how it last started.</figcaption></figure></li>
+        <li><figure><img src="img/page-blackbox.webp" width="1024" height="600" loading="lazy" alt=""><figcaption><b>Blackbox.</b> Every power-up is a session on the card. Mark a moment as it happens; a reset leaves its own report.</figcaption></figure></li>
+        <li><figure><img src="img/page-storage.webp" width="1024" height="600" loading="lazy" alt=""><figcaption><b>Storage.</b> What is on the card and how much is free. On the ground the card opens as a USB disk.</figcaption></figure></li>
+        <li><figure><img src="img/page-simulator.webp" width="1024" height="600" loading="lazy" alt=""><figcaption><b>Simulator.</b> The panel flies itself on the bench: set the power, start again anywhere, fail any sensor.</figcaption></figure></li>
       </ul>
     </section>
 
@@ -1188,9 +1213,9 @@ input[type="range"]:disabled { opacity: .35; cursor: default; }
         <article class="node core">
           <p class="lbl">Core unit · v2</p>
           <h3>The standby, always on</h3>
-          <p>An ESP32-P4 and the five-inch screen with the interface running on this page: attitude, air data, terrain, alerts, navigation. Beside it a small monitor processor with a gyro of its own, which darkens the screen if the picture stops.</p>
-          <p class="chips"><span>ESP32-P4</span><span>ISM330DHCX</span><span>STM32 monitor · SCH16T</span><span>BMP580 · LPS22DF</span><span>MMC5983MA</span><span>NEO-F10N</span><span>ADS-B</span></p>
-          <p class="tag built"><i class="dot"></i>Firmware running · case designed</p>
+          <p>An ESP32-P4 and a seven-inch screen with the interface running on this page: attitude, air data, terrain, traffic, alerts, navigation. Its sensors, both receivers and a slide-in power bank are in one case. A small monitor processor, to darken the screen if the picture stops, is still to come.</p>
+          <p class="chips"><span>ESP32-P4</span><span>ISM330DHCX</span><span>BMP580</span><span>MMC5983MA</span><span>NEO-F10N</span><span>ADSBee 1421</span></p>
+          <p class="tag built"><i class="dot"></i>Built · on the bench and the road</p>
         </article>
         <div class="wire"><span><b>Link</b>its readings</span></div>
         <article class="node">
@@ -1217,7 +1242,7 @@ input[type="range"]:disabled { opacity: .35; cursor: default; }
       <header class="sec-head">
         <p class="lbl"><span>07</span>Hardware</p>
         <h2 id="hardware-title">From breadboard to flight pod.</h2>
-        <p>The window pod is on the bench. MK2 adds a camera for the wing. Its test results will shape MK3. Photos show built hardware. Renders and drawings show the designs.</p>
+        <p>The seven-inch cabin unit is built. The window pod is on the bench. MK2 adds a camera for the wing. Its test results will shape MK3. Photos show built hardware. Renders and drawings show the designs.</p>
       </header>
 
       <div class="gallery" aria-labelledby="pod-title">
@@ -1411,14 +1436,14 @@ input[type="range"]:disabled { opacity: .35; cursor: default; }
             </table>
           </div>
         </article>
-        <article class="stage-item" data-mark="v1" data-name="Printed tray" data-state="built" data-default>
+        <article class="stage-item" data-mark="v1" data-name="Printed tray" data-state="built">
           <div class="stage-pics">
-            <figure data-kind="photo"><img src="img/cabin-v1.webp" width="1200" height="1024" alt="The v1 cabin unit: the panel in a printed grey tray, three sensor boards along its top, a black ADS-B antenna standing up behind"><figcaption><b>v1 in use.</b> The panel on four seats, the sensors along the top edge, the ADS-B antenna behind.</figcaption></figure>
+            <figure data-kind="photo"><img src="img/cabin-v1.webp" width="1200" height="1024" alt="The v1 cabin unit: the panel in a printed grey tray, three sensor boards along its top, a black ADS-B antenna standing up behind"><figcaption><b>v1 on the bench.</b> The panel on four seats, the sensors along the top edge, the ADS-B antenna behind.</figcaption></figure>
           </div>
           <div class="stage-copy">
-            <p class="tag built"><i class="dot"></i>Built · in use</p>
+            <p class="tag built"><i class="dot"></i>Built · end of life</p>
             <h4>v1 <span>Printed tray</span></h4>
-            <p>The panel on four corner seats in an open printed tray, the cabin sensors on a deck behind it. It flies this page’s firmware on the bench.</p>
+            <p>The panel on four corner seats in an open printed tray, the cabin sensors on a deck behind it. The first unit driven on the road. Its GPS receiver, antenna and card went into v2, and the firmware is no longer built for its 5-inch panel.</p>
             <dl class="specs">
               <div><dt>Power</dt><dd>USB-C power bank, outside the tray</dd></div>
             </dl>
@@ -1436,38 +1461,39 @@ input[type="range"]:disabled { opacity: .35; cursor: default; }
             </table>
           </div>
         </article>
-        <article class="stage-item" data-mark="v2" data-name="Closed case" data-state="designed">
+        <article class="stage-item" data-mark="v2" data-name="Seven-inch unit" data-state="built" data-default>
           <div class="stage-pics">
-            <figure data-kind="render"><img src="img/cabin-v2.webp" width="1400" height="875" alt="Render of the v2 cabin case: a closed graphite case, glass flush with the front, two antennas on its top edge"><figcaption><b>v2 from the front.</b> Glass flush with the front, both antennas on the top edge.</figcaption></figure>
-            <figure data-kind="render"><img src="img/cabin-v2-rear.webp" width="1400" height="875" alt="The v2 cabin case from behind"><figcaption><b>v2 from behind.</b> The back cover carries the sensors, vents over the barometer and a RAM mount pattern.</figcaption></figure>
-            <figure data-kind="render"><img src="img/cabin-v2-exploded.webp" width="1400" height="875" alt="The v2 cabin case exploded"><figcaption><b>v2 apart.</b> Front shell, panel on four standoffs, back cover with every sensor.</figcaption></figure>
-            <figure data-kind="render"><img src="img/cabin-v2-inside.webp" width="1400" height="875" alt="Inside the v2 cabin case's back cover"><figcaption><b>v2 cover, inside.</b> IMU, barometer, GPS and ADS-B receiver on their standoffs.</figcaption></figure>
-            <figure data-kind="render"><img src="img/cabin-v2-top.webp" width="1400" height="875" alt="The v2 cabin case's top edge with both antenna connectors"><figcaption><b>v2 top edge.</b> The GPS SMA and the ADS-B bulkhead, one near each end.</figcaption></figure>
+            <figure data-kind="photo"><img src="img/cabin-v2-photo.webp" width="1022" height="1441" alt="The built v2 cabin unit on a workbench: a black printed case around a seven-inch screen, an ADS-B antenna, an orange-topped compass post and a GPS antenna along its top"><figcaption><b>v2, built.</b> ADS-B antenna, compass post and GPS antenna along the top. What the screen said of where it stands is painted out.</figcaption></figure>
+            <figure data-kind="render"><img loading="lazy" src="img/cabin-v2.webp" width="1600" height="1200" alt="Render of the v2 cabin unit from the front: a graphite case, orange antenna rings and compass lid"><figcaption><b>v2 from the front.</b> The switch and both USB sockets are on the left, the bank goes in on the right.</figcaption></figure>
+            <figure data-kind="render"><img loading="lazy" src="img/cabin-v2-rear.webp" width="1600" height="1200" alt="The v2 cabin unit from behind"><figcaption><b>v2 from behind.</b> Vents over the bank and the speaker’s slots. An orange latch keeps the bank in.</figcaption></figure>
+            <figure data-kind="render"><img loading="lazy" src="img/cabin-v2-bank.webp" width="1600" height="1200" alt="The power bank half out of the side of the v2 cabin unit"><figcaption><b>The bank slides out.</b> A 20,000 mAh power bank on a plug inside. Take it out to charge it.</figcaption></figure>
+            <figure data-kind="render"><img loading="lazy" src="img/cabin-v2-exploded.webp" width="1600" height="1000" alt="The v2 cabin unit exploded"><figcaption><b>v2 apart.</b> Shell and panel, the sled with the sensors, the bay for the bank, the cover.</figcaption></figure>
+            <figure data-kind="render"><img loading="lazy" src="img/cabin-v2-sled.webp" width="1600" height="1100" alt="The sled of the v2 cabin unit with its boards and wires"><figcaption><b>The sled.</b> GPS in red, the motion and pressure sensors along the top, the ADS-B receiver in the corner.</figcaption></figure>
+            <figure data-kind="render"><img loading="lazy" src="img/cabin-v2-inside.webp" width="1600" height="1200" alt="Inside the v2 cabin unit with its cover off"><figcaption><b>Cover off.</b> The bank has a closed bay of its own. No wire runs through it.</figcaption></figure>
           </div>
           <div class="stage-copy">
-            <p class="tag designed final"><i class="dot"></i>Case designed · assembly pending</p>
-            <h4>v2 <span>Closed case</span></h4>
-            <p>Every sensor inside a closed case, glass flush with the front, both antennas on the top edge. The case is drawn around the CrowPanel; the parts below are the ones chosen for the cabin’s own board, proven on breakouts first.</p>
+            <p class="tag built"><i class="dot"></i>Built · in use on the bench and the road</p>
+            <h4>v2 <span>Seven-inch unit</span></h4>
+            <p>A bigger screen, every sensor inside, and no cable: a power bank slides in from the side. Bought modules only, in a printed case. The screen at the top of this page is this unit’s.</p>
             <dl class="specs">
-              <div><dt>Size</dt><dd>138 × 86 × 40 mm</dd></div>
-              <div><dt>Mount</dt><dd>RAM pattern on the back cover</dd></div>
-              <div><dt>Retired</dt><dd>The BNO085: its compass is unusable in a car</dd></div>
+              <div><dt>Display</dt><dd>7-inch, 1024 × 600 touch</dd></div>
+              <div><dt>Size</dt><dd>183 × 115 × 62 mm, without antennas</dd></div>
+              <div><dt>Power</dt><dd>UGREEN PB720, 72 Wh. How long it lasts is not measured</dd></div>
+              <div><dt>Printing</dt><dd>5 plates, about 9 h and 260 g, no supports</dd></div>
+              <div><dt>Still open</dt><dd>Compass in a car, heat in the closed case, an aircraft mount</dd></div>
             </dl>
             <table class="bom">
-              <caption class="lbl">Parts<span>12</span></caption>
+              <caption class="lbl">Parts<span>9</span></caption>
               <tbody>
-                <tr><th scope="row">Olimex ESP32-P4-DevKit</th><td>The processor, on a board that takes a debugger.</td></tr>
-                <tr><th scope="row">Riverdi RVT50HQTNWC00-B</th><td>The screen: 5-inch, 800 × 480, 850 cd/m², bonded touch. To buy</td></tr>
-                <tr><th scope="row">ESP32-C6 board</th><td>Wi-Fi for the P4, to the pod and the phone.</td></tr>
-                <tr><th scope="row">ST NUCLEO-G431KB</th><td>A monitor processor: it watches what the P4 draws.</td></tr>
-                <tr><th scope="row">Murata SCH16T</th><td>The monitor’s own gyro.</td></tr>
-                <tr><th scope="row">Adafruit ISM330DHCX</th><td>Gyro and accelerometer: the horizon.</td></tr>
-                <tr><th scope="row">SparkFun MMC5983MA</th><td>Compass, from another maker than the pod’s. To buy</td></tr>
-                <tr><th scope="row">BMP580 and ST LPS22DF</th><td>Cabin static, from two makers. One in use</td></tr>
-                <tr><th scope="row">SparkFun NEO-F10N</th><td>L1/L5 GPS: position, track, groundspeed. In use</td></tr>
-                <tr><th scope="row">ADSBee 1090</th><td>ADS-B in at 1090 MHz, for traffic</td></tr>
-                <tr><th scope="row">MAX98357A and speaker</th><td>Recorded voice alerts. To buy; in use</td></tr>
-                <tr><th scope="row">SD card</th><td>Terrain, runways, obstacles, airspace, approaches, flight recorder</td></tr>
+                <tr><th scope="row">CrowPanel Advanced 7-inch</th><td>Display and computer, ESP32-P4, with Wi-Fi for the pod and the phone</td></tr>
+                <tr><th scope="row">Adafruit ISM330DHCX</th><td>Gyro and accelerometer: the horizon</td></tr>
+                <tr><th scope="row">SparkFun MMC5983MA</th><td>Compass, on a post of its own away from the bank</td></tr>
+                <tr><th scope="row">Adafruit BMP580</th><td>Cabin static, the altimeter’s fallback</td></tr>
+                <tr><th scope="row">SparkFun NEO-F10N</th><td>L1/L5 GPS: position, track, groundspeed</td></tr>
+                <tr><th scope="row">ADSBee 1421</th><td>ADS-B in at 1090 MHz, for traffic</td></tr>
+                <tr><th scope="row">UGREEN PB720</th><td>Power bank, 20,000 mAh</td></tr>
+                <tr><th scope="row">Speaker</th><td>Spoken alerts</td></tr>
+                <tr><th scope="row">microSD card</th><td>Terrain, runways, obstacles, airspace, approaches, flight recorder</td></tr>
               </tbody>
             </table>
           </div>
@@ -1477,7 +1503,7 @@ input[type="range"]:disabled { opacity: .35; cursor: default; }
 
     <section class="sec" id="status" aria-labelledby="status-title">
       <header class="sec-head">
-        <p class="lbl"><span>08</span>Status · 24 December 2026</p>
+        <p class="lbl"><span>08</span>Status · 29 December 2026</p>
         <h2 id="status-title">Where it stands.</h2>
         <p>What works on the bench, what is on trial, what is only drawn, and what must happen before it flies.</p>
       </header>
@@ -1486,7 +1512,7 @@ input[type="range"]:disabled { opacity: .35; cursor: default; }
         <li class="done"><i></i><span class="lbl">01 · Done</span><b>Firmware on the bench</b><span>Every screen and alert, on the v1 unit</span></li>
         <li class="done"><i></i><span class="lbl">02 · Done</span><b>Bench pod</b><span>MK0: air data and laser height over Wi-Fi</span></li>
         <li class="done"><i></i><span class="lbl">03 · Done</span><b>Test box, driven</b><span>Nine road drives with the panel, most with the pod. None passed every limit</span></li>
-        <li class="now"><i></i><span class="lbl">04 · Now</span><b>Breakout build</b><span>Testing the MK1-B slide and preparing the sensor boards for wiring</span></li>
+        <li class="now"><i></i><span class="lbl">04 · Now</span><b>Seven-inch unit, new pod</b><span>The v2 cabin unit is built and running. The MK1-B pod’s sensors are next</span></li>
         <li><i></i><span class="lbl">05 · Planned</span><b>Flight package</b><span>Build the MK2 Camera flight pod, then refine the MK3 Final flight pod</span></li>
         <li><i></i><span class="lbl">06 · Ahead</span><b>Ground checks, first flight</b><span>After an engineer’s approval</span></li>
       </ol>
@@ -1494,15 +1520,15 @@ input[type="range"]:disabled { opacity: .35; cursor: default; }
       <div class="board">
         <div class="board-head">
           <p class="lbl">Readiness</p>
-          <p class="tally"><span><i class="dot st-works"></i><b>9</b> working</span><span><i class="dot st-trial"></i><b>4</b> on trial</span><span><i class="dot st-later"></i><b>7</b> open</span></p>
+          <p class="tally"><span><i class="dot st-works"></i><b>9</b> working</span><span><i class="dot st-trial"></i><b>5</b> on trial</span><span><i class="dot st-later"></i><b>6</b> open</span></p>
         </div>
         <table class="ready">
         <tbody>
           <tr class="group"><th colspan="3" scope="rowgroup">Flight display<span>9</span></th></tr>
-          <tr><th scope="row">Attitude and heading</th><td><span class="pill works"><i class="dot"></i>Working</span></td><td>BNO085 on the v1 unit, the backup once the pod’s sensors are wired</td></tr>
+          <tr><th scope="row">Attitude and heading</th><td><span class="pill works"><i class="dot"></i>Working</span></td><td>ISM330DHCX and MMC5983MA in the v2 unit, the backup once the pod’s sensors are wired. The compass cannot be trusted in a car</td></tr>
           <tr><th scope="row">Altimeter and airspeed</th><td><span class="pill works"><i class="dot"></i>Working</span></td><td>MK0 and MK1 air data, with cabin pressure as a fallback</td></tr>
           <tr><th scope="row">Laser height above ground</th><td><span class="pill works"><i class="dot"></i>Working</span></td><td>MK1’s downward laser, with GPS and terrain above its range. MK1-B’s rearward beam measures a different distance.</td></tr>
-          <tr><th scope="row">Synthetic vision</th><td><span class="pill works"><i class="dot"></i>Working</span></td><td>90 m terrain from the card, 17 fps</td></tr>
+          <tr><th scope="row">Synthetic vision</th><td><span class="pill works"><i class="dot"></i>Working</span></td><td>90 m terrain from the card, 26 fps on the v2 unit’s panel</td></tr>
           <tr><th scope="row"><b>TERRAIN</b>, <b>OBSTACLE</b>, <b>PULL UP</b></th><td><span class="pill works"><i class="dot"></i>Working</span></td><td>With recorded voice calls, and the way out on the box</td></tr>
           <tr><th scope="row">Direct-to, flight plan, map, director</th><td><span class="pill works"><i class="dot"></i>Working</span></td><td>Speed, heading and altitude bugs, a 12-waypoint plan, the moving map and its terrain profile</td></tr>
           <tr><th scope="row">Airspace</th><td><span class="pill works"><i class="dot"></i>Working</span></td><td>Told in a strip, standing in the view, on the map and profile. Published airspace only</td></tr>
@@ -1510,15 +1536,15 @@ input[type="range"]:disabled { opacity: .35; cursor: default; }
           <tr><th scope="row">Flight recorder</th><td><span class="pill works"><i class="dot"></i>Working</span></td><td>To the card, with a viewer for its logs</td></tr>
         </tbody>
         <tbody>
-          <tr class="group"><th colspan="3" scope="rowgroup">On trial in this build<span>4</span></th></tr>
+          <tr class="group"><th colspan="3" scope="rowgroup">On trial in this build<span>5</span></th></tr>
           <tr><th scope="row">Attitude and compass from the pod</th><td><span class="pill trial"><i class="dot"></i>Trial</span></td><td>First in use, the panel’s second, GPS’s turn last. In the simulator; MK1-B’s sensors are still to be wired and checked</td></tr>
+          <tr><th scope="row">Traffic</th><td><span class="pill trial"><i class="dot"></i>Trial</span></td><td>ADSBee 1421 in the v2 unit: heard, drawn, told of and recorded. The caution is flown only in the simulator</td></tr>
           <tr><th scope="row">Engine-out glide</th><td><span class="pill trial"><i class="dot"></i>Trial</span></td><td>Reach on the map, the Emergency page, Glide to</td></tr>
           <tr><th scope="row">Instrument approaches</th><td><span class="pill trial"><i class="dot"></i>Trial</span></td><td>Briefed from the plates, flown on GPS, callouts at the minimums</td></tr>
           <tr><th scope="row">Android app</th><td><span class="pill trial"><i class="dot"></i>Trial</span></td><td>Paired to the panel by a code on its screen: the same display, larger, on a phone or tablet</td></tr>
         </tbody>
         <tbody>
-          <tr class="group"><th colspan="3" scope="rowgroup">Not there yet<span>7</span></th></tr>
-          <tr><th scope="row">Traffic</th><td><span class="pill proposed"><i class="dot"></i>Proposed</span></td><td>Two receivers proposed. No traffic display yet.</td></tr>
+          <tr class="group"><th colspan="3" scope="rowgroup">Not there yet<span>6</span></th></tr>
           <tr><th scope="row">Pod firmware for the ESP32-S3</th><td><span class="pill open"><i class="dot"></i>Open</span></td><td>MK1-B’s firmware reads its gyro and compass and answers the panel, not yet run on wired sensors. Its air data, laser, cell and logging are pending</td></tr>
           <tr><th scope="row">Monitor processor</th><td><span class="pill open"><i class="dot"></i>Open</span></td><td>Board and gyro selected. Firmware pending.</td></tr>
           <tr><th scope="row">Angle of attack</th><td><span class="pill open"><i class="dot"></i>No sensor</span></td><td>So no stall warning from the air</td></tr>
@@ -1581,7 +1607,7 @@ input[type="range"]:disabled { opacity: .35; cursor: default; }
 <script src="runtime.js"></script>
 <script>
 {
-const W = 800, H = 480;
+const W = 1024, H = 600;
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const wrap180 = d => ((d + 540) % 360) - 180;
@@ -1605,7 +1631,7 @@ const parts = [
   [50.2, 9.8, "<b>Heading</b>, magnetic. Turning, the rate is written beside it, and the time to the heading set."],
   [58.6, 11.4, "<b>Heading bug.</b> The heading set reads after HDG and rides the tape. On a leg it reads NAV, and the leg’s course is the magenta mark beside it."],
   [6.2, 21, "<b>Airspeed</b> from the pod’s pitot, on the aircraft’s arcs, with best glide marked, and a bar to where the speed will be in six seconds. True airspeed, groundspeed and the outside air’s temperature at its foot."],
-  [44, 41.5, "<b>Wind</b>, under the wings as what it does to you: ahead or behind on the left, across on the right."],
+  [39.5, 39.2, "<b>Wind</b>, under the wings as what it does to you: ahead or behind on the left, across on the right."],
   [79, 9.6, "<b>Track</b> over the ground, from GPS, with its mark on the heading tape. The gap to the heading is the drift."],
   [15, 37.6, "<b>Speed bug.</b> The speed set reads after SPD, at the head of the tape, with its mark on the tape’s edge. A climb or descent in FLC holds it."],
   [94, 21, "<b>Altitude</b> from the pod’s static port, the vertical speed beside it. Cabin static stands in when the pod is lost."],
@@ -1613,9 +1639,10 @@ const parts = [
   [54.8, 44.5, "<b>Attitude</b> from the pod’s gyro, or the panel’s when that fails, over the outside view. With a bug set, the box is where to put the marker. Each bug is ice while you fly to it, and green once held."],
   [77.5, 29, "<b>Terrain</b> from the card at 90 m. Ground above you is amber; ground you would hit turns red."],
   [87.3, 78, "<b>Height above ground</b> from the pod’s laser. Above its reach, GPS height over the terrain."],
-  [34, 87.6, "<b>The leg</b>: distance, bearing and time to run, and when to start down. With nothing chosen, the four nearest aerodromes."],
+  [28.4, 84.8, "<b>The leg</b>: distance, bearing and time to run, and when to start down. With nothing chosen, the four nearest aerodromes."],
   [19.5, 86.5, "<b>Times</b>: a timer, the time now, when you took off and when you arrive, each with how long."],
   [8, 86.5, "<b>Keys</b>: the menu (settings, approaches, Emergency). Direct-to is on the right."],
+  [24.2, 81, "<b>Traffic</b>: how many aircraft the receiver hears. A tap lists them. The word turns amber with a TRAFFIC caution."],
 ];
 
 // ---- The tour: each scene puts the simulator somewhere and flies it as a pilot would ----
@@ -1636,7 +1663,7 @@ const scenes = [
     } },
   { name: "Direct to Boeing Field", tag: "Director", at: [47.600, -122.375, 1400, 146], direct: "KBFI", director: true,
     // A tap on the heading set, at the strip's left, opens its sheet once the targets are set, 1.5 s in; then Follow leg.
-    length: 22, taps: [[2.3, 160, 22], [.8, 632, 140]],
+    length: 22, taps: [[2.3, 205, 28], [.8, 804, 469]],
     text: "Tap the heading, then Follow leg. Fly the marker into the box and along the tunnel to KBFI.",
     fly: () => ({ to: KBFI, alt: 1400 }) },
   { name: "Downtown Seattle", tag: "Obstacles", at: [47.6035, -122.368, 700, 88], length: 24,
@@ -1649,7 +1676,14 @@ const scenes = [
       once(s, "profile", t > 18, () => panel.command(code("V"), 1));
       return { heading: 300, alt: 3500 };
     } },
-  { name: "Engine out", tag: "Glide", at: [47.615, -122.255, 6500, 150], length: 34, taps: [[8, 540, 156]],
+  { name: "Head-on traffic", tag: "Traffic", at: [47.60, -122.50, 3500, 350], length: 66,
+    text: "One aircraft, nearly head on and 300 ft above. A silent box says where to look; closer, TRAFFIC is spoken.",
+    // Put 5 NM ahead once the panel knows its new heading and height.
+    fly: (t, s) => {
+      once(s, "other", t > 2, () => panel.command(code("o"), 2));
+      return { heading: 350, alt: 3500 };
+    } },
+  { name: "Engine out", tag: "Glide", at: [47.615, -122.255, 6500, 150], length: 34, taps: [[8, 691, 195]],
     text: "Idle over Lake Washington. Emergency lists the fields in reach; one tap and the panel flies the glide.",
     fly: (t, s) => {
       if (t < 1.5) return { heading: 150, alt: 6500 };
@@ -1660,7 +1694,7 @@ const scenes = [
     } },
   // The final is five miles long. The tour flies up to its start, then cuts to the last mile. It begins well
   // outside the final fix (4.8 NM): close to it, the panel adds a point to join at, behind the aircraft.
-  { name: "RNAV 14R, Boeing Field", tag: "Approach", at: [...onFinal(6.3), 1600, FINAL], length: 55, taps: [[9, 78, 446]],
+  { name: "RNAV 14R, Boeing Field", tag: "Approach", at: [...onFinal(6.3), 1600, FINAL], length: 55, taps: [[9, 100, 558]],
     text: "The brief read off the plate, its profile, then the director down the path. The tour cuts to the last mile for the minimums and the missed approach.",
     fly: (t, s) => {
       once(s, "page", t > 1.5, () => panel.command(code("R"), 0));
@@ -1713,6 +1747,7 @@ const screens = [
   { name: "Approaches", go: () => panel.command(code("R"), 0), on: s => s.page === PAGE.approaches && s.approachView !== 2 },
   { name: "Approach brief", go: () => panel.command(code("R"), 5), on: s => s.page === PAGE.approaches && s.approachView === 2 },
   { name: "Engine out", go: () => panel.command(code("E"), 0), on: s => s.page === PAGE.emergency },
+  { name: "Traffic", go: () => { panel.command(code("o"), 1); panel.command(code("N"), 0); panel.command(code("V"), 0); }, on: () => false },
   { name: "Menu", go: () => panel.command(code("U"), 0), on: s => s.menu },
   { name: "Direct-to", go: () => panel.command(code("S"), 0), on: s => s.page === PAGE.direct && s.list === 0 },
   { name: "Search", go: () => panel.command(code("S"), 1), on: s => s.page === PAGE.direct && s.list === 1 },
@@ -1849,6 +1884,7 @@ function startScene(i, here = false) {
   if (here) lastScene = s;  // Already there: flown since power-on, so no cut.
   else place(s);
   panel.command(code("V"), 0);
+  panel.command(code("o"), 0);  // No other aircraft: a scene about one brings it.
   panel.command(code(s.page || "F"), 0);
   director(false);  // A scene that wants the director engages it once the sensors have the new place.
   caption(s.name, s.text, `Tour · ${tour.at + 1} of ${scenes.length}`);
@@ -2250,6 +2286,7 @@ async function boot() {
   // Switched on where the tour begins, already flying, so it carries on from the start-up without a cut.
   panel.origin(...scenes[0].at, 0, 0);
   panel.directTo(1);
+  panel.command(code("o"), 0);  // An empty sky: the tour's traffic scene brings its own aircraft.
   panel.bootHere();  // Its own start-up, there: the display lighting, then the nine checks as each sensor reports.
   tour.waiting = true;
   tour.card = true;
@@ -2274,7 +2311,7 @@ const SEATTLE_AFTERNOON = Math.round((13.6 + 8) * 3600);
 const APP_WIDTH_DP = 873;  // A 6.1-inch phone on its side, in the app's units.
 const APP_FONTS = ["Barlow-SemiBold", "Barlow-Medium", "BarlowSemiCondensed-SemiBold", "BarlowSemiCondensed-Medium"];
 const APP_MATERIALS = ["ui", "sky", "terrain", "solid"];
-const APP_PAGES = { Menu: "Menu", DirectTo: "Direct-to", Map: "the map", Approaches: "Approaches", Emergency: "Emergency", Settings: "Settings" };
+const APP_PAGES = { Menu: "Menu", DirectTo: "Direct-to", Traffic: "Traffic", Map: "the map", Approaches: "Approaches", Emergency: "Emergency", Settings: "Settings" };
 let app = null;
 function appVeil(title, text) {
   $("app-veil").hidden = !title;
@@ -2446,7 +2483,7 @@ function showPicture(i) {
   $("v-prev").hidden = $("v-next").hidden = n < 2;
   for (const k of [viewer.at + 1, viewer.at - 1]) new Image().src = viewer.set[(k + n) % n].src;
 }
-// The panel's pictures are 800 x 480, small on a large screen: grow one to fill the stage, up
+// The panel's pictures are 1024 x 600, small on a large screen: grow one to fill the stage, up
 // to twice its own size.
 function fitPicture() {
   const img = $("v-img"), stage = $("v-stage");
@@ -2524,8 +2561,8 @@ const ZOOM = '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M
     const figures = [...pics.querySelectorAll("figure")];
     const set = figures.map(entry);
     const lead = el("button", "lead"), frame = el("div", "shot-frame"), big = el("img"), words = el("p", "lead-cap"), thumbs = el("div", "thumbs");
-    big.width = 800;
-    big.height = 480;
+    big.width = W;
+    big.height = H;
     frame.append(big);
     lead.type = "button";
     lead.append(frame);

@@ -14,7 +14,7 @@ The panel as a program, for working on the [phone link](../../docs/systems/phone
 `tests/run.sh` builds it as `.build/replay` with the desktop checks. By itself, from the project root:
 
 ~~~text
-g++ -std=c++17 -O1 -UNDEBUG -I tests/host -I firmware/libraries/PodLink/src -o .build/replay tools/phone/replay.cpp
+g++ -std=c++17 -O1 -UNDEBUG -I tests/host -I firmware/libraries/PodLink/src -I firmware/libraries/CabinV2/src -o .build/replay tools/phone/replay.cpp
 .build/replay
 ~~~
 

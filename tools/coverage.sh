@@ -42,7 +42,7 @@ report() {
 }
 if [ "$report_only" = 1 ]; then report; exit 0; fi
 rm -rf "$out" && mkdir -p "$out/checks" "$out/flights"
-flags=(-std=c++17 -O0 -g --coverage -UNDEBUG -w -I tests/host -I firmware/libraries/PodLink/src)
+flags=(-std=c++17 -O0 -g --coverage -UNDEBUG -w -I tests/host -I firmware/libraries/PodLink/src -I firmware/libraries/CabinV2/src)
 started=$(date +%s)
 # The desktop checks, as tests/run.sh runs them.
 for name in InstrumentChecks AhrsChecks MagChecks NavDataChecks GuidanceChecks ApproachChecks AirspaceChecks RenderScreens PhoneLinkChecks QrChecks; do

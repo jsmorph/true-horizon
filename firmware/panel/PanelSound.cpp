@@ -5,6 +5,10 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/idf_additions.h>
 #include "PanelSound.h"
+#include "Board.h"
+#if TH_CABIN2
+#include <CabinV2Board.h>
+#endif
 #include <Arduino.h>
 #include <math.h>
 #include <driver/i2s_std.h>
@@ -13,7 +17,11 @@
 #include "StorageReport.h"
 
 namespace {
+#if TH_CABIN2
+constexpr int bclkPin = cabin2::bitClock, wsPin = cabin2::wordSelect, doutPin = cabin2::audio;
+#else
 constexpr int bclkPin = 22, wsPin = 21, doutPin = 23;
+#endif
 constexpr uint32_t blockFrames = voice::rate / 100;  // 10 ms
 constexpr unsigned leadBlocks = 4;   // Silence first, while the amplifiers come on.
 constexpr unsigned tailBlocks = 10;  // And after, so a phrase is never cut by the amplifiers going off.
@@ -32,6 +40,7 @@ struct Source {
   const uint8_t* ulaw;
   const int16_t* pcm;
   uint32_t samples;
+  const voice::Clip* then[3];  // Said after it, up to the first nullptr.
 };
 Source requested{}, playing{};
 uint32_t requests = 0, served = 0;
@@ -142,6 +151,11 @@ void feed(void*) {
       }
       block[2 * i] = block[2 * i + 1] = s;
     }
+    if (!lead && position >= playing.samples && playing.then[0]) {  // The next of the phrases.
+      playing.ulaw = playing.then[0]->ulaw, playing.samples = playing.then[0]->samples;
+      playing.then[0] = playing.then[1], playing.then[1] = playing.then[2], playing.then[2] = nullptr;
+      position = 0;
+    }
     if (lead)
       lead--;
     else if (position >= playing.samples && tail)
@@ -191,9 +205,20 @@ bool beginSound() {
   return xTaskCreateWithCaps(feed, "sound", 3072, nullptr, 3, &feeder, MALLOC_CAP_SPIRAM) == pdPASS;
 }
 bool sayPhrase(const char* text, bool interrupt) {
-  const voice::Clip* clip = voice::find(text);
-  if (!clip || !feeder) return false;
-  return request({clip->ulaw, nullptr, clip->samples}, interrupt);
+  const voice::Clip* clips[4] = {};
+  char name[24];
+  for (int n = 0; text && *text && n < 4; n++) {
+    const char* end = strchr(text, '+');
+    size_t length = end ? size_t(end - text) : strlen(text);
+    if (length >= sizeof(name)) return false;
+    memcpy(name, text, length);
+    name[length] = 0;
+    clips[n] = voice::find(name);
+    if (!clips[n]) return false;  // All of it or none: half a direction is worse than the chime.
+    text = end ? end + 1 : nullptr;
+  }
+  if (!clips[0] || !feeder) return false;
+  return request({clips[0]->ulaw, nullptr, clips[0]->samples, {clips[1], clips[2], clips[3]}}, interrupt);
 }
 bool voiceClipsIntact() {
   return voice::intact();

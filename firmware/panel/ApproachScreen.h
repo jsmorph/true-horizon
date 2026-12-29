@@ -1,4 +1,7 @@
 #pragma once
+#ifndef __wasm__
+#include <mutex>
+#endif
 // Instrument approaches from the card (approach/approaches.bin, made by tools/plates/pack.py).
 // No chart is ever drawn. What a pilot needs off the plate is read from it and shown as text: the
 // approaches an airport has, the minimums for this aircraft's category, the missed approach, the
@@ -27,7 +30,7 @@ enum ApproachView : uint8_t { NearestApproaches, AirportApproaches, ApproachDeta
 // The tabs of one approach (ApproachBrief.h).
 enum DetailTab : uint8_t { BriefTab, LegsTab, ProfileTab, MinimumsTab, MissedTab, AirportTab };
 constexpr int approachDetailTabs = 6;
-constexpr unsigned approachNearCapacity = 5, approachRowsPerPage = 6;
+constexpr unsigned approachNearCapacity = directListRows, approachRowsPerPage = wide ? 7 : 6;
 constexpr int approachRowPitch = 64;  // The airport's list: six rows fill its card.
 struct ApproachChoice {
   int16_t approach = -1;  // Best approach at that airport, or -1.
@@ -36,6 +39,7 @@ struct ApproachChoice {
   char airportName[64] = "";
   char strip[56] = "";  // "CRS 164" DEG " " DOT " GP 3.00" DEG " " DOT " ISEA 110.30"
   float fieldFt = NAN;
+  bool unread = false;  // Its approaches are still to be read.
   bool helicopters = false;  // Without one to offer: its only paths are helicopters'.
 };
 // An airport the search found: where it is in the pack, how well it matched, how far it is.
@@ -55,6 +59,7 @@ struct ApproachPage {
   ApproachChoice best[approachNearCapacity];
   unsigned nearCount = 0;
   uint32_t nearAt = 0;
+  bool nearMore = false;  // Some still to be read from the card, one a frame.
   int nearSelected = 0;
   int listPage = 0;
   int selected = -1;  // Approach in `browsed`.
@@ -77,6 +82,9 @@ struct FlownApproach {
   int16_t index = -1;            // In the pack's airports, and the approach in that airport.
   int16_t approachIndex = -1;
   uint8_t shownStep = 255;       // The step `leg` was last pointed at.
+  uint8_t firstStep = 0;         // The step it was joined at, from wherever the aircraft was.
+  float safeFt = NAN, safeNm = NAN;  // The highest of the minimum safe altitudes round it, and how far they reach.
+  double safeLatitude = 0, safeLongitude = 0;
   Waypoint legTo{};              // What `leg` was set to: another one chosen ends the approach.
   bool legActive = false;
   bool wasMissed = false, wasBelow = false;
@@ -96,6 +104,7 @@ struct FlownApproach {
 };
 // How long the path outlasts the GPS fix: a dropout's few seconds, not a reckoned approach.
 constexpr uint32_t pathReckonMs = 5000;
+constexpr float joinNm = 5;  // This near its first fix, an approach comes down to that fix's altitude.
 FlownApproach flown;
 bool approachFlown() { return flown.flyer.active; }
 bool approachInbound() {
@@ -305,11 +314,13 @@ void refreshApproachNearest() {
   int selectedIndex = pg.nearSelected < int(wasCount) ? pg.near[pg.nearSelected].index : -1;
   pg.nearCount = approachpack::nearest(s.placeLatitude, s.placeLongitude, pg.near, approachNearCapacity, 400);
   pg.nearSelected = 0;
+  pg.nearMore = false;
+  bool readOne = false;
   for (unsigned i = 0; i < pg.nearCount; i++) {
     if (pg.near[i].index == selectedIndex) pg.nearSelected = int(i);
     bool found = false;
     for (unsigned j = 0; j < wasCount && !found; j++)
-      if (was[j].index == pg.near[i].index) {
+      if (was[j].index == pg.near[i].index && !kept[j].unread) {
         pg.best[i] = kept[j];
         found = true;
       }
@@ -318,6 +329,13 @@ void refreshApproachNearest() {
     const approachpack::PackAirport& e = approachpack::pack.airports[pg.near[i].index];
     snprintf(c.airportName, sizeof(c.airportName), "%s", airportNameOf(e.ident));
     c.fieldFt = e.elevationFt;
+    // One a frame: six at once stopped the picture for a tenth of a second.
+    if (readOne) {
+      c.unread = pg.nearMore = true;
+      pg.best[i] = c;
+      continue;
+    }
+    readOne = true;
     approachpack::Airport a;
     if (loadAirport(pg.near[i].index, a)) {
       if (*a.name()) snprintf(c.airportName, sizeof(c.airportName), "%s", a.name());
@@ -431,6 +449,11 @@ const approach::Procedure* builtFinal(const approachpack::Airport& a, unsigned k
   static int airport = -1, approachIndex = -1;
   static uint32_t packOpen = 0;
   static bool ok = false;
+#ifndef __wasm__  // The web panel has one drawer, and no threads.
+  // Both drawers may ask first in the same band's time: one builds, the other waits for it.
+  static std::mutex building;
+  std::lock_guard<std::mutex> one(building);
+#endif
   if (!store) store = static_cast<approach::Procedure*>(psram::take(sizeof(approach::Procedure)));
   if (!store || !a.block || k >= a.block->approaches) return nullptr;
   if (airport == int(a.index) && approachIndex == int(k) && packOpen == approachpack::closings) return ok ? store : nullptr;
@@ -567,6 +590,13 @@ bool flyApproach(unsigned k, int choice) {
                      !f.procedure.advisoryPath;
   f.start(shown.placeLatitude, shown.placeLongitude);
   if (choice > transitions) f.vectorsToFinal(shown.placeLatitude, shown.placeLongitude, shown.course ? shown.courseTrue : NAN);
+  flown.firstStep = f.step;
+  if (a.block->msas) {
+    const Msa& msa = a.msas[0];
+    for (int i = 0; i < msa.sectorCount && i < 4; i++)
+      flown.safeFt = isfinite(flown.safeFt) ? fmaxf(flown.safeFt, msa.altitudeFt[i]) : msa.altitudeFt[i];
+    flown.safeNm = msa.radiusNm, flown.safeLatitude = msa.latitude, flown.safeLongitude = msa.longitude;
+  }
   snprintf(flown.airport, sizeof(flown.airport), "%s", a.entry().ident);
   approachName(flown.name, sizeof(flown.name), a, p);
   minimumsLine(flown.minimums, sizeof(flown.minimums), a, p);
@@ -731,8 +761,17 @@ void stepApproach(uint32_t now) {
     return;
   }
   // Otherwise the altitude to be at now: a constraint, the minimums, the missed approach's.
-  if (isfinite(g.targetAltitudeFt) && int(lroundf(g.targetAltitudeFt)) != director.selectedAltitude) {
-    director.selectedAltitude = int(lroundf(g.targetAltitudeFt));
+  float target = g.targetAltitudeFt;
+  // On the way to the first fix, from wherever the approach was asked for, its altitude is not cleared of the ground
+  // yet: 25 NM out over the foothills the bars went down from 9,000 ft to the 3,000 of a fix 33 NM off. Until 5 NM
+  // from it, no lower than the minimum safe altitude inside its circle, and outside that no lower than now.
+  if (isfinite(target) && fa.flyer.step == fa.firstStep && !g.missed && !g.onFinal && leg.active &&
+      roughNm(s.placeLatitude, s.placeLongitude, leg.to.latitude, leg.to.longitude) > joinNm) {
+    bool safe = isfinite(fa.safeFt) && roughNm(s.placeLatitude, s.placeLongitude, fa.safeLatitude, fa.safeLongitude) < fa.safeNm;
+    if (director.selectedAltitude > target) target = safe ? fmaxf(target, fminf(fa.safeFt, director.selectedAltitude)) : director.selectedAltitude;
+  }
+  if (isfinite(target) && int(lroundf(target)) != director.selectedAltitude) {
+    director.selectedAltitude = int(lroundf(target));
     if (director.vertical != FlightDirector::Pitch) director.selectAltitude(in, false);
   }
 }
@@ -793,7 +832,7 @@ int wrapText(const Font& f, int x, int y, int width, int pitch, const char* s, u
 // The runway-and-path symbol of the menu's Approach key: a runway in perspective, its centre line,
 // and the path coming down to it. `k` scales it, as iconGear and iconGlide (2.4 on the menu).
 inline void iconApproach(int x, int y, uint16_t c, uint16_t path, float k = 1) {
-  auto at = [&](float v) { return int(lroundf(v * k)); };
+  auto at = [&](float v) { return int(lroundf(dp(v * k))); };
   float w = .9f * fmaxf(1, k * .8f);
   stroke(x + at(-9), y + at(9), x + at(-3), y + at(-7), w, c);
   stroke(x + at(9), y + at(9), x + at(3), y + at(-7), w, c);
@@ -808,11 +847,12 @@ inline void iconApproach(int x, int y, uint16_t c, uint16_t path, float k = 1) {
 inline bool approachMenuLit() {
   return approachFlown();
 }
-constexpr int menuApproachTextW = 208;  // The menu key's 232 less its margins.
+constexpr int menuApproachTextW = dp(208);  // The menu key's 232 less its margins.
 // "Approach", or what is flown, short enough for the key: "Flying ILS Z 16R".
 inline const char* approachMenuName() {
   if (!approachFlown()) return "Approaches";
-  static char out[56];
+  static char outs[2][56];
+  char (&out)[56] = outs[drawer];
   char name[48];
   snprintf(name, sizeof(name), "%s", flown.flyer.procedure.name);
   // The key's width keeps the type, the letter and the runway: "RNAV (GPS) Y RWY 16R" is "RNAV Y 16R".
@@ -831,7 +871,7 @@ inline const char* approachMenuWords() {
 // The head: what is flown, Go around and Stop while an approach is, and Close in the corner as on every
 // page. Under it, as on direct-to, the ways to find an approach are one row of cells: the search field,
 // Nearest, and the airport that is open.
-constexpr int approachGoW = 108, approachStopW = 128, approachAirportX = directRecentX;
+constexpr int approachGoW = dp(108), approachStopW = dp(128), approachAirportX = directRecentX;
 void approachHeader() {
   ApproachPage& pg = approachPage;
   bool flying = flown.flyer.active;
@@ -847,15 +887,15 @@ void approachHeader() {
   fill(0, y, fw + 1, h, typing ? selectedFill : keyFill);
   edge(0, y, fw + 1, h, white);
   if (typing) fill(1, y + h - 3, fw - 1, 2, ice);
-  iconSearch(24, mid, typing ? ice : dim);
+  iconSearch(dp(24), mid, typing ? ice : dim);
   if (typing && *pg.query) {
-    int end = textMid(k22, 46, mid, pg.query, ink);
-    if (blink) fill(end + 3, mid - 10, 2, 20, ice);
-    iconCross(214, mid, dim);
-    target(192, y, fw - 192, h, ApproachClear);
+    int end = textMid(k22, dp(46), mid, pg.query, ink);
+    if (blink) fill(end + dp(3), mid - dp(10), 2, dp(20), ice);
+    iconCross(dp(214), mid, dim);
+    target(dp(192), y, fw - dp(192), h, ApproachClear);
   } else {
-    if (typing && blink) fill(46, mid - 10, 2, 20, ice);
-    textMid(b15, typing ? 56 : 46, mid, typing ? "Ident or name" : "Search", typing ? faint : dim);
+    if (typing && blink) fill(dp(46), mid - dp(10), 2, dp(20), ice);
+    textMid(b15, typing ? dp(56) : dp(46), mid, typing ? "Ident or name" : "Search", typing ? faint : dim);
   }
   if (!typing) target(0, y, fw, h, ApproachTab, SearchApproaches);
   key(directNearestX, y, directTabW + 1, h, "Nearest", ApproachTab, NearestApproaches, pg.view == NearestApproaches ? Selected : Plain);
@@ -867,8 +907,8 @@ void noApproachData() {
   const char* why = !approachpack::pack.open ? "No approach data on the card."
                     : shown.placeSource == PositionSource::None ? "No GPS position yet."
                                                                  : "No instrument approach within 400 NM.";
-  text(b15, W / 2, 258, why, dim, Centre);
-  text(b13, W / 2, 282, !approachpack::pack.open ? "Copy approach/approaches.bin from tools/plates/pack.py."
+  text(b15, W / 2, dp(258), why, dim, Centre);
+  text(barWords, W / 2, dp(282), !approachpack::pack.open ? "Copy approach/approaches.bin from tools/plates/pack.py."
                                                  : "Search finds any airport on the card.",
        faint, Centre);
 }
@@ -888,24 +928,24 @@ void approachHitRow(int y, unsigned i, unsigned row, int right) {
   approachpack::name<8>(ident, e.ident);
   bool isFlown = flown.flyer.active && flown.index == int(pg.hits[i].index);
   rowGround(0, y, right, directResultPitch - 1, false);
-  int end = text(k22, 18, y + 34, ident, isFlown ? navInk : ink);
+  int end = text(k22, dp(18), y + dp(34), ident, isFlown ? navInk : ink);
   const Shown& s = shown;
-  int nameEnd = right - 44;
+  int nameEnd = right - dp(44);
   if (s.placeSource != PositionSource::None) {
     DirectLeg to = directLeg(s.placeLatitude, s.placeLongitude, e.latitude, e.longitude);
     const char* nm = fmt("%.0f NM", float(to.nauticalMiles));
-    text(b15s, right - 44, y + 24, nm, ink, Right);
-    nameEnd = right - 44 - textWidth(b15s, nm) - 14;
+    text(rowFigures, right - dp(44), y + dp(24), nm, ink, Right);
+    nameEnd = right - dp(44) - textWidth(rowFigures, nm) - dp(14);
     if (isfinite(to.trueBearing))
-      text(b13, right - 44, y + 43, fmt("%s" DEG "%s", heading3(north.shown(float(to.trueBearing))), north.suffix()), dim, Right);
+      text(barWords, right - dp(44), y + dp(43), fmt("%s" DEG "%s", heading3(north.shown(float(to.trueBearing))), north.suffix()), dim, Right);
   }
-  int nameX = end + 16 > 110 ? end + 16 : 110;
+  int nameX = end + dp(16) > dp(110) ? end + dp(16) : dp(110);
   {
-    Clip c(nameX, y + 8, nameEnd - nameX, 26);
-    text(b15, nameX, y + 26, airportNameOf(ident), dim);
+    Clip c(nameX, y + dp(8), nameEnd - nameX, dp(26));
+    text(b15, nameX, y + dp(26), airportNameOf(ident), dim);
   }
-  text(b13, nameX, y + 45, fmt("%u approach%s", unsigned(e.approachCount), e.approachCount == 1 ? "" : "es"), faint);
-  iconChevronRight(right - 20, y + 27, dim);
+  text(barWords, nameX, y + dp(45), fmt("%u approach%s", unsigned(e.approachCount), e.approachCount == 1 ? "" : "es"), faint);
+  iconChevronRight(right - dp(20), y + dp(27), dim);
   target(0, y, right, directResultPitch, ApproachRow, row);
 }
 // The keyboard, as direct-to's: four rows of ten cells; Clear in the corner.
@@ -915,22 +955,22 @@ void approachKeyboard() {
   int x, y;
   keyCellMid(9, 2, 1, x, y);
   iconBackspace(x, y, ink);
-  keyCell(7, 3, 2, "Space", ApproachKey, ' ', Plain, false, b13s);
-  keyCell(9, 3, 1, "Clear", ApproachClear, 0, *approachPage.query ? Plain : Disabled, false, b13s);
+  keyCell(7, 3, 2, "Space", ApproachKey, ' ', Plain, false, barWordsS);
+  keyCell(9, 3, 1, "Clear", ApproachClear, 0, *approachPage.query ? Plain : Disabled, false, barWordsS);
 }
 // Search: the airports on the card as the ident or name is typed, and the keyboard under them.
 void drawApproachSearch() {
   ApproachPage& pg = approachPage;
   constexpr int top = directListTop, bottom = directShortBottom;
   unsigned pages = (pg.hitCount + approachHitsPerPage - 1) / approachHitsPerPage;
-  if (pg.hitPage >= int(pages)) pg.hitPage = pages ? int(pages) - 1 : 0;
+  if (!settled && pg.hitPage >= int(pages)) pg.hitPage = pages ? int(pages) - 1 : 0;
   constexpr int pagerX = W - pagerW;
   int right = pages > 1 ? pagerX : W;
   if (!pg.hitCount) {
-    text(b15, 400, 150, *pg.query ? "No airport on the card matches." : "Any airport with an instrument approach.", dim, Centre);
-    text(b13, 400, 176, *pg.query ? "Try fewer letters, or part of the name." : "YYZ finds CYYZ. Three letters search the names too.",
+    text(b15, dp(400), dp(150), *pg.query ? "No airport on the card matches." : "Any airport with an instrument approach.", dim, Centre);
+    text(barWords, dp(400), dp(176), *pg.query ? "Try fewer letters, or part of the name." : "YYZ finds CYYZ. Three letters search the names too.",
          faint, Centre);
-    text(b13, 400, 224, approachEdition(), faint, Centre);
+    text(barWords, dp(400), dp(224), approachEdition(), faint, Centre);
   }
   for (unsigned r = 0; r < approachHitsPerPage; r++) {
     unsigned i = unsigned(pg.hitPage) * approachHitsPerPage + r;
@@ -941,23 +981,23 @@ void drawApproachSearch() {
   approachKeyboard();
 }
 // One airport of the nearest list, a row of the column at the left.
-constexpr int approachSplit = 320, approachNearTop = directRowsTop, approachNearPitch = directRowPitch;
+constexpr int approachSplit = dp(320), approachNearTop = directRowsTop, approachNearPitch = directRowPitch;
 void nearestApproachRow(int y, unsigned i, bool selected) {
   const ApproachPage& pg = approachPage;
   const approachpack::PackAirport& e = approachpack::pack.airports[pg.near[i].index];
   const ApproachChoice& c = pg.best[i];
   rowGround(0, y, approachSplit, approachNearPitch - 1, selected);
-  text(k22, 18, y + 31, e.ident, flown.flyer.active && flown.index == pg.near[i].index ? navInk : ink);
+  text(k22, dp(18), y + directRowUpper + 2, e.ident, flown.flyer.active && flown.index == pg.near[i].index ? navInk : ink);
   const Shown& s = shown;
   DirectLeg to = directLeg(s.placeLatitude, s.placeLongitude, e.latitude, e.longitude);
   const char* where = isfinite(to.trueBearing)
                           ? fmt("%.0f NM " DOT " %s" DEG "%s", pg.near[i].nauticalMiles, heading3(north.shown(float(to.trueBearing))),
                                 north.suffix())
                           : fmt("%.0f NM", pg.near[i].nauticalMiles);
-  text(b15s, approachSplit - 16, y + 30, where, ink, Right);
+  text(rowFigures, approachSplit - dp(16), y + directRowUpper + 1, where, ink, Right);
   {
-    Clip name(18, y + 38, approachSplit - 34, 26);
-    text(b15, 18, y + 56, c.approach >= 0 ? c.name : c.helicopters ? "Helicopter approaches only" : "Briefs only, no path to fly",
+    Clip name(dp(18), y + directRowLower + 5 - dp(18), approachSplit - dp(34), dp(26));
+    text(b15, dp(18), y + directRowLower + 5, c.approach >= 0 ? c.name : c.helicopters ? "Helicopter approaches only" : "Briefs only, no path to fly",
          c.approach >= 0 ? dim : faint);
   }
   target(0, y, approachSplit, approachNearPitch, ApproachRow, i);
@@ -974,55 +1014,56 @@ void glideVerdict(int x, int y, float nm, float fieldFt) {
 }
 // The keys of the chosen airport, the cells at the foot of its column: brief the best approach or see
 // them all, and under those the one that flies it.
-constexpr int approachKeysX = approachSplit, approachBriefW = 240, approachKeysTop = H - 52 - 51, approachFlyTop = H - 52;
+constexpr int approachKeysX = approachSplit, approachBriefW = dp(240), approachKeysTop = H - dp(52) - dp(51), approachFlyTop = H - dp(52);
 void drawNearestApproaches() {
   ApproachPage& pg = approachPage;
   if (!pg.nearCount) {
     noApproachData();
     return;
   }
-  constexpr int top = directListTop, L = approachSplit + 17, R = W - 16;
-  label(16, top + 15, "NEAREST WITH AN APPROACH", dim);
+  constexpr int top = directListTop, L = approachSplit + dp(17), R = W - dp(16);
+  label(dp(16), wide ? (top + approachNearTop + b12.cap) / 2 : top + 15, "NEAREST WITH AN APPROACH", dim);
   hline(0, approachSplit, approachNearTop - 1);
   vline(approachSplit, top, H);
   for (unsigned i = 0; i < pg.nearCount; i++) nearestApproachRow(approachNearTop + i * approachNearPitch, i, int(i) == pg.nearSelected);
   unsigned i = unsigned(pg.nearSelected);
   const approachpack::PackAirport& e = approachpack::pack.airports[pg.near[i].index];
   const ApproachChoice& c = pg.best[i];
-  text(k29, L, top + 44, e.ident, flown.flyer.active && flown.index == pg.near[i].index ? navInk : ink);
+  text(k29, L, top + dp(44), e.ident, flown.flyer.active && flown.index == pg.near[i].index ? navInk : ink);
   {
-    Clip name(L, top + 50, R - L, 24);
-    text(b15, L, top + 68, *c.airportName ? c.airportName : (e.flags & approachpack::Canadian ? "Canada" : ""), dim);
+    Clip name(L, top + dp(50), R - L, dp(24));
+    text(b15, L, top + dp(68), *c.airportName ? c.airportName : (e.flags & approachpack::Canadian ? "Canada" : ""), dim);
   }
-  glideVerdict(R, top + 38, pg.near[i].nauticalMiles, isfinite(c.fieldFt) ? c.fieldFt : e.elevationFt);
-  rule(L, R, top + 84);
+  glideVerdict(R, top + dp(38), pg.near[i].nauticalMiles, isfinite(c.fieldFt) ? c.fieldFt : e.elevationFt);
+  rule(L, R, top + dp(84));
   if (c.approach < 0) {
-    text(b15, L, top + 122, c.helicopters ? "Only helicopter approaches have a path here." : "No approach here has a path to fly.", dim);
-    text(b13, L, top + 144, c.helicopters ? "The airport's list has them, and their briefs." : "The airport's list has their briefs.", faint);
+    text(b15, L, top + dp(122), c.helicopters ? "Only helicopter approaches have a path here." : "No approach here has a path to fly.", dim);
+    text(barWords, L, top + dp(144), c.helicopters ? "The airport's list has them, and their briefs." : "The airport's list has their briefs.", faint);
   } else {
-    label(L, top + 112, "BEST APPROACH", dim);
+    label(L, top + dp(112), "BEST APPROACH", dim);
     {
-      Clip name(L, top + 118, R - L, 32);
-      text(k22, L, top + 142, c.name, ink);
+      Clip name(L, top + dp(118), R - L, dp(32));
+      text(k22, L, top + dp(142), c.name, ink);
     }
     {
-      Clip strip(L, top + 150, R - L, 22);
-      text(b15s, L, top + 168, c.strip, dim);
+      Clip strip(L, top + dp(150), R - L, dp(22));
+      text(rowFigures, L, top + dp(168), c.strip, dim);
     }
-    dataRow(L, R, top + 206, fmt("Minimums " DOT " category %c", 'A' + approachCategory()), *c.minimums ? c.minimums : DASH,
+    flightRow(L, R, top + dp(206), fmt("Minimums " DOT " category %c", 'A' + approachCategory()), *c.minimums ? c.minimums : DASH,
             *c.minimums ? ink : dim);
-    dataRow(L, R, top + 240, "Touchdown zone", fmt("%s ft", thousands(lroundf(c.fieldFt))));
+    flightRow(L, R, top + dp(240), "Touchdown zone", fmt("%s ft", thousands(lroundf(c.fieldFt))));
   }
   constexpr int x0 = approachKeysX, w = W - x0;
-  key(x0, approachKeysTop, approachBriefW + 1, 52, "Brief", ApproachBriefBest, 0, c.approach >= 0 ? Plain : Disabled);
-  key(x0 + approachBriefW, approachKeysTop, w - approachBriefW, 52,
+  key(x0, approachKeysTop, approachBriefW + 1, dp(52), "Brief", ApproachBriefBest, 0, c.approach >= 0 ? Plain : Disabled);
+  key(x0 + approachBriefW, approachKeysTop, w - approachBriefW, dp(52),
       fmt("All %u approach%s", unsigned(e.approachCount), e.approachCount == 1 ? "" : "es"), ApproachAirport, 0, Plain);
-  key(x0, approachFlyTop, w, 52, c.approach >= 0 ? fmt("Fly %s", c.name) : "Fly", ApproachFlyBest, 0, c.approach >= 0 ? Primary : Disabled);
+  key(x0, approachFlyTop, w, dp(52), c.approach >= 0 ? fmt("Fly %s", c.name) : "Fly", ApproachFlyBest, 0, c.approach >= 0 ? Primary : Disabled);
 }
 // One approach of the airport's list, the full width: its name and figures, the minimums for this
 // aircraft's category on the right. A tap opens it. `right` is the row's right edge: the page's, less the page
 // keys when the list has them.
-constexpr int approachAirportH = 43, approachListTop = directListTop + approachAirportH + 1, approachListPitch = 57;
+constexpr int approachAirportH = dp(43), approachListTop = directListTop + approachAirportH + 1, approachListPitch = (H - approachListTop) / int(approachRowsPerPage);
+constexpr int approachRowUpper = approachListPitch * 26 / 57, approachRowLower = approachListPitch * 46 / 57;  // A row's two lines.
 static_assert(approachListTop + int(approachRowsPerPage) * approachListPitch == H, "the airport's approaches fill the page to its foot");
 void approachRow(int y, unsigned k, unsigned row, int right) {
   const approachpack::Airport& a = browsed;
@@ -1032,16 +1073,16 @@ void approachRow(int y, unsigned k, unsigned row, int right) {
   char name[48], strip[56], minimums[28];
   approachName(name, sizeof(name), a, p);
   {
-    Clip c(18, y + 4, 434, 30);
-    text(k19, 18, y + 26, name, !can ? faint : isFlown ? navInk : ink);
+    Clip c(dp(18), y + dp(4), dp(434), dp(30));
+    text(k19, dp(18), y + approachRowUpper, name, !can ? faint : isFlown ? navInk : ink);
   }
   approachStrip(strip, sizeof(strip), p);
   {
-    Clip c(18, y + 32, 454, 20);
-    text(b13, 18, y + 46, strip, can ? dim : faint);
+    Clip c(dp(18), y + approachRowLower - dp(14), dp(454), dp(20));
+    text(barWords, dp(18), y + approachRowLower, strip, can ? dim : faint);
   }
   minimumsLine(minimums, sizeof(minimums), a, p);
-  text(b15s, right - 44, y + 26, *minimums ? minimums : "No minimums read", *minimums && can ? ink : faint, Right);
+  text(rowFigures, right - dp(44), y + approachRowUpper, *minimums ? minimums : "No minimums read", *minimums && can ? ink : faint, Right);
   const char* tag = isFlown                            ? "FLYING"
                     : !(p.flags & approachpack::Coded) ? "NOT FLOWN " DOT " SEE BRIEF"
                     : p.flags & approachpack::NeedsAuthorization
@@ -1051,25 +1092,25 @@ void approachRow(int y, unsigned k, unsigned row, int right) {
                     : p.kind != approachpack::Instrument ? "SPECIAL"
                                                          : "";
   if (*tag) {
-    label(right - 44, y + 46, tag, isFlown ? navInk : faint, Right);
+    label(right - dp(44), y + approachRowLower, tag, isFlown ? navInk : faint, Right);
   } else if (*minimums) {
     approach::Minimums m = approach::chooseMinimums(a, p, approachCategory(), flownVertically(p));
-    text(b13, right - 44, y + 46, fmt("HAT %ld", lroundf(m.altitudeFt - approachFieldFt(a, p))), dim, Right);
+    text(barWords, right - dp(44), y + approachRowLower, fmt("HAT %ld", lroundf(m.altitudeFt - approachFieldFt(a, p))), dim, Right);
   }
-  iconChevronRight(right - 20, y + 28, can ? dim : faint);
+  iconChevronRight(right - dp(20), y + approachListPitch / 2, can ? dim : faint);
   target(0, y, right, approachListPitch, ApproachRow, row);
 }
 void drawAirportApproaches() {
   ApproachPage& pg = approachPage;
   const approachpack::Airport& a = browsed;
   const approachpack::PackAirport& e = a.entry();
-  constexpr int base = directListTop + 28;
-  int end = text(k22, 18, base, e.ident, flown.flyer.active && flown.index == a.index ? navInk : ink);
+  constexpr int base = directListTop + dp(28);
+  int end = text(k22, dp(18), base, e.ident, flown.flyer.active && flown.index == a.index ? navInk : ink);
   {
-    Clip c(end + 12, base - 20, 470 - end, 28);
-    text(b15, end + 12, base, *a.name() ? a.name() : airportNameOf(e.ident), dim);
+    Clip c(end + dp(12), base - dp(20), dp(470) - end, dp(28));
+    text(b15, end + dp(12), base, *a.name() ? a.name() : airportNameOf(e.ident), dim);
   }
-  text(b13, W - 16, base - 1, fmt("Field %s ft " DOT " category %c", thousands(e.elevationFt), 'A' + approachCategory()), dim, Right);
+  text(barWords, W - dp(16), base - 1, fmt("Field %s ft " DOT " category %c", thousands(e.elevationFt), 'A' + approachCategory()), dim, Right);
   hline(0, W, approachListTop - 1);
   unsigned count = a.block->approaches, pages = (count + approachRowsPerPage - 1) / approachRowsPerPage;
   if (pg.listPage >= int(pages)) pg.listPage = pages ? int(pages) - 1 : 0;
@@ -1081,7 +1122,7 @@ void drawAirportApproaches() {
     if (k >= count) break;
     approachRow(approachListTop + int(r) * approachListPitch, k, r, rowRight);
   }
-  if (!count) text(b15, 400, 280, "No approaches on the card for this airport.", dim, Centre);
+  if (!count) text(b15, dp(400), dp(280), "No approaches on the card for this airport.", dim, Centre);
   listPager(pagerX, approachListTop - 1, H, pg.listPage, pages, ApproachListPage);
 }
 void drawApproachDetail();  // ApproachBrief.h
@@ -1116,7 +1157,7 @@ BarWords approachBarWords(const Shown& s) {
     // The coded missed approach is done and the bars hold its course and altitude: what follows is on the
     // plate, so its words take the strip (the Missed tab has them in full).
     b.left = BarLeft::MissedText;
-    b.titleTint = tint::Amber;
+    b.titleTint = wide ? tint::Ice : tint::Amber;
     b.text = fa.missed;
     return b;
   }
@@ -1189,44 +1230,50 @@ void drawApproachPanel(const Shown& s) {
   constexpr int x0 = navLeft + navPad, split = navLeft + navSplit, right = navLeft + navWidth - navPad;
   const BarWords b = approachBarWords(s);
   if (b.left == BarLeft::MissedText) {
-    iconArrow(x0 + 6, barUpperBase + 1, b.titleTint);
-    wrapText(b13s, x0 + 26, barUpperBase, right - x0 - 26, barLowerBase - barUpperBase, b.text, ink, 2);
+    iconArrow(x0 + dp(6), barUpperBase + 1, b.titleTint);
+    if (wide)  // Three lines: nothing else says it now, and in two the end of it was cut.
+      wrapText(barWordsS, x0 + dp(26), barUpperBase - 11, right - x0 - dp(26), 22, b.text, ink, 3);
+    else
+      wrapText(barWordsS, x0 + dp(26), barUpperBase, right - x0 - dp(26), barLowerBase - barUpperBase, b.text, ink, 2);
     return;
   }
-  iconArrow(x0 + 6, barUpperBase + 1, b.titleTint);
+  iconArrow(x0 + dp(6), barUpperBase + 1, b.titleTint);
   {
-    Clip c(x0 + 26, barUpperBase - 19, split - navPad - x0 - 26, 26);
-    text(k22, x0 + 26, barUpperBase, b.title, b.titleTint);
+    Clip c(x0 + dp(26), barUpperBase - dp(19), split - navPad - x0 - dp(26), dp(26));
+    text(k22, x0 + dp(26), barUpperBase, b.title, b.titleTint);
   }
   {
-    Clip c(x0 + 26, barLowerBase - 11, split - navPad - x0 - 26, 18);
-    text(b13, x0 + 26, barLowerBase, b.where, b.whereTint);
+    Clip c(x0 + dp(26), barLowerBase - (wide ? 18 : 11), split - navPad - x0 - dp(26), wide ? 26 : 18);
+    text(barWords, x0 + dp(26), barLowerBase, b.where, b.whereTint);
   }
   barRule(split);
   // The approach's head over its line, the line on the bar's lower line.
-  constexpr int head = barLowerBase - 22;
+  constexpr int head = barLowerBase - dp(22);
   int x = split + navPad;
   // The right half is 240 px beside the clock: a line longer than its room ends in three dots.
   if (b.right == BarRight::Minimums) {
     label(x, head, b.head, b.headTint);
-    textFit(b13s, x, barLowerBase, right - x, b.line, b.lineTint);
+    textFit(faceFor(right - x, b.line, flightWordsS, barWordsS), x, barLowerBase, right - x, b.line, b.lineTint);
   } else if (b.right == BarRight::Missed) {
     label(x, head, b.head, b.headTint);
-    Clip c(x, barLowerBase - 12, right - x, 18);
-    text(b13s, x, barLowerBase, b.line, b.lineTint);
+    Clip c(x, barLowerBase - (wide ? 20 : 12), right - x, wide ? 28 : 18);
+    text(flightWordsS, x, barLowerBase, b.line, b.lineTint);
   } else if (b.right == BarRight::OnPath) {
     label(x, head, b.head, b.headTint);
-    int sideW = textWidth(b13s, b.side);
-    textFit(b13s, x, barLowerBase, right - sideW - 12 - x, b.line, b.lineTint);
+    // How far off the path, and which way, is whole before the minimums beside it are large.
+    const Font* side = &flightWordsS;
+    if (wide && textWidth(flightWordsS, b.line) > right - textWidth(*side, b.side) - dp(12) - x) side = &b13s;
+    int room = right - textWidth(*side, b.side) - dp(12) - x;
+    textFit(faceFor(room, b.line, flightWordsS, barWordsS), x, barLowerBase, room, b.line, b.lineTint);
     label(right, head, b.sideHead, dim, Right);
-    text(b13s, right, barLowerBase, b.side, b.sideTint, Right);
+    text(*side, right, barLowerBase, b.side, b.sideTint, Right);
   } else {
     label(x, head, b.head, b.headTint);
     {
-      Clip c(x, barLowerBase - 12, right - x, 18);
-      text(b13s, x, barLowerBase, b.line, b.lineTint);
+      Clip c(x, barLowerBase - (wide ? 20 : 12), right - x, wide ? 28 : 18);
+      text(flightWordsS, x, barLowerBase, b.line, b.lineTint);
     }
-    if (*b.side) text(b13s, right, head, b.side, b.sideTint, Right);
+    if (*b.side) text(flightWordsS, right, head, b.side, b.sideTint, Right);
   }
 }
 

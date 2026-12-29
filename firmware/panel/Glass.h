@@ -5,14 +5,38 @@
 #include <math.h>
 #include <stdint.h>
 #include <string.h>
+#include "Board.h"
 #include "GlassFonts.h"
 
 namespace glass {
+#if TH_PANEL7 == 2
+constexpr int W = 1024, H = 600;  // The 7-inch bench build (Panel7.h).
+#else
 constexpr int W = 800, H = 480;
+#endif
+constexpr bool wide = W >= 1024;  // The 7-inch glass: 1024 x 600. Otherwise the 5-inch's 800 x 480.
 constexpr unsigned opaque = 32;  // Alpha runs 0..32.
-inline uint16_t* frame = nullptr;
-inline int clipL = 0, clipT = 0, clipR = W, clipB = H;  // Right and bottom are exclusive.
+// Two cores may each draw a band of the same frame at once (Drawers.h). What a band changes as it is drawn is
+// each one's own: `drawer` 0 is the main loop, 1 its helper.
+inline thread_local int drawer = 0;
+// Set while both draw: what a frame works out once was worked out by a pass with nothing to draw (settlePage,
+// PanelActions.h), and is only read until they are done.
+inline bool settled = false;
+inline thread_local uint16_t* frame = nullptr;
+inline thread_local int clipL = 0, clipT = 0, clipR = W, clipB = H;  // Right and bottom are exclusive.
 
+// The 7-inch build keeps the drawing itself in internal memory: run from flash, much of its time went on waiting
+// for the flash. The faces go to PSRAM at the start, which is several times quicker to read.
+#if defined(TH_PANEL7) && TH_PANEL7 == 2 && defined(IRAM_ATTR)
+#define GLASS_HOT IRAM_ATTR
+#else
+#define GLASS_HOT
+#endif
+inline intptr_t fontsMoved = 0;  // From where they were linked, in bytes.
+template <class T>
+inline const T* fontAt(const T* linked) {
+  return reinterpret_cast<const T*>(reinterpret_cast<const char*>(linked) + fontsMoved);
+}
 // True when any of the rows top..bottom-1 can be drawn. Lets a screen skip a whole section.
 inline bool rowsVisible(int top, int bottom) {
   return top < clipB && bottom > clipT;
@@ -54,7 +78,7 @@ inline void plot(int x, int y, uint16_t c, unsigned a) {
   uint16_t* p = frame + y * W + x;
   *p = a >= opaque ? c : mix(*p, c, a);
 }
-inline void span(int x0, int x1, int y, uint16_t c, unsigned a = opaque) {
+GLASS_HOT inline void span(int x0, int x1, int y, uint16_t c, unsigned a = opaque) {
   if (!a || y < clipT || y >= clipB) return;
   if (x0 < clipL) x0 = clipL;
   if (x1 > clipR) x1 = clipR;
@@ -74,13 +98,13 @@ inline void span(int x0, int x1, int y, uint16_t c, unsigned a = opaque) {
   for (; n >= 2; n -= 2) *pair++ = both;
   if (n) *reinterpret_cast<uint16_t*>(pair) = c;
 }
-inline void fill(int x, int y, int w, int h, uint16_t c, unsigned a = opaque) {
+GLASS_HOT inline void fill(int x, int y, int w, int h, uint16_t c, unsigned a = opaque) {
   for (int j = 0; j < h; j++) span(x, x + w, y + j, c, a);
 }
 // Dims a rectangle to a quarter of what is there over three quarters of `c`: a blend at 24 of
 // 32, done with a shift and an add on two pixels a store. A blend proper of the whole screen
 // costs the panel about 25 ms; this costs about 2.
-inline void veil(int x, int y, int w, int h, uint16_t c) {
+GLASS_HOT inline void veil(int x, int y, int w, int h, uint16_t c) {
   int x0 = x < clipL ? clipL : x, x1 = x + w > clipR ? clipR : x + w;
   int y0 = y < clipT ? clipT : y, y1 = y + h > clipB ? clipB : y + h;
   if (x1 <= x0) return;
@@ -103,7 +127,7 @@ inline void veil(int x, int y, int w, int h, uint16_t c) {
   }
 }
 // A square plate. stroke > 0 draws only its edge, that wide, inside it.
-inline void box(int x, int y, int w, int h, uint16_t c, unsigned a = opaque, int stroke = 0) {
+GLASS_HOT inline void box(int x, int y, int w, int h, uint16_t c, unsigned a = opaque, int stroke = 0) {
   if (w <= 0 || h <= 0) return;
   if (!stroke || stroke * 2 >= h || stroke * 2 >= w) {
     fill(x, y, w, h, c, a);
@@ -115,7 +139,7 @@ inline void box(int x, int y, int w, int h, uint16_t c, unsigned a = opaque, int
   fill(x + w - stroke, y + stroke, stroke, h - 2 * stroke, c, a);
 }
 // Rounded rectangle. stroke > 0 draws only an outline of that width.
-inline void rounded(int x, int y, int w, int h, int r, uint16_t c, unsigned a = opaque, int stroke = 0) {
+GLASS_HOT inline void rounded(int x, int y, int w, int h, int r, uint16_t c, unsigned a = opaque, int stroke = 0) {
   if (w <= 0 || h <= 0) return;
   if (r * 2 > h) r = h / 2;
   if (r * 2 > w) r = w / 2;
@@ -150,7 +174,7 @@ inline void rounded(int x, int y, int w, int h, int r, uint16_t c, unsigned a = 
 }
 // One-pixel anti-aliased line. alphaAt(x, y) returns 0..32 for each pixel.
 template <class F>
-inline void lineWith(float x0, float y0, float x1, float y1, uint16_t c, F alphaAt) {
+GLASS_HOT inline void lineWith(float x0, float y0, float x1, float y1, uint16_t c, F alphaAt) {
   // Cut to two pixels outside the clip rectangle: one for the second pixel of each pair, and
   // one because the ends reach half a step past the line. Most lines of a frame drawn in bands
   // are wholly outside the band, and most of the rest wholly inside: neither needs dividing.
@@ -215,12 +239,12 @@ inline void lineWith(float x0, float y0, float x1, float y1, uint16_t c, F alpha
     }
   }
 }
-inline void line(float x0, float y0, float x1, float y1, uint16_t c, unsigned a = opaque) {
+GLASS_HOT inline void line(float x0, float y0, float x1, float y1, uint16_t c, unsigned a = opaque) {
   lineWith(x0, y0, x1, y1, c, [a](int, int) { return a; });
 }
 // Thick line with round ends. Each row visits only the pixels the line can reach on it: a long
 // slanted stroke costs its length, not the box around it.
-inline void stroke(float x0, float y0, float x1, float y1, float halfWidth, uint16_t c, unsigned a = opaque) {
+GLASS_HOT inline void stroke(float x0, float y0, float x1, float y1, float halfWidth, uint16_t c, unsigned a = opaque) {
   float pad = halfWidth + 1;
   int l = int(floorf(fminf(x0, x1) - pad)), r = int(ceilf(fmaxf(x0, x1) + pad));
   int t = int(floorf(fminf(y0, y1) - pad)), b = int(ceilf(fmaxf(y0, y1) + pad));
@@ -231,6 +255,7 @@ inline void stroke(float x0, float y0, float x1, float y1, float halfWidth, uint
   float dx = x1 - x0, dy = y1 - y0, len2 = dx * dx + dy * dy;
   bool slanted = fabsf(dy) > .01f;
   float perRow = slanted ? 1 / dy : 0, inverse = len2 > 0 ? 1 / len2 : 0;
+  const float outer = (halfWidth + .5f) * (halfWidth + .5f), inner = halfWidth > .5f ? (halfWidth - .5f) * (halfWidth - .5f) : -1;
   for (int y = t; y <= b; y++) {
     int from = l, to = r;
     if (slanted) {
@@ -262,13 +287,16 @@ inline void stroke(float x0, float y0, float x1, float y1, float halfWidth, uint
       float u = (px * dx + py * dy) * inverse;
       u = u < 0 ? 0 : u > 1 ? 1 : u;
       float ex = px - u * dx, ey = py - u * dy;
-      unsigned aa = cover(halfWidth - sqrtf(ex * ex + ey * ey) + .5f, a);
+      // The square root only for the pixels the edge crosses: most are wholly in the line or wholly out of it.
+      float d2 = ex * ex + ey * ey;
+      if (d2 >= outer) continue;
+      unsigned aa = d2 <= inner ? a : cover(halfWidth - sqrtf(d2) + .5f, a);
       if (aa) row[x] = aa >= opaque ? c : mix(row[x], c, aa);
     }
   }
 }
 // Filled disc, or a ring when halfWidth > 0.
-inline void circle(float cx, float cy, float radius, uint16_t c, unsigned a = opaque, float halfWidth = 0) {
+GLASS_HOT inline void circle(float cx, float cy, float radius, uint16_t c, unsigned a = opaque, float halfWidth = 0) {
   float pad = radius + halfWidth + 1;
   int l = int(floorf(cx - pad)), r = int(ceilf(cx + pad)), t = int(floorf(cy - pad)), b = int(ceilf(cy + pad));
   if (l < clipL) l = clipL;
@@ -306,7 +334,7 @@ inline void circle(float cx, float cy, float radius, uint16_t c, unsigned a = op
 // straight up. Each point is the one before it turned, so a ring of dashes costs four sines and
 // cosines and not four for every dash, and a ring wholly outside the clip costs none. Every
 // point is worked out whatever the clip, so a dash comes out the same wherever the clip cuts it.
-inline void dashes(float cx, float cy, float radius, float a0, float a1, float every, float on, float halfWidth, uint16_t c,
+GLASS_HOT inline void dashes(float cx, float cy, float radius, float a0, float a1, float every, float on, float halfWidth, uint16_t c,
                    unsigned a = opaque) {
   float reach = radius + halfWidth + 1;
   if (cy + reach < clipT || cy - reach >= clipB || cx + reach < clipL || cx - reach >= clipR) return;
@@ -339,7 +367,7 @@ inline void arc(float cx, float cy, float radius, float a0, float a1, float half
 }
 // Convex polygon, either winding. alphaAt(x, y) returns 0..32 for each pixel.
 template <class F>
-inline void polygonWith(const float* xy, int count, uint16_t c, F alphaAt) {
+GLASS_HOT inline void polygonWith(const float* xy, int count, uint16_t c, F alphaAt) {
   float l = xy[0], r = xy[0], t = xy[1], b = xy[1], area = 0;
   for (int i = 0; i < count; i++) {
     float x = xy[2 * i], y = xy[2 * i + 1], nx = xy[2 * ((i + 1) % count)], ny = xy[2 * ((i + 1) % count) + 1];
@@ -418,7 +446,7 @@ inline void polygonWith(const float* xy, int count, uint16_t c, F alphaAt) {
     measured(solid1 + 1, to);
   }
 }
-inline void polygon(const float* xy, int count, uint16_t c, unsigned a = opaque) {
+GLASS_HOT inline void polygon(const float* xy, int count, uint16_t c, unsigned a = opaque) {
   polygonWith(xy, count, c, [a](int, int) { return a; });
 }
 inline void outline(const float* xy, int count, uint16_t c, unsigned a = opaque) {
@@ -429,15 +457,16 @@ inline void outline(const float* xy, int count, uint16_t c, unsigned a = opaque)
 }
 
 // ---- Text -------------------------------------------------------------------------------
-inline const Glyph* findGlyph(const Font& f, unsigned code) {
+GLASS_HOT inline const Glyph* findGlyph(const Font& f, unsigned code) {
   // A font that holds the printable characters in a row from its first is not searched.
-  unsigned at = code - f.glyphs[0].code;
-  if (at < f.count && f.glyphs[at].code == code) return &f.glyphs[at];
+  const Glyph* glyphs = fontAt(f.glyphs);
+  unsigned at = code - glyphs[0].code;
+  if (at < f.count && glyphs[at].code == code) return &glyphs[at];
   int lo = 0, hi = f.count - 1;
   while (lo <= hi) {
     int mid = (lo + hi) / 2;
-    unsigned at = f.glyphs[mid].code;
-    if (at == code) return &f.glyphs[mid];
+    unsigned at = glyphs[mid].code;
+    if (at == code) return &glyphs[mid];
     if (at < code)
       lo = mid + 1;
     else
@@ -454,7 +483,7 @@ inline unsigned nextCode(const char*& s) {
   return c;
 }
 // Width in pixels. tracking adds space after every glyph, in pixels.
-inline int textWidth(const Font& f, const char* s, float tracking = 0) {
+GLASS_HOT inline int textWidth(const Font& f, const char* s, float tracking = 0) {
   int quarters = 0, glyphs = 0;
   while (*s) {
     const Glyph* g = findGlyph(f, nextCode(s));
@@ -466,7 +495,7 @@ inline int textWidth(const Font& f, const char* s, float tracking = 0) {
 }
 enum Align { Left, Centre, Right };
 // Draws with the baseline at y. Returns the x just past the text.
-inline int text(const Font& f, int x, int y, const char* s, uint16_t c, Align align = Left, float tracking = 0,
+GLASS_HOT inline int text(const Font& f, int x, int y, const char* s, uint16_t c, Align align = Left, float tracking = 0,
                 unsigned a = opaque) {
 #ifdef GLASS_TEXT_SEEN
   GLASS_TEXT_SEEN(
@@ -477,7 +506,9 @@ inline int text(const Font& f, int x, int y, const char* s, uint16_t c, Align al
     x -= align == Centre ? w / 2 : w;
   }
   int pen = x * 4, track = int(lroundf(tracking * 4));
-  bool hidden = y + f.size < clipT || y - 2 * f.size >= clipB;  // Wholly above or below the clip: measure only.
+  // Wholly above or below the clip: measure only. No letter of any face reaches higher over the line than the face's
+  // size, or lower under it than a third of that (RenderScreens looks at every one).
+  bool hidden = y + f.size / 3 < clipT || y - f.size >= clipB;
   uint8_t level[16];  // The alpha each step of coverage comes to.
   if (!hidden)
     for (unsigned v = 0; v < 16; v++) level[v] = uint8_t((v * a + 7) / 15);
@@ -492,7 +523,7 @@ inline int text(const Font& f, int x, int y, const char* s, uint16_t c, Align al
     // The rows inside the clip, and whether every column is: most glyphs are whole.
     int j0 = gy < clipT ? clipT - gy : 0, j1 = gy + g->h > clipB ? clipB - gy : g->h;
     bool whole = gx >= clipL && gx + w <= clipR;
-    const uint8_t* row = f.data + g->offset + j0 * stride;
+    const uint8_t* row = fontAt(f.data) + g->offset + j0 * stride;
     for (int j = j0; j < j1; j++, row += stride) {
       uint16_t* p = frame + (gy + j) * W + gx;
       for (int i = 0; i < w; i += 2) {
@@ -510,7 +541,7 @@ inline int text(const Font& f, int x, int y, const char* s, uint16_t c, Align al
   return (pen + 2) / 4;
 }
 // Capitals and figures centred on y.
-inline int textMid(const Font& f, int x, int y, const char* s, uint16_t c, Align align = Left, float tracking = 0,
+GLASS_HOT inline int textMid(const Font& f, int x, int y, const char* s, uint16_t c, Align align = Left, float tracking = 0,
                    unsigned a = opaque) {
   return text(f, x, y + (f.cap + 1) / 2, s, c, align, tracking, a);
 }

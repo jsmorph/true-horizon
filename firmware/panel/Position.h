@@ -37,12 +37,12 @@ struct PositionKeeper {
   float uncertaintyNm = NAN;
   float trackTrue = NAN, groundKt = NAN;  // From the GPS, or the dead-reckoned ones. NAN on the ground.
   bool flying = false;    // From airspeed, or the GPS groundspeed without one. Held through dropouts.
-  bool onHeading = false;  // Dead reckoning on the compass and airspeed, not the last track.
+  bool onHeading = false;  // Dead reckoning by the heading, with the airspeed or the last groundspeed: not a track left as it was.
   bool expired = false;    // Dead reckoning ran its 20 minutes: no more until a fix or a landing.
   uint32_t since = 0, updatedAt = 0;
   // The wind: what the GPS saw over the ground less what the air data says through the air.
   float windNorthKt = 0, windEastKt = 0, windSeconds = 0;
-  float lastGroundKt = NAN, lastTrack = NAN;
+  float lastGroundKt = NAN, lastTrack = NAN, lastDrift = NAN;  // The drift: the track less the heading, both true.
   // The true airspeed measured less the one the GPS's ground vector and the wind make: how far out the
   // airspeed is (an iced or blocked pitot). NAN until the wind is known, and without a fix or an airspeed.
   float airspeedGapKt = NAN;
@@ -78,7 +78,12 @@ struct PositionKeeper {
       uncertaintyNm = (isfinite(in.accuracyM) ? fmaxf(in.accuracyM, 1) : 10) / 1852;
       trackTrue = in.trackTrue;
       groundKt = in.groundKt;
-      if (isfinite(in.trackTrue) && isfinite(in.groundKt)) lastTrack = in.trackTrue;
+      if (isfinite(in.trackTrue) && isfinite(in.groundKt)) {
+        lastTrack = in.trackTrue;
+        // More than 40 degrees of it is not wind (FlightScreen.h).
+        float d = isfinite(in.headingTrue) ? remainderf(in.trackTrue - in.headingTrue, 360) : NAN;
+        lastDrift = fabsf(d) <= 40 ? d : NAN;
+      }
       if (isfinite(in.groundKt)) lastGroundKt = in.groundKt;
       return;
     }
@@ -108,8 +113,9 @@ struct PositionKeeper {
     }
     // The velocity to carry the position on with, and how fast its error grows.
     float north, east, errorKt;
-    onHeading = isfinite(in.tasKt) && isfinite(in.headingTrue);
-    if (onHeading) {
+    bool byAir = isfinite(in.tasKt) && isfinite(in.headingTrue);
+    onHeading = byAir || (isfinite(in.headingTrue) && isfinite(lastDrift) && isfinite(lastGroundKt));
+    if (byAir) {
       float h = in.headingTrue * .017453293f;
       north = in.tasKt * cosf(h);
       east = in.tasKt * sinf(h);
@@ -120,10 +126,13 @@ struct PositionKeeper {
       } else
         errorKt = 20;  // A typical wind, unaccounted for.
     } else if (isfinite(lastTrack) && isfinite(lastGroundKt)) {
+      // With no airspeed, the last groundspeed; along the nose with the last drift, so a turn is followed. Held on
+      // the last track, a turn onto a heading or a leg never ended: the bars asked for 20 degrees of bank for ever.
+      if (onHeading) lastTrack = fmodf(in.headingTrue + lastDrift + 360, 360);
       float t = lastTrack * .017453293f;
       north = lastGroundKt * cosf(t);
       east = lastGroundKt * sinf(t);
-      errorKt = 5 + .25f * lastGroundKt;  // Any turn since is unseen.
+      errorKt = 5 + .25f * lastGroundKt;  // The wind's part of it turns with the nose here, and does not in the air.
     } else {
       enter(PositionSource::None, now);  // Flying, but nothing says which way.
       trackTrue = groundKt = NAN;

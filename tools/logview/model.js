@@ -41,7 +41,7 @@ function mapped(src, fn) {
 // A series is [record, field, name] or a derived key made in derive(); a fourth figure is the value from which
 // the field says "none" (a receiver with no fix, a pod that has not answered).
 export const VIEWS = [["overview", "Overview"], ["airspeed", "Airspeed"], ["altitude", "Altitude"], ["attitude", "Attitude"], ["heading", "Heading"],
-  ["gps", "GPS"], ["pod", "Pod"], ["system", "System"], ["added", "Added"]];
+  ["gps", "GPS"], ["traffic", "Traffic"], ["motion", "Motion"], ["pod", "Pod"], ["power", "Power"], ["system", "System"], ["added", "Added"]];
 // The airspeed as the panel's tape reads it: the pod's, eased over this long (ShownSpeed, FlightScreen.h).
 const SHOWN_SPEED_S = 0.5;
 const LANES = [
@@ -63,11 +63,22 @@ const LANES = [
   { id: "turn", in: "attitude", title: "Turn rate", unit: "°/s", zero: true, series: [["ATT", "Turn", "Gyro"]] },
   { id: "slip", in: "attitude", title: "Slip", unit: "°", zero: true, series: [["ATT", "Slip", "Ball"]] },
   { id: "g", in: "attitude", title: "Load", unit: "G", series: [["ATT", "G", "Load"]] },
-  { id: "sats", in: "gps", title: "Satellites", unit: "", series: [["GPS", "NSats", "Used"], ["@", "satsInView", "In view"]] },
+  { id: "sats", whole: true, in: "gps", title: "Satellites", unit: "", series: [["GPS", "NSats", "Used"], ["@", "satsInView", "In view"]] },
   { id: "signal", in: "gps", title: "Signal, the four strongest", unit: "dBHz", series: [["SKY", "C1", "First"], ["SKY", "C2", "Second"], ["SKY", "C3", "Third"], ["SKY", "C4", "Fourth"]] },
+  { id: "tone", whole: true, in: "gps", title: "Interference at the antenna", unit: "of 255", series: [["RF", "J1", "L1"], ["RF", "J5", "L5"]] },
+  { id: "noise", whole: true, in: "gps", title: "Noise at the antenna", unit: "", series: [["RF", "N1", "L1"], ["RF", "N5", "L5"]] },
   { id: "gpsacc", in: "gps", title: "GPS accuracy", unit: "m", series: [["GPS", "HAcc", "Across", 1e5], ["GPS", "VAcc", "Up", 1e5]] },
   { id: "gpsspd", in: "gps", title: "GPS speed", unit: "kt", series: [["@", "gpsKt", "Over the ground"]] },
   { id: "range", in: "pod", title: "Laser range", unit: "m", series: [["POD", "Range", "Range"]] },
+  { id: "near", in: "traffic", title: "Nearest aircraft", unit: "NM", series: [["TRFS", "Near", "Nearest"]] },
+  { id: "craft", whole: true, in: "traffic", title: "Aircraft heard", unit: "", series: [["TRFS", "Air", "Heard"], ["TRFS", "Plcd", "With a place"]] },
+  { id: "rxframes", whole: true, in: "traffic", title: "Receiver", unit: "a second", series: [["TRFS", "Hrd", "Frames"], ["TRFS", "Good", "Good"]] },
+  { id: "acc", in: "motion", title: "Acceleration", unit: "m/s²", zero: true, series: [["IMU", "AccX", "X"], ["IMU", "AccY", "Y"], ["IMU", "AccZ", "Z"]] },
+  { id: "gyr", in: "motion", title: "Turning", unit: "°/s", zero: true, series: [["IMU", "GyrX", "X"], ["IMU", "GyrY", "Y"], ["IMU", "GyrZ", "Z"]] },
+  { id: "mag", in: "motion heading", title: "Magnetic field", unit: "µT", zero: true, series: [["IMU", "MagX", "X"], ["IMU", "MagY", "Y"], ["IMU", "MagZ", "Z"]] },
+  { id: "volt", in: "power", title: "Battery", unit: "V", series: [["@", "batteryVolt", "At the board"]] },
+  { id: "pct", whole: true, in: "power", title: "Battery left", unit: "%", series: [["BAT", "Pct", "Its own figure"]] },
+  { id: "chip", in: "power system", title: "Processor temperature", unit: "°C", series: [["HLTH", "ChpT", "Chip"]] },
   { id: "frames", in: "system", title: "Display", unit: "Hz", series: [["PERF", "FPS", "Frames"]] },
   { id: "frame", in: "system", title: "Frame times", unit: "ms", series: [["PERF", "Draw", "Draw"], ["PERF", "Worst", "Worst frame"], ["PERF", "Step", "Loop step"], ["PERF", "WMax", "Card write"]] },
   { id: "heap", in: "system", title: "Memory free", unit: "B", series: [["PERF", "Heap", "Heap"], ["PERF", "Big", "Largest piece"]] },
@@ -75,6 +86,17 @@ const LANES = [
 
 function derive(log) {
   const d = {};
+  const battery = log.types.BAT;
+  if (battery && battery.count) d.batteryVolt = { t: battery.cols.t, v: Float64Array.from(battery.cols.Volt, (v, i) => (v > 1 && battery.cols.St[i] > 1 ? v : NaN)) };  // With none connected the charger's own voltage is read.
+  else {
+    // Before the battery had a record of its own, a note said its voltage now and then.
+    const notes = log.types.MSG, t = [], v = [];
+    if (notes) for (let i = 0; i < notes.count; i++) {
+      const got = /BATTERY (?!No).*cell_mv=(\d+)/.exec(notes.cols.Message[i]);
+      if (got && Number(got[1]) > 1000) { t.push(notes.cols.t[i]); v.push(got[1] / 1000); }
+    }
+    if (t.length) d.batteryVolt = { t: Float64Array.from(t), v: Float64Array.from(v) };
+  }
   const air = log.types.AIR, gps = log.types.GPS, env = log.types.ENV, hdg = log.types.HDG;
   if (air && air.count) {
     const { IAS, GS } = air.cols;
@@ -141,6 +163,68 @@ function runs(times, values, end, maxGap = Infinity) {
   return out;
 }
 
+// Magnitude: one hue, dark to light on a dark map. Polarity: blue and red about a grey middle.
+const SEQUENTIAL = ["#1757ac", "#2370cd", "#338ced", "#6aabf1", "#9dc8f7", "#cce3fd", "#f3f8ff"];
+const DIVERGING = ["#338ced", "#5f9fe6", "#8fb3d9", "#8a8f96", "#dc9a95", "#e77a76", "#eb6263"];
+/** The colours of a track by a series: its value at each fix, and the bin each value falls in. */
+export function trackScale(k, s, lane) {
+  const values = new Float64Array(k.t.length), sorted = [];
+  for (let i = 0; i < k.t.length; i++) { values[i] = valueAt(s, k.t[i], s.age ?? 3); if (ok(values[i])) sorted.push(values[i]); }
+  if (!sorted.length) return null;
+  sorted.sort((a, b) => a - b);
+  // The scale runs between the 2nd and 98th hundredths, so one wild sample does not flatten the rest.
+  let lo = sorted[Math.floor(sorted.length * 0.02)], hi = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.98))];
+  const diverging = Boolean(lane?.zero) && lo < 0 && hi > 0;
+  if (diverging) { const m = Math.max(-lo, hi); lo = -m; hi = m; }
+  if (hi - lo < 1e-9) hi = lo + 1;
+  const ramp = diverging ? DIVERGING : SEQUENTIAL;
+  const bin = (v) => (ok(v) ? Math.min(ramp.length - 1, Math.max(0, Math.floor((v - lo) / (hi - lo) * ramp.length))) : -1);
+  return { values, lo, hi, ramp, bin, diverging };
+}
+
+const milesApart = (lat, lon, lat2, lon2) => Math.hypot((lat2 - lat) * 60, wrap180(lon2 - lon) * 60 * Math.cos(lat * Math.PI / 180));
+
+/** An aircraft's height as the panel writes it: hundreds of feet against ours, or its own without ours. */
+export function relativeText(p) {
+  const arrow = p.rate >= 500 ? "↑" : p.rate <= -500 ? "↓" : "";
+  if (ok(p.relativeFt)) {
+    const h = Math.round(p.relativeFt / 100);
+    return `${h < 0 ? "−" : h > 0 ? "+" : ""}${String(Math.abs(h)).padStart(2, "0")}${arrow}`;
+  }
+  return ok(p.alt) ? `${(Math.round(p.alt / 100) * 100).toLocaleString()} ft${arrow}` : "";
+}
+
+/** The aircraft heard: each with its reports, and where it came closest to us. Heights are pressure altitude. */
+function readTraffic(T, usAt, ourPressureFt) {
+  const rec = T.TRFC, by = new Map();
+  if (!rec || !rec.count) return [];
+  const c = rec.cols;
+  for (let i = 0; i < rec.count; i++) {
+    let a = by.get(c.ICAO[i]);
+    if (!a) by.set(c.ICAO[i], a = { icao: c.ICAO[i], hex: c.ICAO[i].toString(16).toUpperCase().padStart(6, "0"), call: "", squawk: "", ours: false, alerted: false,
+      t: [], lat: [], lon: [], alt: [], rate: [], kt: [], track: [], flags: [], sig: [], closest: null, low: Infinity, high: -Infinity });
+    const f = c.Flg[i], placed = f & 2;
+    a.t.push(c.t[i]); a.lat.push(placed ? c.Lat[i] : NaN); a.lon.push(placed ? c.Lng[i] : NaN);
+    a.alt.push(f & 4 ? c.PAlt[i] : NaN); a.track.push(f & 8 ? c.Trk[i] : NaN); a.kt.push(f & 16 ? c.GS[i] : NaN); a.rate.push(f & 32 ? c.VRat[i] : NaN);
+    a.sig.push(c.Sig[i]); a.flags.push(f);
+    if (f & 64) a.ours = true;
+    if (f & 128) a.alerted = true;
+    if (f & 4) { a.low = Math.min(a.low, c.PAlt[i]); a.high = Math.max(a.high, c.PAlt[i]); }
+    const us = placed ? usAt(c.t[i]) : null;
+    if (us) {
+      const nm = milesApart(us.lat, us.lon, c.Lat[i], c.Lng[i]);
+      if (!a.closest || nm < a.closest.nm) a.closest = { t: c.t[i], nm, relativeFt: (f & 4 ? c.PAlt[i] : NaN) - ourPressureFt(c.t[i]) };
+    }
+  }
+  if (T.TRFN) for (let i = 0; i < T.TRFN.count; i++) {
+    const a = by.get(T.TRFN.cols.ICAO[i]);
+    if (!a) continue;
+    a.call = T.TRFN.cols.Call[i].trim() || a.call;
+    a.squawk = T.TRFN.cols.Sqk[i].toString(8).padStart(4, "0");
+  }
+  return [...by.values()].sort((p, q) => (p.ours - q.ours) || (p.closest?.nm ?? 1e9) - (q.closest?.nm ?? 1e9));
+}
+
 export function buildSession(log, names = {}) {
   const T = log.types;
   let t0 = Infinity, t1 = -Infinity;
@@ -174,6 +258,46 @@ export function buildSession(log, names = {}) {
       }
     }
   }
+  /** Where we were: between two fixes, or the last for up to a minute; null when it is not known. */
+  const usAt = (t) => {
+    const k = track, i = Math.max(0, before(k.t, t));
+    if (!k.t.length || Math.abs(t - k.t[i]) > 60) return null;
+    let lat = k.lat[i], lon = k.lon[i];
+    if (i + 1 < k.t.length && t > k.t[i] && k.t[i + 1] - k.t[i] < 3) {
+      const f = (t - k.t[i]) / (k.t[i + 1] - k.t[i]);
+      lat += (k.lat[i + 1] - lat) * f; lon += (k.lon[i + 1] - lon) * f;
+    }
+    let nose = k.spd[i] > 3 ? k.crs[i] : NaN;
+    if (!ok(nose) && T.ATT?.count) nose = valueAt({ t: T.ATT.cols.t, v: T.ATT.cols.Yaw }, t, 2);
+    return { lat, lon, nose };
+  };
+  // Our pressure altitude: the cabin's static, or the pod's.
+  const ourPressureFt = (t) => {
+    for (const f of ["CPrs", "PPrs"]) {
+      const hpa = T.ENV?.count ? valueAt({ t: T.ENV.cols.t, v: T.ENV.cols[f] }, t) : NaN;
+      if (ok(hpa) && hpa > 300) return pressureFt(hpa, 29.92126);
+    }
+    return NaN;
+  };
+  const traffic = readTraffic(T, usAt, ourPressureFt);
+  /** The aircraft heard at a time, each carried on along its track from its last report as the panel does. */
+  const trafficAt = (t) => {
+    const out = [], us = usAt(t), our = ourPressureFt(t);
+    for (const a of traffic) {
+      if (a.ours) continue;
+      const i = before(a.t, t);
+      if (i < 0 || t - a.t[i] > 15 || !ok(a.lat[i])) continue;
+      let lat = a.lat[i], lon = a.lon[i];
+      if (ok(a.track[i]) && ok(a.kt[i]) && a.flags[i] & 1) {
+        const nm = a.kt[i] * (t - a.t[i]) / 3600, angle = a.track[i] * Math.PI / 180;
+        lat += nm * Math.cos(angle) / 60; lon += nm * Math.sin(angle) / 60 / Math.cos(lat * Math.PI / 180);
+      }
+      const nm = us ? milesApart(us.lat, us.lon, lat, lon) : NaN, relativeFt = a.alt[i] - our;
+      out.push({ a, lat, lon, nm, relativeFt, alt: a.alt[i], rate: a.rate[i], kt: a.kt[i], track: a.track[i], near: nm < 5 && Math.abs(relativeFt) < 1200, alerted: Boolean(a.flags[i] & 128),
+        bearing: us ? (Math.atan2(wrap180(lon - us.lon) * Math.cos(us.lat * Math.PI / 180), lat - us.lat) * 180 / Math.PI + 360) % 360 : NaN });
+    }
+    return out;
+  };
   let distance = 0;
   if (gps) {
     const c = gps.cols;
@@ -257,7 +381,9 @@ export function buildSession(log, names = {}) {
     const presses = lines.filter((l) => l.kind === "press");
     if (presses.length) states.push({ id: "press", name: "Pressed", ticks: presses, kind: "ticks" });
   }
-  if (T.POD && T.POD.count) {
+  // A panel with no pod says of every moment that it is lost: left out, with the pod's lanes, unless it was linked once.
+  const podSeen = Boolean(T.POD && T.POD.count && T.POD.cols.Conn.some((v) => v));
+  if (podSeen) {
     const c = T.POD.cols;
     states.push({ id: "pod", name: "Pod", kind: "onoff", runs: runs(c.t, Array.from(c.Conn, (v) => (v ? "Linked" : "Lost")), t1, 5), on: "Linked" });
   }
@@ -265,6 +391,14 @@ export function buildSession(log, names = {}) {
     const c = gps.cols;
     const say = Array.from(c.Status, (s, i) => (s >= 3 ? (c.Fix && (c.Fix[i] >> 8) & 2 ? "3D fix, corrected" : "3D fix") : s === 2 ? "2D fix" : "No fix"));
     states.push({ id: "gps", name: "GPS", kind: "onoff", runs: runs(c.t, say, t1, 5), on: /^3D/ });
+  }
+  if (T.BAT && T.BAT.count) {
+    const c = T.BAT.cols, says = names.battery || {};
+    states.push({ id: "bat", in: "power", name: "Battery", kind: "label", runs: runs(c.t, Array.from(c.St, (s) => String(says[s] ?? s)), t1, 60) });
+  }
+  if (T.HLTH && T.HLTH.count && T.HLTH.cols.Jam) {
+    const c = T.HLTH.cols, says = { 0: "Not said", 1: "Clear", 2: "Jamming indicated", 3: "Jammed" };
+    states.push({ id: "jam", in: "gps", name: "Jamming", kind: "onoff", on: /^(Clear|Not said)$/, runs: runs(c.t, Array.from(c.Jam, (s) => says[s] ?? String(s)), t1, 10) });
   }
   if (T.HDG && T.HDG.count) {
     const c = T.HDG.cols, verdicts = names.verdicts || {};
@@ -284,12 +418,12 @@ export function buildSession(log, names = {}) {
     if (data && none) data = mapped(data, (v) => (v >= none ? NaN : v));
     return hasData(data) ? { key: `${type}.${field}`, name, t: data.t, v: data.v } : null;
   };
-  const lanes = LANES.map((lane) => ({ ...lane, series: lane.series.map(resolve).filter(Boolean) })).filter((lane) => lane.series.length);
+  const lanes = LANES.filter((lane) => podSeen || lane.in !== "pod").map((lane) => ({ ...lane, series: lane.series.map(resolve).filter(Boolean) })).filter((lane) => lane.series.length);
 
   const boot = T.BOOT && T.BOOT.count ? T.BOOT.cols : null;
   return {
-    log, t0, t1, utc0, track, distanceNm: distance / 1852, lines, alerts, states, lanes, derived,
-    figures: figures({ T, t0, t1, track, distanceNm: distance / 1852, alerts, states, names }),
+    log, t0, t1, utc0, track, distanceNm: distance / 1852, lines, alerts, states, lanes, derived, traffic, usAt, trafficAt,
+    figures: figures({ T, t0, t1, track, distanceNm: distance / 1852, alerts, states, names, traffic, derived }),
     session: boot ? boot.Sess[0] : 0,
     firmware: boot ? (boot.Ver && boot.Ver[0] ? `${boot.Ver[0]}+${boot.Git[0]}` : `built ${boot.Build[0]}`) : "",
     /** Any numeric field as a series, for a lane added from Records. */
@@ -313,7 +447,7 @@ const minSec = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padSta
 const median = (values) => { const v = Array.from(values).filter(ok).sort((a, b) => a - b); return v.length ? v[v.length >> 1] : NaN; };
 
 /** The session in a line of figures. Each may carry the times it speaks of (`at`), and a tone when it is not well. */
-function figures({ T, t0, t1, track, distanceNm, alerts, states, names }) {
+function figures({ T, t0, t1, track, distanceNm, alerts, states, names, traffic, derived }) {
   const out = [];
   if (distanceNm >= 0.1) {
     out.push({ id: "went", name: "Went", value: `${distanceNm.toFixed(1)} NM` });
@@ -335,6 +469,15 @@ function figures({ T, t0, t1, track, distanceNm, alerts, states, names }) {
     out.push({ id: "alerts", name: "Alerts", value: say.join(", ") || "None", tone: count.warning ? "warning" : count.caution ? "caution" : "",
       at: alerts.map((a) => a.t0), title: [...new Set(alerts.map((a) => a.value))].join("\n") });
   }
+  const others = traffic.filter((a) => !a.ours), nearest = others.find((a) => a.closest);
+  if (others.length || (T.TRFS && T.TRFS.count)) out.push({ id: "traffic", name: "Aircraft", value: !others.length ? "None heard" : `${others.length}${nearest ? `, nearest ${nearest.closest.nm.toFixed(1)} NM` : ""}`,
+    at: nearest ? [nearest.closest.t] : [], title: nearest ? `${nearest.call || nearest.hex} came closest` : "" });
+  const volts = derived.batteryVolt;
+  if (volts) {
+    const seen = Array.from(volts.v).filter(ok), least = Math.min(...seen);
+    if (seen.length) out.push({ id: "battery", name: "Battery", value: seen.length > 1 ? `${seen[0].toFixed(2)} to ${seen[seen.length - 1].toFixed(2)} V` : `${seen[0].toFixed(2)} V`, tone: least < 3.65 ? "caution" : "",
+      at: [volts.t[volts.v.indexOf(least)]], title: `Least ${least.toFixed(2)} V` });
+  }
   const pod = states.find((s) => s.id === "pod");
   if (pod && T.POD.count) {
     // By time, not by records: the pod's are written at the rate its samples come.
@@ -352,6 +495,11 @@ function figures({ T, t0, t1, track, distanceNm, alerts, states, names }) {
     for (let i = 0; i < T.GPS.count; i++) if (c.Status[i] >= 3) { fixed++; if (first < 0) first = i; }
     out.push({ id: "gps", name: "GPS", value: first < 0 ? "No fix" : `Fix ${minSec(c.t[first] - t0)} in`, tone: first < 0 ? "caution" : "",
       at: first < 0 ? [] : [c.t[first]], title: first < 0 ? "" : `A 3D fix for ${(fixed / T.GPS.count * 100).toFixed(1)} % of the session, ${median(c.NSats)} satellites at the median` });
+  }
+  const jam = states.find((s) => s.id === "jam");
+  if (jam) {
+    const bad = jam.runs.filter((r) => /^Jam/.test(r.value)), share = bad.reduce((s, r) => s + r.t1 - r.t0, 0) / Math.max(1, t1 - t0) * 100;
+    if (share >= 1) out.push({ id: "jam", name: "GPS interference", value: `${Math.round(share)} % of the time`, tone: "caution", at: bad.map((r) => r.t0), title: "The receiver's own word. Something noisy near its antenna reads the same as jamming" });
   }
   if (T.PERF && T.PERF.count > 3) {
     const fps = median(T.PERF.cols.FPS);

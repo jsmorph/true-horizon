@@ -47,17 +47,22 @@ struct AttitudeFilter {
   // minute, the fast settling runs again, with the turn now removed.
   bool sawSpeed = false;
   static constexpr float resettleWithin = 60;
-  // How fast the aircraft is turning, deg/s, the gyro's whole rate smoothed over a fifth of a second.
+  // How fast the aircraft is turning, deg/s: the size of the gyro's rates averaged over a second, each axis with
+  // its sign. A turn goes one way and stays; a hand's shake goes both ways and is gone from the average. Taken as
+  // the size of each report (until 25 December 2026), a hand was never still: held in one, the panel dropped its
+  // horizon 67 times in three minutes.
   // Turning, the accelerometer is not gravity: an attitude settled without a speed, or still settling, is not
   // yet the aircraft's (aligning).
   float rotating = NAN;  // NAN until the gyro has been read since alignment.
+  float turnLow[3]{};    // The averaged rates, rad/s.
+  static constexpr float turnAverage = 1;
   static constexpr float turningDps = 2;
-  // Found while still: a whole fast settling with the gyro all but quiet, so the accelerometer read gravity
+  // Found while still: a whole fast settling with the averaged rates all but nothing, so the accelerometer read gravity
   // alone and the attitude is the aircraft's, whatever turns follow. A panel powered up on the ground or the
   // bench, or rolled out straight after a restart in a turn, is never aligning again until it is reset.
   // Without this, no speed ever seen (a bench, a ground with no GPS fix) made every tilt over 2 deg/s blank
   // the horizon. Still is well under any turn: a 7 degree bank at 100 kt turns 1.5 deg/s.
-  static constexpr float stillDps = 0.5f;
+  static constexpr float stillDps = 0.75f;
   float stillFor = 0;       // Seconds still without a break, since alignment, until found.
   bool foundStill = false;
   // Not yet to be shown as the aircraft's attitude: settling while turning, or turning with no speed seen
@@ -155,8 +160,8 @@ struct AttitudeFilter {
       if (settled < resettleWithin) settled = 0;
     }
     float w[3] = {gyro[0] - bias[0], gyro[1] - bias[1], gyro[2] - bias[2]};
-    float dps = sqrtf(w[0] * w[0] + w[1] * w[1] + w[2] * w[2]) * 57.29578f;
-    rotating = isfinite(rotating) ? rotating + (dps - rotating) * fminf(1, dt / .2f) : dps;
+    for (int i = 0; i < 3; i++) turnLow[i] = isfinite(rotating) ? turnLow[i] + (w[i] - turnLow[i]) * fminf(1, dt / turnAverage) : w[i];
+    rotating = sqrtf(turnLow[0] * turnLow[0] + turnLow[1] * turnLow[1] + turnLow[2] * turnLow[2]) * 57.29578f;
     if (!foundStill) {
       if (rotating <= stillDps) {
         // Still after a turn with no speed to take the turn's push out: the tilt may be that push's, so
@@ -200,7 +205,10 @@ struct AttitudeFilter {
     // Turning with no speed ever seen, the accelerometer is the turn's push as much as gravity, and over a
     // held turn it levels the wings (20 degrees read 4 after 20 s). The gyro alone carries the attitude found
     // while still until the turn ends. Once a speed has come the push is removed instead.
-    if (foundStill && !sawSpeed && rotating > turningDps) trust = 0;
+    // And so when it has gone: until 28 December 2026 only a speed never seen counted, and a 15 degree turn with the
+    // speed lost read level.
+    const bool blindTurn = foundStill && !(speed > 0) && rotating > turningDps;
+    if (blindTurn) trust = 0;
     // The push is taken out as omega x V with V along the nose. Falling flat, the nose up and the path
     // straight down, V is across the nose, and its push is the pitch rate times the whole speed: in the pitch
     // down out of abn-nose-high's sink at 6,000 fpm the gravity it left read the nose 2 degrees lower within
@@ -219,7 +227,7 @@ struct AttitudeFilter {
       for (int i = 0; i < 3; i++) forceSlow[i] = k < 1 ? forceSlow[i] + (m[i] - forceSlow[i]) * k : m[i];
       float now = nLow / gravity - 1;
       float slow = sqrtf(forceSlow[0] * forceSlow[0] + forceSlow[1] * forceSlow[1] + forceSlow[2] * forceSlow[2]) / gravity - 1;
-      bool unclaimed = offNose || (foundStill && !sawSpeed && rotating > turningDps);
+      bool unclaimed = offNose || blindTurn;
       bool refused = settled >= settleSeconds && fabsf(now) >= gate && fabsf(slow) >= gate && now * slow > 0 &&
                      (beyond || fabsf(rawLow - 1) < gate);
       if (!refused)

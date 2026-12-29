@@ -239,6 +239,8 @@ Two limits to know. A cockpit cold-soaked on a winter ramp is below the screen's
 
 ## Firmware the build needs
 
+The 7-inch [cabin unit v2](../../firmware/cabin-v2-check/README.md) build, for the 7-inch CrowPanel, has the ISM330DHCX and MMC5983MA drivers, tested on a desktop against made-up chips. They have not run on the real sensors. The LPS22DF, the ADS-B reader and the monitor are still to do. The table below is for the 5-inch screen on this bench.
+
 | Part | Change |
 | --- | --- |
 | Cabin core | A core for revision 3 if the Olimex has one; in any case before the cabin board |

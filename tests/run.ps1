@@ -8,15 +8,31 @@ $root = Split-Path $PSScriptRoot -Parent
 $out = Join-Path $root '.build'
 New-Item -ItemType Directory -Force $out | Out-Null
 $compiler = @('g++', 'clang++') | Where-Object { Get-Command $_ -ErrorAction SilentlyContinue } | Select-Object -First 1
-$include = @('-I', (Join-Path $root 'tests/host'), '-I', (Join-Path $root 'firmware/libraries/PodLink/src'))
-foreach ($name in 'InstrumentChecks', 'AhrsChecks', 'MagChecks', 'CompassChecks', 'HeadingChecks', 'NavDataChecks', 'GuidanceChecks', 'TawsConformance', 'SimValidation', 'ApproachChecks', 'AirspaceChecks', 'RenderScreens', 'PhoneLinkChecks', 'QrChecks', 'GroundChecks', 'PodChecks') {
+# zig on Windows now and then cannot open one of its own files ("file_open Unexpected") and stops. The same build then
+# goes through, so it is tried again. A real mistake in the source fails every time and still stops the run.
+function Invoke-Compiler($flags) {
+    if ($compiler) { & $compiler @flags; return }
+    foreach ($try in 1..5) {
+        & python -m ziglang c++ @flags
+        if (-not $LASTEXITCODE) { return }
+        Write-Host "The build failed, try $try of 5."
+    }
+}
+# A tool that is meant to refuse. Windows PowerShell stops at what a program says on its error stream once that is sent
+# elsewhere, so it is told not to for this one; the exit code is what counts.
+function Invoke-Refused {
+    $ErrorActionPreference = 'Continue'
+    & python @args *> $null
+}
+$include = @('-I', (Join-Path $root 'tests/host'), '-I', (Join-Path $root 'firmware/libraries/PodLink/src'), '-I', (Join-Path $root 'firmware/libraries/CabinV2/src'))
+foreach ($name in 'InstrumentChecks', 'AhrsChecks', 'MagChecks', 'CompassChecks', 'HeadingChecks', 'NavDataChecks', 'GuidanceChecks', 'TawsConformance', 'SimValidation', 'ApproachChecks', 'AirspaceChecks', 'RenderScreens', 'PhoneLinkChecks', 'QrChecks', 'GroundChecks', 'PodChecks', 'CabinV2Checks') {
     $source = Join-Path $root "tests/$name.cpp"
     $exe = Join-Path $out "$name.exe"
     # -UNDEBUG keeps assert() active in optimized builds.
     $flags = @('-std=c++17', '-D_USE_MATH_DEFINES', '-O1', '-UNDEBUG', '-o', $exe)
     $flags += $include
     $flags += $source
-    if ($compiler) { & $compiler @flags } else { & python -m ziglang c++ @flags }
+    Invoke-Compiler $flags
     if ($LASTEXITCODE) { throw "$name failed to build" }
     if ($name -eq 'RenderScreens' -and $Screens) {
         $dumps = Join-Path $out 'screens'
@@ -47,11 +63,19 @@ foreach ($name in 'InstrumentChecks', 'AhrsChecks', 'MagChecks', 'CompassChecks'
         if ($LASTEXITCODE) { throw "$name failed" }
     }
 }
+# The same screens and presses as the bench build has them, a bare panel with no sensors, in a folder of its own for its recording.
+New-Item -ItemType Directory -Force (Join-Path $out 'bench') | Out-Null
+$exe = Join-Path $out 'bench/RenderScreens.exe'
+Invoke-Compiler (@('-std=c++17', '-D_USE_MATH_DEFINES', '-O1', '-UNDEBUG', '-DTH_CABIN2=0', '-o', $exe) + $include + (Join-Path $root 'tests/RenderScreens.cpp'))
+if ($LASTEXITCODE) { throw 'RenderScreens failed to build for the bench' }
+Push-Location $root
+try { & $exe } finally { Pop-Location }
+if ($LASTEXITCODE) { throw 'RenderScreens failed on the bench build' }
 # The terrain store's checksums, between the tool that writes them and the reader the panel has: a small
 # store written as before the sums and read; sealed by tools/terrain.py and read again, every sum checked and
 # every kind of damage found; and the damage that leaves, which the tool's own `verify` must refuse.
 $flags = @('-std=c++17', '-D_USE_MATH_DEFINES', '-O1', '-UNDEBUG', '-o', (Join-Path $out 'TerrainStoreChecks.exe'), (Join-Path $root 'tests/TerrainStoreChecks.cpp'))
-if ($compiler) { & $compiler @flags } else { & python -m ziglang c++ @flags }
+Invoke-Compiler $flags
 if ($LASTEXITCODE) { throw 'TerrainStoreChecks failed to build' }
 Push-Location $root
 try {
@@ -63,12 +87,12 @@ try {
     & python 'tools/terrain.py' verify '.build/terrain-checks' --jobs 1
     if ($LASTEXITCODE) { throw 'The sealed store did not verify' }
     Rename-Item '.build/terrain-checks/terrain/1/50.pk' '50.gone'
-    & python 'tools/terrain.py' verify '.build/terrain-checks' --jobs 1 *> $null
+    Invoke-Refused 'tools/terrain.py' verify '.build/terrain-checks' --jobs 1
     if (-not $LASTEXITCODE) { throw 'tools/terrain.py verify passed a store with a file lost' }
     Rename-Item '.build/terrain-checks/terrain/1/50.gone' '50.pk'
     & (Join-Path $out 'TerrainStoreChecks.exe') read '.build/terrain-checks'
     if ($LASTEXITCODE) { throw 'TerrainStoreChecks failed' }
-    & python 'tools/terrain.py' verify '.build/terrain-checks' --jobs 1 *> $null
+    Invoke-Refused 'tools/terrain.py' verify '.build/terrain-checks' --jobs 1
     if (-not $LASTEXITCODE) { throw 'tools/terrain.py verify passed a store with a changed height' }
     # The airspace store's checksum, between the tool that writes it and the reader the panel has: the stores in
     # the repository hold theirs, the file AirspaceChecks wrote and sealed in C++ is one the tool accepts, and the
@@ -76,7 +100,7 @@ try {
     & python 'tools/airspace.py' verify 'tests/data/airspace/airspace.bin' 'tests/data/toronto/airspace/airspace.bin' 'web/data/airspace.bin' '.build/airspace-checks/made/airspace/airspace.bin'
     if ($LASTEXITCODE) { throw 'An airspace store did not verify' }
     foreach ($damaged in 'nudged', 'limit', 'name', 'sum', 'dated', 'old') {
-        & python 'tools/airspace.py' verify ".build/airspace-checks/$damaged/airspace/airspace.bin" *> $null
+        Invoke-Refused 'tools/airspace.py' verify ".build/airspace-checks/$damaged/airspace/airspace.bin"
         if (-not $LASTEXITCODE) { throw "tools/airspace.py verify passed the airspace store AirspaceChecks calls $damaged" }
     }
 } finally { Pop-Location }
@@ -84,7 +108,7 @@ try {
 # It uses POSIX sockets (tools/phone/PanelServer.h), so it is built on Linux and macOS only.
 if ($IsLinux -or $IsMacOS) {
     $flags = @('-std=c++17', '-D_USE_MATH_DEFINES', '-O1', '-UNDEBUG', '-o', (Join-Path $out 'replay')) + $include + (Join-Path $root 'tools/phone/replay.cpp')
-    if ($compiler) { & $compiler @flags } else { & python -m ziglang c++ @flags }
+    Invoke-Compiler $flags
     if ($LASTEXITCODE) { throw 'replay failed to build' }
 }
 # RenderScreens recorded a simulated flight beside itself; the decoder must read every record.

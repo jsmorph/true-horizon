@@ -27,6 +27,7 @@
 //  - A ground caution carried by the director's escape past its condition (PanelAlerts::carried) is not said,
 //    as it comes or again: the ground ahead was told and is clear, and a "Caution, terrain" for clear ground
 //    would be a false call. The ground ahead again under it is a new call, said at once.
+//  - TRAFFIC is a new call for each aircraft (PanelAlerts::call), said after the phrase playing.
 //  - An alert that clears lets its phrase finish.
 // The panel's sound output runs in its own task. `playing` is whether it is still speaking.
 struct AlertVoice {
@@ -48,23 +49,29 @@ struct AlertVoice {
   PanelAlerts::Level saidLevel = PanelAlerts::None;
   bool wasPlaying = false, waiting = false;
   bool carrying = false;  // The alert as last seen was carried (PanelAlerts::carried).
+  uint32_t called = 0;    // And which call of it that was (PanelAlerts::call).
 
   // The alert to say now, or nullptr. `interrupt` says to cut off the phrase playing.
   const char* update(const char* text, PanelAlerts::Level alertLevel, bool playing, uint32_t now,
-                     bool& interrupt, bool easing = false, bool carried = false) {
+                     bool& interrupt, bool easing = false, bool carried = false, uint32_t call = 0) {
     interrupt = false;
     if (wasPlaying && !playing) endedAt = now;
     wasPlaying = playing;
-    if (!text) text = "";
+    // One that is only shown is silence: what was playing plays on.
+    if (const AlertSpec* spec = alertSpec(text); !text || (spec && spec->kind == AlertSpec::Silent)) text = "";
     // The ground ahead back under the caution an escape carried: the same banner, a new call.
     bool changed = strcmp(text, current) != 0, back = carrying && !carried && !changed;
     carrying = carried && *text;
+    // Another aircraft under the same TRAFFIC: a new call, said however soon after the last.
+    bool another = !changed && *text && call != called;
+    called = call;
+    back |= another;
     if (changed || back) {
       if (changed) snprintf(current, sizeof(current), "%s", text);
       level = alertLevel;
       waiting = false;
       if (!*current || carried) return nullptr;
-      if (level != PanelAlerts::Warning && saidWithin(current, now, cautionQuietMs)) return nullptr;
+      if (!another && level != PanelAlerts::Warning && saidWithin(current, now, cautionQuietMs)) return nullptr;
       bool caution = level == PanelAlerts::Caution;
       const AlertSpec* playingSpec = alertSpec(said);
       bool settingPlaying = level == PanelAlerts::Advisory && saidLevel == PanelAlerts::Advisory && playingSpec &&

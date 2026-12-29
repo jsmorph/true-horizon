@@ -209,7 +209,7 @@ void start() {
   started = true;
   tinyusb_enable_interface(USB_INTERFACE_MSC, TUD_MSC_DESC_LEN, loadDescriptor);
   USB.manufacturerName("True Horizon");
-  USB.productName("CrowPanel 5 panel");
+  USB.productName(TH_CABIN2 ? "Cabin unit v2" : "CrowPanel 5 panel");
   USB.begin();
   // Its stack in PSRAM: internal memory is what the SD host and the band copies run on, and
   // TinyUSB has just taken most of it. The task never writes flash, so it may live there.

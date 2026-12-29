@@ -55,6 +55,7 @@ fun Overlay() {
                     Page.Map -> MapPage()
                     Page.Approaches -> ApproachPage()
                     Page.Emergency -> EmergencyPage()
+                    Page.Traffic -> TrafficPage()
                     Page.Settings -> SettingsPage()
                     Page.Pair -> PairPage()
                     Page.Flight -> {}

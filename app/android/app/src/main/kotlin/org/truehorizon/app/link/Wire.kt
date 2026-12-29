@@ -7,7 +7,7 @@ package org.truehorizon.app.link
 import java.nio.ByteBuffer
 
 object Wire {
-    const val VERSION = 7
+    const val VERSION = 8
     const val PORT = 42086
     const val MAGIC = 0x4854
     const val HEADER = 8
@@ -52,6 +52,8 @@ object Type {
     const val Words = 11  // Panel to app, 2 a second and on change: what the panel writes on its flight display, ready to draw
     const val GroundPiece = 12  // Panel to app, while the phone wants terrain: one piece of a chunk of the terrain store, packed (TerrainCodec.h)
     const val GroundStore = 13  // Panel to app, every 2 seconds: the terrain store on the card, and how the panel is serving it to the phone
+    const val Traffic = 14  // Panel to app, 2 a second and on change: the aircraft its ADS-B receiver hears, the nearest first
+    const val Clock = 15  // Panel to app, 2 a second and on change: the timer, the time, the take-off and the time to go
     const val Ack = 16  // Panel to app: the answer to one command
     const val Pong = 17  // Panel to app: the answer to a ping, for matching the two clocks
     const val Welcome = 18  // Panel to app: the answer to a hello
@@ -116,6 +118,9 @@ object Chip {
     const val TerrainInhibit = 1 shl 11  // TERRAIN INHIBIT, in ice: the pilot's inhibit, a mode chosen
     const val LandingHere = 1 shl 12  // LANDING HERE, in ice: the pilot's forced landing, a mode chosen
     const val Driving = 1 shl 13  // DRIVING, in ice, at the top right with SIM: the panel is in a car (drivingMode), and shows no wind. Since version 7
+    const val PanelAttitude = 1 shl 14  // PANEL ATT: the pod's attitude is out and the panel's own is drawn. Since version 8
+    const val NoAttitudeBackup = 1 shl 15  // NO ATT BACKUP: the pod's attitude is drawn and the panel's own is out. Since version 8
+    const val PanelCompass = 1 shl 16  // PANEL COMPASS: the pod's compass is out and the panel's own is used. Since version 8
 }
 
 object State {
@@ -388,6 +393,7 @@ object WordsFlag {
     const val Recorder = 1 shl 5  // The recorder has something to say: an amber dot on the Menu key
     const val Gliding = 1 shl 6  // The engine is out: a tap on the altitude head opens the emergency page
     const val ViewAligning = 1 shl 7  // The attitude is there and still being found, after a restart in a turn: no horizon, `viewLine` in its tone with the working mark, `viewDetail` under it in Dim. Not a failure: no caution
+    const val LandingOffer = 1 shl 8  // LANDING HERE is offered under the alert: a ground alert, low and going down. Since version 8
 }
 
 object GpsFlag {
@@ -424,6 +430,13 @@ object Cmd {
     const val Clear = 8  // a: 0 the heading (the leg itself is kept), 1 the altitude, 2 the speed. That target is unset
     const val DirectTo = 10  // a: waypoint kind (0 point, 1 aerodrome, 2 navaid, 3 fix); text: identifier; latitude, longitude: where it is
     const val EndRoute = 11  // Stop flying the leg
+    const val PlanAdd = 12  // A waypoint into the flight plan. a: waypoint kind; b: the place it goes in at, -1 at the end; text, latitude, longitude: which. Since version 8
+    const val PlanMove = 13  // a: which waypoint of the plan; b: -1 earlier, 1 later; text: its identifier, so that a plan changed meanwhile is not touched
+    const val PlanRemove = 14  // a: which; text: its identifier
+    const val PlanClear = 15  // The whole plan
+    const val PlanReverse = 16  // The plan, last waypoint first
+    const val PlanFly = 17  // Fly the plan from its top
+    const val PlanDirect = 18  // Direct to a waypoint of the plan, and on along it. a: which; text: its identifier
     const val FlyApproach = 20  // text: aerodrome; a: approach number in its block; b: join choice, -1 for the usual one; x: the approach's final course, as a check
     const val GoAround = 21
     const val StopApproach = 22
@@ -441,8 +454,40 @@ object Cmd {
     const val ShowTelemetry = 52  // a: 1 or 0
     const val ShowRibbon = 53  // Retired: was the course ribbon's switch, gone on 12 December 2026. Ignored; not to be used again
     const val MarkLog = 60  // Put a mark in the blackbox
+    const val Timer = 61  // The clock's timer. a: 0 start or stop, 1 back to nothing. Since version 8
+    const val PutAway = 62  // a: 0 the advisory on the banner, b: its Flight.alertSerial; 1 the airspace told of. Since version 8
+    const val LandHere = 63  // The forced landing is here: the ground alerts keep quiet. Only while it is offered (WordsFlag.LandingOffer). Since version 8
+    const val EndMode = 64  // a: the mode to end, by its Chip bit: TerrainInhibit, LandingHere or Driving. Since version 8
     const val PackOpen = 70  // a: one of PackKind. b: a number of the phone's own choosing, new for each PackOpen, which the panel's signed Pack carries back in `opener`; its lowest bit set asks for the file to be read through again though its hash is known. Get that file of the card ready to fetch. Sent again for a pack that is open, it changes `opener` and nothing else. Refused while flying
     const val PackClose = 71  // a: one of PackKind. The fetch is over
+}
+
+object TrafficFlag {
+    const val Shown = 1 shl 0  // The traffic chip is drawn
+    const val Count = 1 shl 1  // `heard` is written on it
+    const val Answers = 1 shl 2  // A receiver answers
+}
+
+object CraftFlag {
+    const val Placed = 1 shl 0  // It has sent where it is: latitude, longitude, nm and bearing are set as far as they are known
+    const val Airborne = 1 shl 1
+    const val Near = 1 shl 2  // Within 5 NM and 1,200 ft: its symbol is filled
+    const val Alerted = 1 shl 3  // It comes too close: TRAFFIC is for it, or could be
+    const val Level = 1 shl 4  // Within 2,700 ft of our height, or neither is known. The others are drawn fainter
+    const val Climbing = 1 shl 5  // Faster than 500 ft a minute
+    const val Descending = 1 shl 6  // Faster than 500 ft a minute
+    const val Resolution = 1 shl 7  // It says its TCAS is telling it to climb or descend
+    const val Ident = 1 shl 8  // It is squawking ident
+    const val Military = 1 shl 9
+    const val Lost = 1 shl 10  // Heard no more
+}
+
+object ClockFlag {
+    const val TimerRunning = 1 shl 0
+    const val Utc = 1 shl 1  // The receiver has given the time
+    const val Takeoff = 1 shl 2  // A take-off is known
+    const val Flying = 1 shl 3  // Not landed since: `flightMs` runs
+    const val Leg = 1 shl 4  // Something is flown, so an arrival is dashed and not N/A when it is not known
 }
 
 object PackKind {
@@ -501,25 +546,145 @@ object Pick {
 }
 
 class PlanPoint {
-    companion object { const val SIZE = 16 }
+    companion object { const val SIZE = 40 }
     @JvmField var ident: String = ""  // Identifier
     private val identRaw = ByteArray(8)
     @JvmField var latitude: Int = 0  // 1e-7 deg
     @JvmField var longitude: Int = 0  // 1e-7 deg
+    @JvmField var kind: Int = 0  // 0 point, 1 aerodrome, 2 navaid, 3 fix
+    @JvmField var legNm10: Int = 0  // 0.1 NM · The leg that ends here. 0 for the first
+    @JvmField var name: String = ""  // Cut to fit
+    private val nameRaw = ByteArray(20)
     fun read(buf: ByteBuffer, at: Int) {
         ident = text(buf, at + 0, identRaw, ident)
         latitude = buf.getInt(at + 8)
         longitude = buf.getInt(at + 12)
+        kind = (buf.get(at + 16).toInt() and 0xff)
+        legNm10 = (buf.getShort(at + 18).toInt() and 0xffff)
+        name = text(buf, at + 20, nameRaw, name)
     }
     fun write(buf: ByteBuffer, at: Int) {
         putText(buf, at + 0, 8, ident)
         buf.putInt(at + 8, latitude)
         buf.putInt(at + 12, longitude)
+        buf.put(at + 16, kind.toByte())
+        buf.putShort(at + 18, legNm10.toShort())
+        putText(buf, at + 20, 20, name)
     }
     fun dump(sb: StringBuilder, prefix: String = "") {
         sb.append(prefix).append("ident=\"").append(ident).append("\"\n")
         sb.append(prefix).append("latitude=").append(latitude).append('\n')
         sb.append(prefix).append("longitude=").append(longitude).append('\n')
+        sb.append(prefix).append("kind=").append(kind).append('\n')
+        sb.append(prefix).append("legNm10=").append(legNm10).append('\n')
+        sb.append(prefix).append("name=\"").append(name).append("\"\n")
+    }
+}
+
+class Craft {
+    companion object { const val SIZE = 64 }
+    @JvmField var icao: Long = 0L  // Its 24-bit address
+    @JvmField var latitude: Int = 0  // 1e-7 deg · By now: carried on from its last report along its track
+    @JvmField var longitude: Int = 0  // 1e-7 deg
+    @JvmField var altitudeFt: Int = 0  // ft · Pressure altitude, as transponders send it. -2147483648 when it has sent none
+    @JvmField var relativeFt: Float = 0f  // ft · Its height less ours. Not a number when either is not known
+    @JvmField var nm: Float = 0f  // NM · From us. Not a number without a position of ours or its own
+    @JvmField var bearing: Float = 0f  // deg true · From us
+    @JvmField var track: Int = 0  // deg true · -1 when it has not said
+    @JvmField var speedKt: Int = 0  // kt · Over the ground. -1 when it has not said
+    @JvmField var rateFpm: Int = 0  // ft/min · -32768 when it has not said
+    @JvmField var squawk: Int = 0  // As the four octal digits' value. 65535 when it has not said
+    @JvmField var flags: Int = 0  // CraftFlag
+    @JvmField var category: Int = 0  // The ADS-B emitter category, as the receiver numbers it
+    @JvmField var clock: Int = 0  // Where to look: the hour from the nose, 1 to 12. 0 without a heading or a track
+    @JvmField var heardS: Int = 0  // s · Since it was last heard
+    @JvmField var placedS: Int = 0  // s · Since its position last moved
+    @JvmField var accuracyM: Int = 0  // m · What it says of its position. 0 not given
+    @JvmField var signalDbm: Int = 0  // dBm · 0 for none yet
+    @JvmField var frames: Int = 0  // Good frames from it in the last second
+    @JvmField var passNm10: Int = 0  // 0.1 NM · How near it will come, both going on as they are now: set while `passS` is 1 to 65532
+    @JvmField var passS: Int = 0  // s · Until then. 0 it is going away, 65533 not for 20 minutes, 65534 it keeps its distance, 65535 it cannot be said
+    @JvmField var gpsAltitude25: Int = 0  // 25 ft · Its altitude by GPS. -32768 when it has sent none
+    @JvmField var version: Int = 0  // Of ADS-B, 255 when it has not said
+    @JvmField var call: String = ""  // Its call sign. Empty: it has sent none, and it is named by its address
+    private val callRaw = ByteArray(8)
+    fun read(buf: ByteBuffer, at: Int) {
+        icao = (buf.getInt(at + 0).toLong() and 0xffffffffL)
+        latitude = buf.getInt(at + 4)
+        longitude = buf.getInt(at + 8)
+        altitudeFt = buf.getInt(at + 12)
+        relativeFt = buf.getFloat(at + 16)
+        nm = buf.getFloat(at + 20)
+        bearing = buf.getFloat(at + 24)
+        track = buf.getShort(at + 28).toInt()
+        speedKt = buf.getShort(at + 30).toInt()
+        rateFpm = buf.getShort(at + 32).toInt()
+        squawk = (buf.getShort(at + 34).toInt() and 0xffff)
+        flags = (buf.getShort(at + 36).toInt() and 0xffff)
+        category = (buf.get(at + 38).toInt() and 0xff)
+        clock = (buf.get(at + 39).toInt() and 0xff)
+        heardS = (buf.getShort(at + 40).toInt() and 0xffff)
+        placedS = (buf.getShort(at + 42).toInt() and 0xffff)
+        accuracyM = (buf.getShort(at + 44).toInt() and 0xffff)
+        signalDbm = buf.get(at + 46).toInt()
+        frames = (buf.get(at + 47).toInt() and 0xff)
+        passNm10 = (buf.getShort(at + 48).toInt() and 0xffff)
+        passS = (buf.getShort(at + 50).toInt() and 0xffff)
+        gpsAltitude25 = buf.getShort(at + 52).toInt()
+        version = (buf.get(at + 54).toInt() and 0xff)
+        call = text(buf, at + 56, callRaw, call)
+    }
+    fun write(buf: ByteBuffer, at: Int) {
+        buf.putInt(at + 0, icao.toInt())
+        buf.putInt(at + 4, latitude)
+        buf.putInt(at + 8, longitude)
+        buf.putInt(at + 12, altitudeFt)
+        buf.putFloat(at + 16, relativeFt)
+        buf.putFloat(at + 20, nm)
+        buf.putFloat(at + 24, bearing)
+        buf.putShort(at + 28, track.toShort())
+        buf.putShort(at + 30, speedKt.toShort())
+        buf.putShort(at + 32, rateFpm.toShort())
+        buf.putShort(at + 34, squawk.toShort())
+        buf.putShort(at + 36, flags.toShort())
+        buf.put(at + 38, category.toByte())
+        buf.put(at + 39, clock.toByte())
+        buf.putShort(at + 40, heardS.toShort())
+        buf.putShort(at + 42, placedS.toShort())
+        buf.putShort(at + 44, accuracyM.toShort())
+        buf.put(at + 46, signalDbm.toByte())
+        buf.put(at + 47, frames.toByte())
+        buf.putShort(at + 48, passNm10.toShort())
+        buf.putShort(at + 50, passS.toShort())
+        buf.putShort(at + 52, gpsAltitude25.toShort())
+        buf.put(at + 54, version.toByte())
+        putText(buf, at + 56, 8, call)
+    }
+    fun dump(sb: StringBuilder, prefix: String = "") {
+        sb.append(prefix).append("icao=").append(icao).append('\n')
+        sb.append(prefix).append("latitude=").append(latitude).append('\n')
+        sb.append(prefix).append("longitude=").append(longitude).append('\n')
+        sb.append(prefix).append("altitudeFt=").append(altitudeFt).append('\n')
+        sb.append(prefix).append("relativeFt=").append(hex8(java.lang.Float.floatToRawIntBits(relativeFt))).append('\n')
+        sb.append(prefix).append("nm=").append(hex8(java.lang.Float.floatToRawIntBits(nm))).append('\n')
+        sb.append(prefix).append("bearing=").append(hex8(java.lang.Float.floatToRawIntBits(bearing))).append('\n')
+        sb.append(prefix).append("track=").append(track).append('\n')
+        sb.append(prefix).append("speedKt=").append(speedKt).append('\n')
+        sb.append(prefix).append("rateFpm=").append(rateFpm).append('\n')
+        sb.append(prefix).append("squawk=").append(squawk).append('\n')
+        sb.append(prefix).append("flags=").append(flags).append('\n')
+        sb.append(prefix).append("category=").append(category).append('\n')
+        sb.append(prefix).append("clock=").append(clock).append('\n')
+        sb.append(prefix).append("heardS=").append(heardS).append('\n')
+        sb.append(prefix).append("placedS=").append(placedS).append('\n')
+        sb.append(prefix).append("accuracyM=").append(accuracyM).append('\n')
+        sb.append(prefix).append("signalDbm=").append(signalDbm).append('\n')
+        sb.append(prefix).append("frames=").append(frames).append('\n')
+        sb.append(prefix).append("passNm10=").append(passNm10).append('\n')
+        sb.append(prefix).append("passS=").append(passS).append('\n')
+        sb.append(prefix).append("gpsAltitude25=").append(gpsAltitude25).append('\n')
+        sb.append(prefix).append("version=").append(version).append('\n')
+        sb.append(prefix).append("call=\"").append(call).append("\"\n")
     }
 }
 
@@ -717,7 +882,7 @@ class ProcedureStep {
 /** 50 a second. Signed. Each reading has a bit in `valid`; a reading whose bit is clear must not be shown. */
 class Flight {
     @JvmField var sequence: Int = 0
-    companion object { const val SIZE = 356; const val TYPE = Type.Flight }
+    companion object { const val SIZE = 368; const val TYPE = Type.Flight }
     @JvmField var panelMs: Long = 0L  // ms · The panel's clock when this was sent
     @JvmField var frameMs: Long = 0L  // ms · The panel's clock when the slow readings were settled (its last frame)
     @JvmField var valid: Int = 0  // Valid · Which readings are real. The panel's own decisions for its dashes
@@ -843,132 +1008,136 @@ class Flight {
     @JvmField var ringKind: Int = 0  // Ring · The newest ring from the box. NoRing when none is being drawn
     @JvmField var ringShow: Int = 0  // 0..255 · The ring's strength, before it fades with its age. Escape: full for the first 1.3 s of the escape, whatever else, then 1 - boxLit, so the rings stop as the marker is held in the box. Green: full
     @JvmField var headGlow: Int = 0  // HeadGlow · The head whose target was just set on the panel: by one of its keys, or by an escape that ended and left what was flown selected. A command from the phone starts none
+    @JvmField var gpsTurnRate: Float = 0f  // deg/s · With no attitude: the turn by the GPS track, right positive, 0 while there is none worth a word. Not a number when it is not known, and then the turn indicator is not drawn
+    @JvmField var gpsTurnBank: Float = 0f  // deg · The bank a coordinated turn like it has, right positive
     @JvmField val mac = ByteArray(8)  // Signature, under the session's key: the message is dropped without it
     fun read(buf: ByteBuffer, at: Int) {
         sequence = buf.getShort(at + 4).toInt() and 0xffff
         panelMs = (buf.getInt(at + 8).toLong() and 0xffffffffL)
         frameMs = (buf.getInt(at + 12).toLong() and 0xffffffffL)
         valid = buf.getInt(at + 16)
-        chips = (buf.getShort(at + 20).toInt() and 0xffff)
-        state = (buf.getShort(at + 22).toInt() and 0xffff)
-        ageAttitude = (buf.getShort(at + 24).toInt() and 0xffff)
-        ageAir = (buf.getShort(at + 26).toInt() and 0xffff)
-        ageAltitude = (buf.getShort(at + 28).toInt() and 0xffff)
-        ageGps = (buf.getShort(at + 30).toInt() and 0xffff)
-        ageHeight = (buf.getShort(at + 32).toInt() and 0xffff)
-        ageLoad = (buf.getShort(at + 34).toInt() and 0xffff)
-        bank = buf.getFloat(at + 36)
-        pitch = buf.getFloat(at + 40)
-        bankRate = buf.getFloat(at + 44)
-        pitchRate = buf.getFloat(at + 48)
-        turnRate = buf.getFloat(at + 52)
-        slipDeg = buf.getFloat(at + 56)
-        load = buf.getFloat(at + 60)
-        heading = buf.getFloat(at + 64)
-        trueHeading = buf.getFloat(at + 68)
-        headingLegend = buf.getShort(at + 72).toInt()
-        headingSource = (buf.get(at + 74).toInt() and 0xff)
-        loadRange = (buf.get(at + 75).toInt() and 0xff)
-        turnCueRate = buf.getFloat(at + 76)
-        turnFigure = buf.getFloat(at + 80)
-        turnWanted = buf.getFloat(at + 84)
-        turnPresence = (buf.get(at + 88).toInt() and 0xff)
-        turnStandardLit = (buf.get(at + 89).toInt() and 0xff)
-        turnZone = (buf.get(at + 90).toInt() and 0xff)
-        turnFlags = (buf.get(at + 91).toInt() and 0xff)
-        turnWantedShow = (buf.get(at + 92).toInt() and 0xff)
-        airTemp = (buf.get(at + 93).toInt() and 0xff)
-        outsideAirC10 = buf.getShort(at + 94).toInt()
-        iasKt = buf.getFloat(at + 96)
-        tasKt = buf.getFloat(at + 100)
-        altFt = buf.getFloat(at + 104)
-        vsFpm = buf.getFloat(at + 108)
-        baro = (buf.getShort(at + 112).toInt() and 0xffff)
-        baroSuggested = (buf.getShort(at + 114).toInt() and 0xffff)
-        altitudeSource = (buf.get(at + 116).toInt() and 0xff)
-        heightSource = (buf.get(at + 117).toInt() and 0xff)
-        refRotate = (buf.get(at + 118).toInt() and 0xff)
-        refClimb = (buf.get(at + 119).toInt() and 0xff)
-        refApproach = (buf.get(at + 120).toInt() and 0xff)
-        fixType = (buf.get(at + 121).toInt() and 0xff)
-        satellites = (buf.get(at + 122).toInt() and 0xff)
-        placeSource = (buf.get(at + 123).toInt() and 0xff)
-        heightFt = buf.getFloat(at + 124)
-        iasWord = text(buf, at + 128, iasWordRaw, iasWord)
-        heightWord = text(buf, at + 138, heightWordRaw, heightWord)
-        latitude = buf.getInt(at + 148)
-        longitude = buf.getInt(at + 152)
-        placeLatitude = buf.getInt(at + 156)
-        placeLongitude = buf.getInt(at + 160)
-        placeUncertaintyNm = buf.getFloat(at + 164)
-        gpsAltFt = buf.getFloat(at + 168)
-        gsKt = buf.getFloat(at + 172)
-        track = buf.getFloat(at + 176)
-        courseTrue = buf.getFloat(at + 180)
-        courseKt = buf.getFloat(at + 184)
-        year = (buf.getShort(at + 188).toInt() and 0xffff)
-        month = (buf.get(at + 190).toInt() and 0xff)
-        day = (buf.get(at + 191).toInt() and 0xff)
-        hour = (buf.get(at + 192).toInt() and 0xff)
-        minute = (buf.get(at + 193).toInt() and 0xff)
-        second = (buf.get(at + 194).toInt() and 0xff)
-        humidity = (buf.get(at + 195).toInt() and 0xff)
-        viewLatitude = buf.getInt(at + 196)
-        viewLongitude = buf.getInt(at + 200)
-        viewAltitudeM = buf.getFloat(at + 204)
-        windNorthKt = buf.getFloat(at + 208)
-        windEastKt = buf.getFloat(at + 212)
-        drift = buf.getFloat(at + 216)
-        bearingView = buf.getFloat(at + 220)
-        alertLevel = (buf.get(at + 224).toInt() and 0xff)
-        alertTerrain = (buf.get(at + 225).toInt() and 0xff)
-        alertCue = (buf.get(at + 226).toInt() and 0xff)
-        alertSerial = (buf.get(at + 227).toInt() and 0xff)
-        alertAge = (buf.getShort(at + 228).toInt() and 0xffff)
-        fdFlags = (buf.getShort(at + 230).toInt() and 0xffff)
-        alertText = text(buf, at + 232, alertTextRaw, alertText)
-        fdLateral = (buf.get(at + 256).toInt() and 0xff)
-        fdVertical = (buf.get(at + 257).toInt() and 0xff)
-        fdEscape = (buf.get(at + 258).toInt() and 0xff)
-        fdEscapeSide = buf.get(at + 259).toInt()
-        fdPower = (buf.get(at + 260).toInt() and 0xff)
-        fdPresence = (buf.get(at + 261).toInt() and 0xff)
-        boxEscape = (buf.get(at + 262).toInt() and 0xff)
-        boxUrgent = (buf.get(at + 263).toInt() and 0xff)
-        headingLit = (buf.get(at + 264).toInt() and 0xff)
-        altitudeLit = (buf.get(at + 265).toInt() and 0xff)
-        tunnelLit = (buf.get(at + 266).toInt() and 0xff)
-        tunnelShow = (buf.get(at + 267).toInt() and 0xff)
-        selectedHeading = buf.getFloat(at + 268)
-        selectedAltitude = buf.getInt(at + 272)
-        selectedRate = (buf.getShort(at + 276).toInt() and 0xffff)
-        selectedSpeed = (buf.getShort(at + 278).toInt() and 0xffff)
-        bankTarget = buf.getFloat(at + 280)
-        pitchTarget = buf.getFloat(at + 284)
-        rateTarget = buf.getFloat(at + 288)
-        speedTarget = buf.getFloat(at + 292)
-        headingCorrection = buf.getFloat(at + 296)
-        escapeHeading = buf.getFloat(at + 300)
-        dockBank = buf.getFloat(at + 304)
-        dockPitch = buf.getFloat(at + 308)
-        heldSeconds = buf.getFloat(at + 312)
-        tunnelRightM = buf.getFloat(at + 316)
-        tunnelAboveM = buf.getFloat(at + 320)
-        speedLit = (buf.get(at + 324).toInt() and 0xff)
-        heldLinked = (buf.get(at + 325).toInt() and 0xff)
-        heldMoments = (buf.get(at + 326).toInt() and 0xff)
-        boxUpset = (buf.get(at + 327).toInt() and 0xff)
-        speedTrendKt = buf.getFloat(at + 328)
-        speedTrendTone = (buf.get(at + 332).toInt() and 0xff)
-        boxLit = (buf.get(at + 333).toInt() and 0xff)
-        boxNear = (buf.get(at + 334).toInt() and 0xff)
-        escapeAge = (buf.getInt(at + 336).toLong() and 0xffffffffL)
-        ringAge = (buf.getShort(at + 340).toInt() and 0xffff)
-        headGlowAge = (buf.getShort(at + 342).toInt() and 0xffff)
-        ringKind = (buf.get(at + 344).toInt() and 0xff)
-        ringShow = (buf.get(at + 345).toInt() and 0xff)
-        headGlow = (buf.get(at + 346).toInt() and 0xff)
-        for (i in 0 until 8) mac[i] = buf.get(at + 348 + i)
+        chips = buf.getInt(at + 20)
+        state = (buf.getShort(at + 24).toInt() and 0xffff)
+        ageAttitude = (buf.getShort(at + 28).toInt() and 0xffff)
+        ageAir = (buf.getShort(at + 30).toInt() and 0xffff)
+        ageAltitude = (buf.getShort(at + 32).toInt() and 0xffff)
+        ageGps = (buf.getShort(at + 34).toInt() and 0xffff)
+        ageHeight = (buf.getShort(at + 36).toInt() and 0xffff)
+        ageLoad = (buf.getShort(at + 38).toInt() and 0xffff)
+        bank = buf.getFloat(at + 40)
+        pitch = buf.getFloat(at + 44)
+        bankRate = buf.getFloat(at + 48)
+        pitchRate = buf.getFloat(at + 52)
+        turnRate = buf.getFloat(at + 56)
+        slipDeg = buf.getFloat(at + 60)
+        load = buf.getFloat(at + 64)
+        heading = buf.getFloat(at + 68)
+        trueHeading = buf.getFloat(at + 72)
+        headingLegend = buf.getShort(at + 76).toInt()
+        headingSource = (buf.get(at + 78).toInt() and 0xff)
+        loadRange = (buf.get(at + 79).toInt() and 0xff)
+        turnCueRate = buf.getFloat(at + 80)
+        turnFigure = buf.getFloat(at + 84)
+        turnWanted = buf.getFloat(at + 88)
+        turnPresence = (buf.get(at + 92).toInt() and 0xff)
+        turnStandardLit = (buf.get(at + 93).toInt() and 0xff)
+        turnZone = (buf.get(at + 94).toInt() and 0xff)
+        turnFlags = (buf.get(at + 95).toInt() and 0xff)
+        turnWantedShow = (buf.get(at + 96).toInt() and 0xff)
+        airTemp = (buf.get(at + 97).toInt() and 0xff)
+        outsideAirC10 = buf.getShort(at + 98).toInt()
+        iasKt = buf.getFloat(at + 100)
+        tasKt = buf.getFloat(at + 104)
+        altFt = buf.getFloat(at + 108)
+        vsFpm = buf.getFloat(at + 112)
+        baro = (buf.getShort(at + 116).toInt() and 0xffff)
+        baroSuggested = (buf.getShort(at + 118).toInt() and 0xffff)
+        altitudeSource = (buf.get(at + 120).toInt() and 0xff)
+        heightSource = (buf.get(at + 121).toInt() and 0xff)
+        refRotate = (buf.get(at + 122).toInt() and 0xff)
+        refClimb = (buf.get(at + 123).toInt() and 0xff)
+        refApproach = (buf.get(at + 124).toInt() and 0xff)
+        fixType = (buf.get(at + 125).toInt() and 0xff)
+        satellites = (buf.get(at + 126).toInt() and 0xff)
+        placeSource = (buf.get(at + 127).toInt() and 0xff)
+        heightFt = buf.getFloat(at + 128)
+        iasWord = text(buf, at + 132, iasWordRaw, iasWord)
+        heightWord = text(buf, at + 142, heightWordRaw, heightWord)
+        latitude = buf.getInt(at + 152)
+        longitude = buf.getInt(at + 156)
+        placeLatitude = buf.getInt(at + 160)
+        placeLongitude = buf.getInt(at + 164)
+        placeUncertaintyNm = buf.getFloat(at + 168)
+        gpsAltFt = buf.getFloat(at + 172)
+        gsKt = buf.getFloat(at + 176)
+        track = buf.getFloat(at + 180)
+        courseTrue = buf.getFloat(at + 184)
+        courseKt = buf.getFloat(at + 188)
+        year = (buf.getShort(at + 192).toInt() and 0xffff)
+        month = (buf.get(at + 194).toInt() and 0xff)
+        day = (buf.get(at + 195).toInt() and 0xff)
+        hour = (buf.get(at + 196).toInt() and 0xff)
+        minute = (buf.get(at + 197).toInt() and 0xff)
+        second = (buf.get(at + 198).toInt() and 0xff)
+        humidity = (buf.get(at + 199).toInt() and 0xff)
+        viewLatitude = buf.getInt(at + 200)
+        viewLongitude = buf.getInt(at + 204)
+        viewAltitudeM = buf.getFloat(at + 208)
+        windNorthKt = buf.getFloat(at + 212)
+        windEastKt = buf.getFloat(at + 216)
+        drift = buf.getFloat(at + 220)
+        bearingView = buf.getFloat(at + 224)
+        alertLevel = (buf.get(at + 228).toInt() and 0xff)
+        alertTerrain = (buf.get(at + 229).toInt() and 0xff)
+        alertCue = (buf.get(at + 230).toInt() and 0xff)
+        alertSerial = (buf.get(at + 231).toInt() and 0xff)
+        alertAge = (buf.getShort(at + 232).toInt() and 0xffff)
+        fdFlags = (buf.getShort(at + 234).toInt() and 0xffff)
+        alertText = text(buf, at + 236, alertTextRaw, alertText)
+        fdLateral = (buf.get(at + 260).toInt() and 0xff)
+        fdVertical = (buf.get(at + 261).toInt() and 0xff)
+        fdEscape = (buf.get(at + 262).toInt() and 0xff)
+        fdEscapeSide = buf.get(at + 263).toInt()
+        fdPower = (buf.get(at + 264).toInt() and 0xff)
+        fdPresence = (buf.get(at + 265).toInt() and 0xff)
+        boxEscape = (buf.get(at + 266).toInt() and 0xff)
+        boxUrgent = (buf.get(at + 267).toInt() and 0xff)
+        headingLit = (buf.get(at + 268).toInt() and 0xff)
+        altitudeLit = (buf.get(at + 269).toInt() and 0xff)
+        tunnelLit = (buf.get(at + 270).toInt() and 0xff)
+        tunnelShow = (buf.get(at + 271).toInt() and 0xff)
+        selectedHeading = buf.getFloat(at + 272)
+        selectedAltitude = buf.getInt(at + 276)
+        selectedRate = (buf.getShort(at + 280).toInt() and 0xffff)
+        selectedSpeed = (buf.getShort(at + 282).toInt() and 0xffff)
+        bankTarget = buf.getFloat(at + 284)
+        pitchTarget = buf.getFloat(at + 288)
+        rateTarget = buf.getFloat(at + 292)
+        speedTarget = buf.getFloat(at + 296)
+        headingCorrection = buf.getFloat(at + 300)
+        escapeHeading = buf.getFloat(at + 304)
+        dockBank = buf.getFloat(at + 308)
+        dockPitch = buf.getFloat(at + 312)
+        heldSeconds = buf.getFloat(at + 316)
+        tunnelRightM = buf.getFloat(at + 320)
+        tunnelAboveM = buf.getFloat(at + 324)
+        speedLit = (buf.get(at + 328).toInt() and 0xff)
+        heldLinked = (buf.get(at + 329).toInt() and 0xff)
+        heldMoments = (buf.get(at + 330).toInt() and 0xff)
+        boxUpset = (buf.get(at + 331).toInt() and 0xff)
+        speedTrendKt = buf.getFloat(at + 332)
+        speedTrendTone = (buf.get(at + 336).toInt() and 0xff)
+        boxLit = (buf.get(at + 337).toInt() and 0xff)
+        boxNear = (buf.get(at + 338).toInt() and 0xff)
+        escapeAge = (buf.getInt(at + 340).toLong() and 0xffffffffL)
+        ringAge = (buf.getShort(at + 344).toInt() and 0xffff)
+        headGlowAge = (buf.getShort(at + 346).toInt() and 0xffff)
+        ringKind = (buf.get(at + 348).toInt() and 0xff)
+        ringShow = (buf.get(at + 349).toInt() and 0xff)
+        headGlow = (buf.get(at + 350).toInt() and 0xff)
+        gpsTurnRate = buf.getFloat(at + 352)
+        gpsTurnBank = buf.getFloat(at + 356)
+        for (i in 0 until 8) mac[i] = buf.get(at + 360 + i)
     }
     fun write(buf: ByteBuffer, at: Int) {
         buf.putShort(at, Wire.MAGIC.toShort()); buf.put(at + 2, Wire.VERSION.toByte()); buf.put(at + 3, Type.Flight.toByte())
@@ -976,126 +1145,128 @@ class Flight {
         buf.putInt(at + 8, panelMs.toInt())
         buf.putInt(at + 12, frameMs.toInt())
         buf.putInt(at + 16, valid)
-        buf.putShort(at + 20, chips.toShort())
-        buf.putShort(at + 22, state.toShort())
-        buf.putShort(at + 24, ageAttitude.toShort())
-        buf.putShort(at + 26, ageAir.toShort())
-        buf.putShort(at + 28, ageAltitude.toShort())
-        buf.putShort(at + 30, ageGps.toShort())
-        buf.putShort(at + 32, ageHeight.toShort())
-        buf.putShort(at + 34, ageLoad.toShort())
-        buf.putFloat(at + 36, bank)
-        buf.putFloat(at + 40, pitch)
-        buf.putFloat(at + 44, bankRate)
-        buf.putFloat(at + 48, pitchRate)
-        buf.putFloat(at + 52, turnRate)
-        buf.putFloat(at + 56, slipDeg)
-        buf.putFloat(at + 60, load)
-        buf.putFloat(at + 64, heading)
-        buf.putFloat(at + 68, trueHeading)
-        buf.putShort(at + 72, headingLegend.toShort())
-        buf.put(at + 74, headingSource.toByte())
-        buf.put(at + 75, loadRange.toByte())
-        buf.putFloat(at + 76, turnCueRate)
-        buf.putFloat(at + 80, turnFigure)
-        buf.putFloat(at + 84, turnWanted)
-        buf.put(at + 88, turnPresence.toByte())
-        buf.put(at + 89, turnStandardLit.toByte())
-        buf.put(at + 90, turnZone.toByte())
-        buf.put(at + 91, turnFlags.toByte())
-        buf.put(at + 92, turnWantedShow.toByte())
-        buf.put(at + 93, airTemp.toByte())
-        buf.putShort(at + 94, outsideAirC10.toShort())
-        buf.putFloat(at + 96, iasKt)
-        buf.putFloat(at + 100, tasKt)
-        buf.putFloat(at + 104, altFt)
-        buf.putFloat(at + 108, vsFpm)
-        buf.putShort(at + 112, baro.toShort())
-        buf.putShort(at + 114, baroSuggested.toShort())
-        buf.put(at + 116, altitudeSource.toByte())
-        buf.put(at + 117, heightSource.toByte())
-        buf.put(at + 118, refRotate.toByte())
-        buf.put(at + 119, refClimb.toByte())
-        buf.put(at + 120, refApproach.toByte())
-        buf.put(at + 121, fixType.toByte())
-        buf.put(at + 122, satellites.toByte())
-        buf.put(at + 123, placeSource.toByte())
-        buf.putFloat(at + 124, heightFt)
-        putText(buf, at + 128, 10, iasWord)
-        putText(buf, at + 138, 10, heightWord)
-        buf.putInt(at + 148, latitude)
-        buf.putInt(at + 152, longitude)
-        buf.putInt(at + 156, placeLatitude)
-        buf.putInt(at + 160, placeLongitude)
-        buf.putFloat(at + 164, placeUncertaintyNm)
-        buf.putFloat(at + 168, gpsAltFt)
-        buf.putFloat(at + 172, gsKt)
-        buf.putFloat(at + 176, track)
-        buf.putFloat(at + 180, courseTrue)
-        buf.putFloat(at + 184, courseKt)
-        buf.putShort(at + 188, year.toShort())
-        buf.put(at + 190, month.toByte())
-        buf.put(at + 191, day.toByte())
-        buf.put(at + 192, hour.toByte())
-        buf.put(at + 193, minute.toByte())
-        buf.put(at + 194, second.toByte())
-        buf.put(at + 195, humidity.toByte())
-        buf.putInt(at + 196, viewLatitude)
-        buf.putInt(at + 200, viewLongitude)
-        buf.putFloat(at + 204, viewAltitudeM)
-        buf.putFloat(at + 208, windNorthKt)
-        buf.putFloat(at + 212, windEastKt)
-        buf.putFloat(at + 216, drift)
-        buf.putFloat(at + 220, bearingView)
-        buf.put(at + 224, alertLevel.toByte())
-        buf.put(at + 225, alertTerrain.toByte())
-        buf.put(at + 226, alertCue.toByte())
-        buf.put(at + 227, alertSerial.toByte())
-        buf.putShort(at + 228, alertAge.toShort())
-        buf.putShort(at + 230, fdFlags.toShort())
-        putText(buf, at + 232, 24, alertText)
-        buf.put(at + 256, fdLateral.toByte())
-        buf.put(at + 257, fdVertical.toByte())
-        buf.put(at + 258, fdEscape.toByte())
-        buf.put(at + 259, fdEscapeSide.toByte())
-        buf.put(at + 260, fdPower.toByte())
-        buf.put(at + 261, fdPresence.toByte())
-        buf.put(at + 262, boxEscape.toByte())
-        buf.put(at + 263, boxUrgent.toByte())
-        buf.put(at + 264, headingLit.toByte())
-        buf.put(at + 265, altitudeLit.toByte())
-        buf.put(at + 266, tunnelLit.toByte())
-        buf.put(at + 267, tunnelShow.toByte())
-        buf.putFloat(at + 268, selectedHeading)
-        buf.putInt(at + 272, selectedAltitude)
-        buf.putShort(at + 276, selectedRate.toShort())
-        buf.putShort(at + 278, selectedSpeed.toShort())
-        buf.putFloat(at + 280, bankTarget)
-        buf.putFloat(at + 284, pitchTarget)
-        buf.putFloat(at + 288, rateTarget)
-        buf.putFloat(at + 292, speedTarget)
-        buf.putFloat(at + 296, headingCorrection)
-        buf.putFloat(at + 300, escapeHeading)
-        buf.putFloat(at + 304, dockBank)
-        buf.putFloat(at + 308, dockPitch)
-        buf.putFloat(at + 312, heldSeconds)
-        buf.putFloat(at + 316, tunnelRightM)
-        buf.putFloat(at + 320, tunnelAboveM)
-        buf.put(at + 324, speedLit.toByte())
-        buf.put(at + 325, heldLinked.toByte())
-        buf.put(at + 326, heldMoments.toByte())
-        buf.put(at + 327, boxUpset.toByte())
-        buf.putFloat(at + 328, speedTrendKt)
-        buf.put(at + 332, speedTrendTone.toByte())
-        buf.put(at + 333, boxLit.toByte())
-        buf.put(at + 334, boxNear.toByte())
-        buf.putInt(at + 336, escapeAge.toInt())
-        buf.putShort(at + 340, ringAge.toShort())
-        buf.putShort(at + 342, headGlowAge.toShort())
-        buf.put(at + 344, ringKind.toByte())
-        buf.put(at + 345, ringShow.toByte())
-        buf.put(at + 346, headGlow.toByte())
-        for (i in 0 until 8) buf.put(at + 348 + i, mac[i])
+        buf.putInt(at + 20, chips)
+        buf.putShort(at + 24, state.toShort())
+        buf.putShort(at + 28, ageAttitude.toShort())
+        buf.putShort(at + 30, ageAir.toShort())
+        buf.putShort(at + 32, ageAltitude.toShort())
+        buf.putShort(at + 34, ageGps.toShort())
+        buf.putShort(at + 36, ageHeight.toShort())
+        buf.putShort(at + 38, ageLoad.toShort())
+        buf.putFloat(at + 40, bank)
+        buf.putFloat(at + 44, pitch)
+        buf.putFloat(at + 48, bankRate)
+        buf.putFloat(at + 52, pitchRate)
+        buf.putFloat(at + 56, turnRate)
+        buf.putFloat(at + 60, slipDeg)
+        buf.putFloat(at + 64, load)
+        buf.putFloat(at + 68, heading)
+        buf.putFloat(at + 72, trueHeading)
+        buf.putShort(at + 76, headingLegend.toShort())
+        buf.put(at + 78, headingSource.toByte())
+        buf.put(at + 79, loadRange.toByte())
+        buf.putFloat(at + 80, turnCueRate)
+        buf.putFloat(at + 84, turnFigure)
+        buf.putFloat(at + 88, turnWanted)
+        buf.put(at + 92, turnPresence.toByte())
+        buf.put(at + 93, turnStandardLit.toByte())
+        buf.put(at + 94, turnZone.toByte())
+        buf.put(at + 95, turnFlags.toByte())
+        buf.put(at + 96, turnWantedShow.toByte())
+        buf.put(at + 97, airTemp.toByte())
+        buf.putShort(at + 98, outsideAirC10.toShort())
+        buf.putFloat(at + 100, iasKt)
+        buf.putFloat(at + 104, tasKt)
+        buf.putFloat(at + 108, altFt)
+        buf.putFloat(at + 112, vsFpm)
+        buf.putShort(at + 116, baro.toShort())
+        buf.putShort(at + 118, baroSuggested.toShort())
+        buf.put(at + 120, altitudeSource.toByte())
+        buf.put(at + 121, heightSource.toByte())
+        buf.put(at + 122, refRotate.toByte())
+        buf.put(at + 123, refClimb.toByte())
+        buf.put(at + 124, refApproach.toByte())
+        buf.put(at + 125, fixType.toByte())
+        buf.put(at + 126, satellites.toByte())
+        buf.put(at + 127, placeSource.toByte())
+        buf.putFloat(at + 128, heightFt)
+        putText(buf, at + 132, 10, iasWord)
+        putText(buf, at + 142, 10, heightWord)
+        buf.putInt(at + 152, latitude)
+        buf.putInt(at + 156, longitude)
+        buf.putInt(at + 160, placeLatitude)
+        buf.putInt(at + 164, placeLongitude)
+        buf.putFloat(at + 168, placeUncertaintyNm)
+        buf.putFloat(at + 172, gpsAltFt)
+        buf.putFloat(at + 176, gsKt)
+        buf.putFloat(at + 180, track)
+        buf.putFloat(at + 184, courseTrue)
+        buf.putFloat(at + 188, courseKt)
+        buf.putShort(at + 192, year.toShort())
+        buf.put(at + 194, month.toByte())
+        buf.put(at + 195, day.toByte())
+        buf.put(at + 196, hour.toByte())
+        buf.put(at + 197, minute.toByte())
+        buf.put(at + 198, second.toByte())
+        buf.put(at + 199, humidity.toByte())
+        buf.putInt(at + 200, viewLatitude)
+        buf.putInt(at + 204, viewLongitude)
+        buf.putFloat(at + 208, viewAltitudeM)
+        buf.putFloat(at + 212, windNorthKt)
+        buf.putFloat(at + 216, windEastKt)
+        buf.putFloat(at + 220, drift)
+        buf.putFloat(at + 224, bearingView)
+        buf.put(at + 228, alertLevel.toByte())
+        buf.put(at + 229, alertTerrain.toByte())
+        buf.put(at + 230, alertCue.toByte())
+        buf.put(at + 231, alertSerial.toByte())
+        buf.putShort(at + 232, alertAge.toShort())
+        buf.putShort(at + 234, fdFlags.toShort())
+        putText(buf, at + 236, 24, alertText)
+        buf.put(at + 260, fdLateral.toByte())
+        buf.put(at + 261, fdVertical.toByte())
+        buf.put(at + 262, fdEscape.toByte())
+        buf.put(at + 263, fdEscapeSide.toByte())
+        buf.put(at + 264, fdPower.toByte())
+        buf.put(at + 265, fdPresence.toByte())
+        buf.put(at + 266, boxEscape.toByte())
+        buf.put(at + 267, boxUrgent.toByte())
+        buf.put(at + 268, headingLit.toByte())
+        buf.put(at + 269, altitudeLit.toByte())
+        buf.put(at + 270, tunnelLit.toByte())
+        buf.put(at + 271, tunnelShow.toByte())
+        buf.putFloat(at + 272, selectedHeading)
+        buf.putInt(at + 276, selectedAltitude)
+        buf.putShort(at + 280, selectedRate.toShort())
+        buf.putShort(at + 282, selectedSpeed.toShort())
+        buf.putFloat(at + 284, bankTarget)
+        buf.putFloat(at + 288, pitchTarget)
+        buf.putFloat(at + 292, rateTarget)
+        buf.putFloat(at + 296, speedTarget)
+        buf.putFloat(at + 300, headingCorrection)
+        buf.putFloat(at + 304, escapeHeading)
+        buf.putFloat(at + 308, dockBank)
+        buf.putFloat(at + 312, dockPitch)
+        buf.putFloat(at + 316, heldSeconds)
+        buf.putFloat(at + 320, tunnelRightM)
+        buf.putFloat(at + 324, tunnelAboveM)
+        buf.put(at + 328, speedLit.toByte())
+        buf.put(at + 329, heldLinked.toByte())
+        buf.put(at + 330, heldMoments.toByte())
+        buf.put(at + 331, boxUpset.toByte())
+        buf.putFloat(at + 332, speedTrendKt)
+        buf.put(at + 336, speedTrendTone.toByte())
+        buf.put(at + 337, boxLit.toByte())
+        buf.put(at + 338, boxNear.toByte())
+        buf.putInt(at + 340, escapeAge.toInt())
+        buf.putShort(at + 344, ringAge.toShort())
+        buf.putShort(at + 346, headGlowAge.toShort())
+        buf.put(at + 348, ringKind.toByte())
+        buf.put(at + 349, ringShow.toByte())
+        buf.put(at + 350, headGlow.toByte())
+        buf.putFloat(at + 352, gpsTurnRate)
+        buf.putFloat(at + 356, gpsTurnBank)
+        for (i in 0 until 8) buf.put(at + 360 + i, mac[i])
     }
     fun dump(sb: StringBuilder, prefix: String = "") {
         sb.append("header.magic=").append(Wire.MAGIC).append('\n')
@@ -1106,7 +1277,7 @@ class Flight {
         sb.append(prefix).append("panelMs=").append(panelMs).append('\n')
         sb.append(prefix).append("frameMs=").append(frameMs).append('\n')
         sb.append(prefix).append("valid=").append(valid.toLong() and 0xffffffffL).append('\n')
-        sb.append(prefix).append("chips=").append(chips).append('\n')
+        sb.append(prefix).append("chips=").append(chips.toLong() and 0xffffffffL).append('\n')
         sb.append(prefix).append("state=").append(state).append('\n')
         sb.append(prefix).append("ageAttitude=").append(ageAttitude).append('\n')
         sb.append(prefix).append("ageAir=").append(ageAir).append('\n')
@@ -1225,6 +1396,8 @@ class Flight {
         sb.append(prefix).append("ringKind=").append(ringKind).append('\n')
         sb.append(prefix).append("ringShow=").append(ringShow).append('\n')
         sb.append(prefix).append("headGlow=").append(headGlow).append('\n')
+        sb.append(prefix).append("gpsTurnRate=").append(hex8(java.lang.Float.floatToRawIntBits(gpsTurnRate))).append('\n')
+        sb.append(prefix).append("gpsTurnBank=").append(hex8(java.lang.Float.floatToRawIntBits(gpsTurnBank))).append('\n')
         for (i in 0 until 8) sb.append(prefix).append("mac[").append(i).append("]=").append(mac[i].toInt() and 0xff).append('\n')
     }
 }
@@ -1232,7 +1405,7 @@ class Flight {
 /** 2 a second. Signed. Bits in `leg` and `approach` say what is set. Text fields are empty when they do not apply. */
 class Nav {
     @JvmField var sequence: Int = 0
-    companion object { const val SIZE = 892; const val TYPE = Type.Nav }
+    companion object { const val SIZE = 1180; const val TYPE = Type.Nav }
     @JvmField var panelMs: Long = 0L  // ms
     @JvmField var leg: Int = 0  // Leg
     @JvmField var approach: Int = 0  // Approach
@@ -1338,36 +1511,36 @@ class Nav {
         etaHour = (buf.get(at + 108).toInt() and 0xff)
         etaMinute = (buf.get(at + 109).toInt() and 0xff)
         nextIdent = text(buf, at + 112, nextIdentRaw, nextIdent)
-        for (i in 0 until 12) plan[i].read(buf, at + 120 + i * 16)
-        nearestIdent = text(buf, at + 312, nearestIdentRaw, nearestIdent)
-        nearestNm = buf.getFloat(at + 320)
-        nearestBearing = buf.getFloat(at + 324)
-        nearestGlideFt = buf.getFloat(at + 328)
-        approachAirport = text(buf, at + 332, approachAirportRaw, approachAirport)
-        approachName = text(buf, at + 340, approachNameRaw, approachName)
-        approachMinimums = text(buf, at + 388, approachMinimumsRaw, approachMinimums)
-        approachCall = text(buf, at + 416, approachCallRaw, approachCall)
-        approachToGoNm = buf.getFloat(at + 440)
-        approachTargetFt = buf.getFloat(at + 444)
-        approachPathFt = buf.getFloat(at + 448)
-        approachPathFpm = buf.getFloat(at + 452)
-        approachThresholdNm = buf.getFloat(at + 456)
-        airspaceText = text(buf, at + 460, airspaceTextRaw, airspaceText)
-        airspaceTag = text(buf, at + 580, airspaceTagRaw, airspaceTag)
-        airspaceName = text(buf, at + 612, airspaceNameRaw, airspaceName)
-        airspaceWhenLabel = text(buf, at + 656, airspaceWhenLabelRaw, airspaceWhenLabel)
-        airspaceWhen = text(buf, at + 684, airspaceWhenRaw, airspaceWhen)
-        airspaceTop = text(buf, at + 704, airspaceTopRaw, airspaceTop)
-        airspaceFloor = text(buf, at + 720, airspaceFloorRaw, airspaceFloor)
-        airspaceLastLabel = text(buf, at + 736, airspaceLastLabelRaw, airspaceLastLabel)
-        airspaceLast = text(buf, at + 748, airspaceLastRaw, airspaceLast)
-        airspaceRecord = (buf.getInt(at + 788).toLong() and 0xffffffffL)
-        airspaceGateLatitude = buf.getInt(at + 792)
-        airspaceGateLongitude = buf.getInt(at + 796)
-        airspaceGateFt = buf.getFloat(at + 800)
-        positionLine = text(buf, at + 804, positionLineRaw, positionLine)
-        positionDetail = text(buf, at + 844, positionDetailRaw, positionDetail)
-        for (i in 0 until 8) mac[i] = buf.get(at + 884 + i)
+        for (i in 0 until 12) plan[i].read(buf, at + 120 + i * 40)
+        nearestIdent = text(buf, at + 600, nearestIdentRaw, nearestIdent)
+        nearestNm = buf.getFloat(at + 608)
+        nearestBearing = buf.getFloat(at + 612)
+        nearestGlideFt = buf.getFloat(at + 616)
+        approachAirport = text(buf, at + 620, approachAirportRaw, approachAirport)
+        approachName = text(buf, at + 628, approachNameRaw, approachName)
+        approachMinimums = text(buf, at + 676, approachMinimumsRaw, approachMinimums)
+        approachCall = text(buf, at + 704, approachCallRaw, approachCall)
+        approachToGoNm = buf.getFloat(at + 728)
+        approachTargetFt = buf.getFloat(at + 732)
+        approachPathFt = buf.getFloat(at + 736)
+        approachPathFpm = buf.getFloat(at + 740)
+        approachThresholdNm = buf.getFloat(at + 744)
+        airspaceText = text(buf, at + 748, airspaceTextRaw, airspaceText)
+        airspaceTag = text(buf, at + 868, airspaceTagRaw, airspaceTag)
+        airspaceName = text(buf, at + 900, airspaceNameRaw, airspaceName)
+        airspaceWhenLabel = text(buf, at + 944, airspaceWhenLabelRaw, airspaceWhenLabel)
+        airspaceWhen = text(buf, at + 972, airspaceWhenRaw, airspaceWhen)
+        airspaceTop = text(buf, at + 992, airspaceTopRaw, airspaceTop)
+        airspaceFloor = text(buf, at + 1008, airspaceFloorRaw, airspaceFloor)
+        airspaceLastLabel = text(buf, at + 1024, airspaceLastLabelRaw, airspaceLastLabel)
+        airspaceLast = text(buf, at + 1036, airspaceLastRaw, airspaceLast)
+        airspaceRecord = (buf.getInt(at + 1076).toLong() and 0xffffffffL)
+        airspaceGateLatitude = buf.getInt(at + 1080)
+        airspaceGateLongitude = buf.getInt(at + 1084)
+        airspaceGateFt = buf.getFloat(at + 1088)
+        positionLine = text(buf, at + 1092, positionLineRaw, positionLine)
+        positionDetail = text(buf, at + 1132, positionDetailRaw, positionDetail)
+        for (i in 0 until 8) mac[i] = buf.get(at + 1172 + i)
     }
     fun write(buf: ByteBuffer, at: Int) {
         buf.putShort(at, Wire.MAGIC.toShort()); buf.put(at + 2, Wire.VERSION.toByte()); buf.put(at + 3, Type.Nav.toByte())
@@ -1399,36 +1572,36 @@ class Nav {
         buf.put(at + 108, etaHour.toByte())
         buf.put(at + 109, etaMinute.toByte())
         putText(buf, at + 112, 8, nextIdent)
-        for (i in 0 until 12) plan[i].write(buf, at + 120 + i * 16)
-        putText(buf, at + 312, 8, nearestIdent)
-        buf.putFloat(at + 320, nearestNm)
-        buf.putFloat(at + 324, nearestBearing)
-        buf.putFloat(at + 328, nearestGlideFt)
-        putText(buf, at + 332, 8, approachAirport)
-        putText(buf, at + 340, 48, approachName)
-        putText(buf, at + 388, 28, approachMinimums)
-        putText(buf, at + 416, 24, approachCall)
-        buf.putFloat(at + 440, approachToGoNm)
-        buf.putFloat(at + 444, approachTargetFt)
-        buf.putFloat(at + 448, approachPathFt)
-        buf.putFloat(at + 452, approachPathFpm)
-        buf.putFloat(at + 456, approachThresholdNm)
-        putText(buf, at + 460, 120, airspaceText)
-        putText(buf, at + 580, 32, airspaceTag)
-        putText(buf, at + 612, 44, airspaceName)
-        putText(buf, at + 656, 28, airspaceWhenLabel)
-        putText(buf, at + 684, 20, airspaceWhen)
-        putText(buf, at + 704, 16, airspaceTop)
-        putText(buf, at + 720, 16, airspaceFloor)
-        putText(buf, at + 736, 12, airspaceLastLabel)
-        putText(buf, at + 748, 40, airspaceLast)
-        buf.putInt(at + 788, airspaceRecord.toInt())
-        buf.putInt(at + 792, airspaceGateLatitude)
-        buf.putInt(at + 796, airspaceGateLongitude)
-        buf.putFloat(at + 800, airspaceGateFt)
-        putText(buf, at + 804, 40, positionLine)
-        putText(buf, at + 844, 40, positionDetail)
-        for (i in 0 until 8) buf.put(at + 884 + i, mac[i])
+        for (i in 0 until 12) plan[i].write(buf, at + 120 + i * 40)
+        putText(buf, at + 600, 8, nearestIdent)
+        buf.putFloat(at + 608, nearestNm)
+        buf.putFloat(at + 612, nearestBearing)
+        buf.putFloat(at + 616, nearestGlideFt)
+        putText(buf, at + 620, 8, approachAirport)
+        putText(buf, at + 628, 48, approachName)
+        putText(buf, at + 676, 28, approachMinimums)
+        putText(buf, at + 704, 24, approachCall)
+        buf.putFloat(at + 728, approachToGoNm)
+        buf.putFloat(at + 732, approachTargetFt)
+        buf.putFloat(at + 736, approachPathFt)
+        buf.putFloat(at + 740, approachPathFpm)
+        buf.putFloat(at + 744, approachThresholdNm)
+        putText(buf, at + 748, 120, airspaceText)
+        putText(buf, at + 868, 32, airspaceTag)
+        putText(buf, at + 900, 44, airspaceName)
+        putText(buf, at + 944, 28, airspaceWhenLabel)
+        putText(buf, at + 972, 20, airspaceWhen)
+        putText(buf, at + 992, 16, airspaceTop)
+        putText(buf, at + 1008, 16, airspaceFloor)
+        putText(buf, at + 1024, 12, airspaceLastLabel)
+        putText(buf, at + 1036, 40, airspaceLast)
+        buf.putInt(at + 1076, airspaceRecord.toInt())
+        buf.putInt(at + 1080, airspaceGateLatitude)
+        buf.putInt(at + 1084, airspaceGateLongitude)
+        buf.putFloat(at + 1088, airspaceGateFt)
+        putText(buf, at + 1092, 40, positionLine)
+        putText(buf, at + 1132, 40, positionDetail)
+        for (i in 0 until 8) buf.put(at + 1172 + i, mac[i])
     }
     fun dump(sb: StringBuilder, prefix: String = "") {
         sb.append("header.magic=").append(Wire.MAGIC).append('\n')
@@ -1850,7 +2023,7 @@ class Procedure {
 /** 2 a second, and at once when anything in it changes (at most 5 a second). Signed. What the panel writes on its flight display beyond the figures, composed by the panel as it draws them itself: the app writes the words in the tones given and composes none. A text is empty when the panel writes nothing there. The special characters are UTF-8: ° · ± and the en dash. */
 class Words {
     @JvmField var sequence: Int = 0
-    companion object { const val SIZE = 988; const val TYPE = Type.Words }
+    companion object { const val SIZE = 1040; const val TYPE = Type.Words }
     @JvmField var panelMs: Long = 0L  // ms
     @JvmField var flags: Int = 0  // WordsFlag
     @JvmField var serial: Int = 0  // Goes up by one each time anything after it changes
@@ -1908,6 +2081,9 @@ class Words {
     private val viewLineRaw = ByteArray(20)
     @JvmField var viewDetail: String = ""  // Under the line: No data from the cabin attitude sensor; aligning, Turning · fly the standby until the horizon returns
     private val viewDetailRaw = ByteArray(56)
+    @JvmField var barDescent: String = ""  // Under a leg's progress when nothing comes after the waypoint, in place of `barThen`: DESCEND IN 4:10 TO 1,400. Since version 8
+    private val barDescentRaw = ByteArray(32)
+    @JvmField var barDescentTone: Int = 0  // Tone
     @JvmField var barNearCount: Int = 0  // How many of `barNear` are set. 0 unless `barLeft` is Nearest
     @JvmField val barNear = Array(4) { Nearby() }  // The nearest aerodromes with a runway long enough, nearest first
     @JvmField var gpsTone: Int = 0  // Tone · The GPS chip's satellite and `gpsWords`: Ink for a fix, Amber when something is wrong, Dim while a receiver on the ground is still searching. Its edge is a faint white hairline for Ink, else this tone's
@@ -1919,7 +2095,7 @@ class Words {
     private val gpsWordsRaw = ByteArray(16)
     @JvmField var baroGpsWord: String = ""  // What qualifies `baroGps`, at its key's top right: DOUBTED or INTERFERENCE, SETTLING, ABOVE 18,000, or how far it may be out (±0.03). Empty while the check offers it
     private val baroGpsWordRaw = ByteArray(16)
-    @JvmField val chipSince = LongArray(16)  // ms · For each bit of the Flight message's `chips`, by its number: the panel's clock when that row of the alert list came up, which the list counts its time from. 0 when it is not up, and for SIM, SIM PAUSED and DRIVING, which are not timed
+    @JvmField val chipSince = LongArray(20)  // ms · For each bit of the Flight message's `chips`, by its number: the panel's clock when that row of the alert list came up, which the list counts its time from. 0 when it is not up, and for SIM, SIM PAUSED and DRIVING, which are not timed
     @JvmField val mac = ByteArray(8)  // Signature, under the session's key: the message is dropped without it
     fun read(buf: ByteBuffer, at: Int) {
         sequence = buf.getShort(at + 4).toInt() and 0xffff
@@ -1962,17 +2138,19 @@ class Words {
         for (i in 0 until 9) bootChecks[i] = buf.get(at + 644 + i)
         viewLine = text(buf, at + 653, viewLineRaw, viewLine)
         viewDetail = text(buf, at + 673, viewDetailRaw, viewDetail)
-        barNearCount = (buf.get(at + 729).toInt() and 0xff)
-        for (i in 0 until 4) barNear[i].read(buf, at + 732 + i * 36)
-        gpsTone = (buf.get(at + 876).toInt() and 0xff)
-        gpsFlags = (buf.get(at + 877).toInt() and 0xff)
-        gpsCount = (buf.get(at + 878).toInt() and 0xff)
-        baroGpsTone = (buf.get(at + 879).toInt() and 0xff)
-        baroGps = (buf.getShort(at + 880).toInt() and 0xffff)
-        gpsWords = text(buf, at + 884, gpsWordsRaw, gpsWords)
-        baroGpsWord = text(buf, at + 900, baroGpsWordRaw, baroGpsWord)
-        for (i in 0 until 16) chipSince[i] = (buf.getInt(at + 916 + i * 4).toLong() and 0xffffffffL)
-        for (i in 0 until 8) mac[i] = buf.get(at + 980 + i)
+        barDescent = text(buf, at + 729, barDescentRaw, barDescent)
+        barDescentTone = (buf.get(at + 761).toInt() and 0xff)
+        barNearCount = (buf.get(at + 765).toInt() and 0xff)
+        for (i in 0 until 4) barNear[i].read(buf, at + 768 + i * 36)
+        gpsTone = (buf.get(at + 912).toInt() and 0xff)
+        gpsFlags = (buf.get(at + 913).toInt() and 0xff)
+        gpsCount = (buf.get(at + 914).toInt() and 0xff)
+        baroGpsTone = (buf.get(at + 915).toInt() and 0xff)
+        baroGps = (buf.getShort(at + 916).toInt() and 0xffff)
+        gpsWords = text(buf, at + 920, gpsWordsRaw, gpsWords)
+        baroGpsWord = text(buf, at + 936, baroGpsWordRaw, baroGpsWord)
+        for (i in 0 until 20) chipSince[i] = (buf.getInt(at + 952 + i * 4).toLong() and 0xffffffffL)
+        for (i in 0 until 8) mac[i] = buf.get(at + 1032 + i)
     }
     fun write(buf: ByteBuffer, at: Int) {
         buf.putShort(at, Wire.MAGIC.toShort()); buf.put(at + 2, Wire.VERSION.toByte()); buf.put(at + 3, Type.Words.toByte())
@@ -2016,17 +2194,19 @@ class Words {
         for (i in 0 until 9) buf.put(at + 644 + i, bootChecks[i])
         putText(buf, at + 653, 20, viewLine)
         putText(buf, at + 673, 56, viewDetail)
-        buf.put(at + 729, barNearCount.toByte())
-        for (i in 0 until 4) barNear[i].write(buf, at + 732 + i * 36)
-        buf.put(at + 876, gpsTone.toByte())
-        buf.put(at + 877, gpsFlags.toByte())
-        buf.put(at + 878, gpsCount.toByte())
-        buf.put(at + 879, baroGpsTone.toByte())
-        buf.putShort(at + 880, baroGps.toShort())
-        putText(buf, at + 884, 16, gpsWords)
-        putText(buf, at + 900, 16, baroGpsWord)
-        for (i in 0 until 16) buf.putInt(at + 916 + i * 4, chipSince[i].toInt())
-        for (i in 0 until 8) buf.put(at + 980 + i, mac[i])
+        putText(buf, at + 729, 32, barDescent)
+        buf.put(at + 761, barDescentTone.toByte())
+        buf.put(at + 765, barNearCount.toByte())
+        for (i in 0 until 4) barNear[i].write(buf, at + 768 + i * 36)
+        buf.put(at + 912, gpsTone.toByte())
+        buf.put(at + 913, gpsFlags.toByte())
+        buf.put(at + 914, gpsCount.toByte())
+        buf.put(at + 915, baroGpsTone.toByte())
+        buf.putShort(at + 916, baroGps.toShort())
+        putText(buf, at + 920, 16, gpsWords)
+        putText(buf, at + 936, 16, baroGpsWord)
+        for (i in 0 until 20) buf.putInt(at + 952 + i * 4, chipSince[i].toInt())
+        for (i in 0 until 8) buf.put(at + 1032 + i, mac[i])
     }
     fun dump(sb: StringBuilder, prefix: String = "") {
         sb.append("header.magic=").append(Wire.MAGIC).append('\n')
@@ -2073,6 +2253,8 @@ class Words {
         for (i in 0 until 9) sb.append(prefix).append("bootChecks[").append(i).append("]=").append(bootChecks[i].toInt() and 0xff).append('\n')
         sb.append(prefix).append("viewLine=\"").append(viewLine).append("\"\n")
         sb.append(prefix).append("viewDetail=\"").append(viewDetail).append("\"\n")
+        sb.append(prefix).append("barDescent=\"").append(barDescent).append("\"\n")
+        sb.append(prefix).append("barDescentTone=").append(barDescentTone).append('\n')
         sb.append(prefix).append("barNearCount=").append(barNearCount).append('\n')
         for (i in 0 until 4) barNear[i].dump(sb, prefix + "barNear[" + i + "].")
         sb.append(prefix).append("gpsTone=").append(gpsTone).append('\n')
@@ -2082,7 +2264,120 @@ class Words {
         sb.append(prefix).append("baroGps=").append(baroGps).append('\n')
         sb.append(prefix).append("gpsWords=\"").append(gpsWords).append("\"\n")
         sb.append(prefix).append("baroGpsWord=\"").append(baroGpsWord).append("\"\n")
-        for (i in 0 until 16) sb.append(prefix).append("chipSince[").append(i).append("]=").append(chipSince[i]).append('\n')
+        for (i in 0 until 20) sb.append(prefix).append("chipSince[").append(i).append("]=").append(chipSince[i]).append('\n')
+        for (i in 0 until 8) sb.append(prefix).append("mac[").append(i).append("]=").append(mac[i].toInt() and 0xff).append('\n')
+    }
+}
+
+/** 2 a second, and at once when TRAFFIC comes or goes. Signed. The panel judges which aircraft is near or too close; the app draws what it says. */
+class Traffic {
+    @JvmField var sequence: Int = 0
+    companion object { const val SIZE = 1332; const val TYPE = Type.Traffic }
+    @JvmField var panelMs: Long = 0L  // ms
+    @JvmField var flags: Int = 0  // TrafficFlag
+    @JvmField var count: Int = 0  // How many of `craft` are set: the nearest 20 at most, those with no position last
+    @JvmField var heard: Int = 0  // How many are heard in all, as the chip writes it
+    @JvmField var unplaced: Int = 0  // Of those, how many send no position
+    @JvmField var chipTone: Int = 0  // Tone · Amber with TRAFFIC, or a receiver that has stopped; Ink otherwise
+    @JvmField var alertIcao: Long = 0L  // The one TRAFFIC is up for. 0: none
+    @JvmField var nearIcao: Long = 0L  // The one NEARBY TRAFFIC is up for. 0: none
+    @JvmField var chipWords: String = ""  // After TRAFFIC on the chip, with no count: NO RECEIVER, NO DATA
+    private val chipWordsRaw = ByteArray(16)
+    @JvmField val craft = Array(20) { Craft() }
+    @JvmField val mac = ByteArray(8)  // Signature, under the session's key: the message is dropped without it
+    fun read(buf: ByteBuffer, at: Int) {
+        sequence = buf.getShort(at + 4).toInt() and 0xffff
+        panelMs = (buf.getInt(at + 8).toLong() and 0xffffffffL)
+        flags = (buf.get(at + 12).toInt() and 0xff)
+        count = (buf.get(at + 13).toInt() and 0xff)
+        heard = (buf.get(at + 14).toInt() and 0xff)
+        unplaced = (buf.get(at + 15).toInt() and 0xff)
+        chipTone = (buf.get(at + 16).toInt() and 0xff)
+        alertIcao = (buf.getInt(at + 20).toLong() and 0xffffffffL)
+        nearIcao = (buf.getInt(at + 24).toLong() and 0xffffffffL)
+        chipWords = text(buf, at + 28, chipWordsRaw, chipWords)
+        for (i in 0 until 20) craft[i].read(buf, at + 44 + i * 64)
+        for (i in 0 until 8) mac[i] = buf.get(at + 1324 + i)
+    }
+    fun write(buf: ByteBuffer, at: Int) {
+        buf.putShort(at, Wire.MAGIC.toShort()); buf.put(at + 2, Wire.VERSION.toByte()); buf.put(at + 3, Type.Traffic.toByte())
+        buf.putShort(at + 4, sequence.toShort()); buf.putShort(at + 6, SIZE.toShort())
+        buf.putInt(at + 8, panelMs.toInt())
+        buf.put(at + 12, flags.toByte())
+        buf.put(at + 13, count.toByte())
+        buf.put(at + 14, heard.toByte())
+        buf.put(at + 15, unplaced.toByte())
+        buf.put(at + 16, chipTone.toByte())
+        buf.putInt(at + 20, alertIcao.toInt())
+        buf.putInt(at + 24, nearIcao.toInt())
+        putText(buf, at + 28, 16, chipWords)
+        for (i in 0 until 20) craft[i].write(buf, at + 44 + i * 64)
+        for (i in 0 until 8) buf.put(at + 1324 + i, mac[i])
+    }
+    fun dump(sb: StringBuilder, prefix: String = "") {
+        sb.append("header.magic=").append(Wire.MAGIC).append('\n')
+        sb.append("header.version=").append(Wire.VERSION).append('\n')
+        sb.append("header.type=").append(Type.Traffic).append('\n')
+        sb.append("header.sequence=").append(sequence).append('\n')
+        sb.append("header.size=").append(SIZE).append('\n')
+        sb.append(prefix).append("panelMs=").append(panelMs).append('\n')
+        sb.append(prefix).append("flags=").append(flags).append('\n')
+        sb.append(prefix).append("count=").append(count).append('\n')
+        sb.append(prefix).append("heard=").append(heard).append('\n')
+        sb.append(prefix).append("unplaced=").append(unplaced).append('\n')
+        sb.append(prefix).append("chipTone=").append(chipTone).append('\n')
+        sb.append(prefix).append("alertIcao=").append(alertIcao).append('\n')
+        sb.append(prefix).append("nearIcao=").append(nearIcao).append('\n')
+        sb.append(prefix).append("chipWords=\"").append(chipWords).append("\"\n")
+        for (i in 0 until 20) craft[i].dump(sb, prefix + "craft[" + i + "].")
+        for (i in 0 until 8) sb.append(prefix).append("mac[").append(i).append("]=").append(mac[i].toInt() and 0xff).append('\n')
+    }
+}
+
+/** 2 a second, and at once when the timer is touched. Signed. The app runs the seconds on between messages by the panel's clock. */
+class Clock {
+    @JvmField var sequence: Int = 0
+    companion object { const val SIZE = 40; const val TYPE = Type.Clock }
+    @JvmField var panelMs: Long = 0L  // ms
+    @JvmField var flags: Int = 0  // ClockFlag
+    @JvmField var timerMs: Long = 0L  // ms · What the timer reads
+    @JvmField var utc: Int = 0  // s · Into the day. -1 before the receiver has given it
+    @JvmField var flightMs: Long = 0L  // ms · Since the take-off, held once landed
+    @JvmField var toGoS: Float = 0f  // s · To the end of what is flown, at the groundspeed. Not a number when it is not known
+    @JvmField val mac = ByteArray(8)  // Signature, under the session's key: the message is dropped without it
+    fun read(buf: ByteBuffer, at: Int) {
+        sequence = buf.getShort(at + 4).toInt() and 0xffff
+        panelMs = (buf.getInt(at + 8).toLong() and 0xffffffffL)
+        flags = (buf.get(at + 12).toInt() and 0xff)
+        timerMs = (buf.getInt(at + 16).toLong() and 0xffffffffL)
+        utc = buf.getInt(at + 20)
+        flightMs = (buf.getInt(at + 24).toLong() and 0xffffffffL)
+        toGoS = buf.getFloat(at + 28)
+        for (i in 0 until 8) mac[i] = buf.get(at + 32 + i)
+    }
+    fun write(buf: ByteBuffer, at: Int) {
+        buf.putShort(at, Wire.MAGIC.toShort()); buf.put(at + 2, Wire.VERSION.toByte()); buf.put(at + 3, Type.Clock.toByte())
+        buf.putShort(at + 4, sequence.toShort()); buf.putShort(at + 6, SIZE.toShort())
+        buf.putInt(at + 8, panelMs.toInt())
+        buf.put(at + 12, flags.toByte())
+        buf.putInt(at + 16, timerMs.toInt())
+        buf.putInt(at + 20, utc)
+        buf.putInt(at + 24, flightMs.toInt())
+        buf.putFloat(at + 28, toGoS)
+        for (i in 0 until 8) buf.put(at + 32 + i, mac[i])
+    }
+    fun dump(sb: StringBuilder, prefix: String = "") {
+        sb.append("header.magic=").append(Wire.MAGIC).append('\n')
+        sb.append("header.version=").append(Wire.VERSION).append('\n')
+        sb.append("header.type=").append(Type.Clock).append('\n')
+        sb.append("header.sequence=").append(sequence).append('\n')
+        sb.append("header.size=").append(SIZE).append('\n')
+        sb.append(prefix).append("panelMs=").append(panelMs).append('\n')
+        sb.append(prefix).append("flags=").append(flags).append('\n')
+        sb.append(prefix).append("timerMs=").append(timerMs).append('\n')
+        sb.append(prefix).append("utc=").append(utc).append('\n')
+        sb.append(prefix).append("flightMs=").append(flightMs).append('\n')
+        sb.append(prefix).append("toGoS=").append(hex8(java.lang.Float.floatToRawIntBits(toGoS))).append('\n')
         for (i in 0 until 8) sb.append(prefix).append("mac[").append(i).append("]=").append(mac[i].toInt() and 0xff).append('\n')
     }
 }

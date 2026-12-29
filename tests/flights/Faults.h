@@ -443,8 +443,9 @@ void gpsHigh() {
 void cabinSilent() {
   run({.name = "flt-cabin-silent", .which = &SimFaults::cabinStatic, .quiet = true});
 }
+// Repeating one reading it is taken for silent (PressureRepeat): it was ALT DISAGREE once the climb had parted the two.
 void cabinFrozen() {
-  run({.name = "flt-cabin-frozen", .which = &SimFaults::cabinFrozen, .alert = "ALT DISAGREE", .alertWithin = 100});
+  run({.name = "flt-cabin-frozen", .which = &SimFaults::cabinFrozen, .quiet = true});
 }
 void cabinDrift() {
   run({.name = "flt-cabin-drift", .which = &SimFaults::cabinDrift, .alert = "ALT DISAGREE", .alertWithin = 80});
@@ -626,6 +627,44 @@ void saidOnce() {
   simSensors.faults.cell = false;
   printf("%-18s alerts: %s\n", name.c_str(), alertsShown().c_str());
 }
+// Proves ALR-213, TFC-007, TFC-008.
+// Another aircraft comes head on, 300 ft above, and passes: TRAFFIC once it is 30 s away, gone after it has passed,
+// and one call for the one aircraft. One that passes 3 NM abeam at our height is not told of.
+void trafficPasses() {
+  abnormal::startAt("flt-traffic", 47.600, -122.255, 4500, 0);
+  auto send = [](double northNm, double eastNm, float seconds) {
+    simTraffic.from = SimTraffic::Given;
+    simTraffic.table = traffic::Table{};
+    double lat = shown.placeLatitude + northNm / 60, lon = shown.placeLongitude + eastNm / 60 / cos(shown.placeLatitude * DEG_TO_RAD);
+    float nose = shown.track;
+    traffic::Aircraft a;
+    a.icao = 1, a.airborne = a.placed = a.hasAltitude = a.hasTrack = a.hasSpeed = true;
+    strcpy(a.call, "TEST1");
+    a.trackDeg = int(fmodf(nose + 180, 360)), a.speedKt = 140, a.altitudeFt = int(altitudeTape.value) + 300;
+    for (float t = 0; t < seconds; t++) {
+      a.latitude = lat + 140 / 3600.0 * t / 60 * cos(a.trackDeg * DEG_TO_RAD);
+      a.longitude = lon + 140 / 3600.0 * t / 60 * sin(a.trackDeg * DEG_TO_RAD) / cos(lat * DEG_TO_RAD);
+      a.at = millis(), a.frames = 1;
+      simTraffic.table.keep(a);
+      fly(1);
+    }
+    simTraffic.table = traffic::Table{};
+    fly(6);
+  };
+  float nose = shown.track * DEG_TO_RAD;
+  send(5 * cosf(nose), 5 * sinf(nose), 110);
+  expect(abnormal::onsets("TRAFFIC") == 1, "TRAFFIC came up %d times for one aircraft passing", abnormal::onsets("TRAFFIC"));
+  // Within 5 NM before it was a threat: the box first, once.
+  expect(abnormal::onsets("NEARBY TRAFFIC") == 1, "NEARBY TRAFFIC came up %d times for one aircraft passing", abnormal::onsets("NEARBY TRAFFIC"));
+  int said = 0;
+  for (const std::string& phrase : speaker.said) said += phrase == "TRAFFIC";
+  expect(said >= 2 && said <= 4, "TRAFFIC said %d times in the 30 s to its passing", said);
+  nose = shown.track * DEG_TO_RAD;
+  send(5 * cosf(nose) - 3 * sinf(nose), 5 * sinf(nose) + 3 * cosf(nose), 110);
+  expect(abnormal::onsets("TRAFFIC") == 1, "TRAFFIC came up for one passing 3 NM abeam: %d times in all", abnormal::onsets("TRAFFIC"));
+  simTraffic.from = TH_CABIN2 ? SimTraffic::Fleet : SimTraffic::Off;
+  printf("%-18s alerts: %s\n", name.c_str(), alertsShown().c_str());
+}
 }  // namespace faults
 template <class Add>
 void faultFlights(Add add) {
@@ -687,4 +726,5 @@ void faultFlights(Add add) {
   add("flt-pod-cell", podCell);
   add("flt-pod-monitor", podMonitor);
   add("flt-said-once", saidOnce);
+  add("flt-traffic", trafficPasses);
 }

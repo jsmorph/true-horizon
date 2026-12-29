@@ -63,7 +63,7 @@ fun ImportSection(modifier: Modifier = Modifier) {
                 Import.busy -> Say("Copying", 17, Ink.ink, Running, words)
                 // One sentence stands as a status line, with no full stop; more than one keeps theirs.
                 outcome != null -> Say(if (". " in outcome) outcome else outcome.trimEnd('.'), 17, if (Import.failed) Ink.amber else Ink.ink, Running, words, lines = 2)
-                panel -> Say("Packs you built on your computer. They come from the panel by themselves, or by cable or card.", 15, Ink.dim, Running, words, lines = 2)
+                panel -> Say("Packs you built on your computer. The panel sends them by itself, or add them here.", 15, Ink.dim, Running, words, lines = 2)
                 else -> Say("Packs you built on your computer. Bring them over by cable or card.", 15, Ink.dim, Running, words, lines = 2)
             }
             Cells(Modifier.fillMaxHeight(), frame = false) {
@@ -76,11 +76,14 @@ fun ImportSection(modifier: Modifier = Modifier) {
             }
         }
         // A pack to a row: what the app has of it, what the panel has, and the keys, each in the same place on every row.
+        // On a phone the panel's column needs all the room its keys can give it.
+        val wide = wideScreen()
+        val fetchW = if (wide) 104.dp else 78.dp; val removeW = if (wide) 128.dp else 96.dp; val figures = if (wide) 18 else 16
         for (pack in Pack.entries) {
             val words = Import.describe(context, pack)
             Row(Modifier.fillMaxWidth().height(SettingHeight).lines(bottom = true), verticalAlignment = Alignment.CenterVertically) {
-                FactCell(if (panel) "${pack.title} in the app" else pack.title, words ?: "None", Modifier.weight(1f), color = if (words != null) Ink.ink else Ink.faint, size = 18, first = true)
-                Cells(Modifier.fillMaxHeight().then(if (panel) Modifier.weight(1.3f) else Modifier), frame = false) {
+                FactCell(if (panel) "${pack.title} in the app" else pack.title, words ?: "None", Modifier.weight(1f), color = if (words != null) Ink.ink else Ink.faint, size = figures, first = true)
+                Cells(Modifier.fillMaxHeight().then(if (panel) Modifier.weight(if (wide) 1.3f else 1.7f) else Modifier), frame = false) {
                     if (panel) {
                         if (PanelPacks.fetched(pack)) {
                             // What the panel's card has, as the panel last said it, and the key that fetches it.
@@ -93,18 +96,18 @@ fun ImportSection(modifier: Modifier = Modifier) {
                                 !heard -> if (Session.link.now() - Session.link.connectedAt > 8000) "This panel does not say" else "Asking"
                                 has == null -> "None"
                                 else -> has
-                            }, Modifier.weight(1f), color = if (has != null) Ink.ink else Ink.dim, size = 18, words = true)
-                            if (fetching == pack) Key("Stop", Modifier.width(104.dp), minWidth = 0.dp) { PanelPacks.stop() }
-                            else Key(if (waiting > 0) "Go on" else "Fetch", Modifier.width(104.dp), enabled = has != null && !busy, minWidth = 0.dp,
+                            }, Modifier.weight(1f), color = if (has != null) Ink.ink else Ink.dim, size = figures, words = true)
+                            if (fetching == pack) Key("Stop", Modifier.width(fetchW), minWidth = 0.dp) { PanelPacks.stop() }
+                            else Key(if (waiting > 0) "Go on" else "Fetch", Modifier.width(fetchW), enabled = has != null && !busy, minWidth = 0.dp,
                                 detail = if (waiting > 0) "${PackFormat.amount(waiting)} kept" else null) { PanelPacks.start(pack) }
                         } else {
                             FactCell("On the panel", "Comes by itself", Modifier.weight(1f), color = Ink.dim, words = true)
-                            Spacer(Modifier.width(104.dp))
+                            Spacer(Modifier.width(fetchW))
                         }
                     }
                     // Remove takes out the pack, and what a fetch broken off left behind.
                     val kept = panel && fetching == null && PanelPacks.waiting(pack) > 0
-                    ConfirmKey("Remove", "Confirm remove", Modifier.width(128.dp), enabled = (words != null || kept) && !busy, minWidth = 0.dp) {
+                    ConfirmKey("Remove", "Confirm remove", Modifier.width(removeW), enabled = (words != null || kept) && !busy, minWidth = 0.dp) {
                         if (words != null) Import.remove(context, pack)
                         PanelPacks.forget(pack, say = words == null)
                     }

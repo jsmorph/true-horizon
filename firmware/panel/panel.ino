@@ -21,6 +21,14 @@
 #include "TickWatch.h"
 #include "ConsoleLines.h"
 #include "UsbDisk.h"
+#if TH_CABIN2
+#include <CabinV2Board.h>
+#endif
+#if TH_PANEL7
+#include "Panel7.h"
+#include "Profile7.h"
+#include "Drawers.h"
+#endif
 
 // The panel has three PSRAM frame buffers. The LCD DMA scans one, a finished frame may wait
 // for the next VSYNC in another, and the third is free to draw. A frame is never shown
@@ -54,6 +62,15 @@ uint32_t backBufferAge() {
   return vsyncCount - submittedVsync[following];
 }
 bool backBufferFree() { return backBufferAge() >= 2; }
+#if TH_PANEL7
+constexpr int glassW = panel7::glassW, glassH = panel7::glassH;
+bool IRAM_ATTR countRefresh(esp_lcd_panel_handle_t, esp_lcd_dpi_panel_event_data_t*, void*) {
+  vsyncCount = vsyncCount + 1;
+  return false;
+}
+#else
+constexpr int glassW = W, glassH = H;
+#endif
 
 // Drawing straight into PSRAM is slow: every cache line the screens touch is first read from
 // the chip and later written back, and most are touched more than once. So the screens draw
@@ -64,9 +81,9 @@ bool backBufferFree() { return backBufferAge() >= 2; }
 // memory, and the radio's driver, which stops the panel when it cannot have its send buffers there,
 // was left 14 KB (RadioRoom.h). Eight leave it 78 KB, and the frame over terrain measured the same
 // 58.6 ms on the bench panel (2026-12-10).
-constexpr int bandRows = 60, bandCount = H / bandRows;
+constexpr int bandRows = TH_PANEL7 == 2 ? 16 : 60, bandCount = (H + bandRows - 1) / bandRows;  // 16: one of the terrain's strips (Drawers.h, bufferCount).
 constexpr size_t bandBytes = bandRows * W * sizeof(uint16_t);
-static_assert(H % bandRows == 0 && bandBytes % 64 == 0, "bands must tile the frame in whole cache lines");
+static_assert((H % bandRows == 0 || TH_PANEL7 == 2) && bandBytes % 64 == 0, "bands must tile the frame in whole cache lines");
 static_assert(bandCount >= 2, "the first band waits in its buffer while the second is drawn");
 uint16_t* bands[2] = {};
 // The glass shows the picture late. The display controller starts each frame's stream of pixels some
@@ -92,7 +109,7 @@ bool banded = false;
 // is under 1 KB on the bench), and a list that needs one big block is refused. A piece that is
 // refused all the same is copied by the processor. The band buffer is free again only when
 // every piece has landed: `pending` counts the pieces in flight, plus one held while queuing.
-constexpr int bandPieces = 6;
+constexpr int bandPieces = H == 600 ? 4 : 6;
 constexpr size_t pieceBytes = bandBytes / bandPieces;
 static_assert(bandBytes % bandPieces == 0 && pieceBytes % 64 == 0, "pieces are whole cache lines");
 std::atomic<int> bandPending[2];
@@ -103,6 +120,9 @@ bool IRAM_ATTR pieceLanded(async_memcpy_handle_t, async_memcpy_event_t*, void* b
   xSemaphoreGiveFromISR(bandIdle[b], &woken);
   return woken == pdTRUE;
 }
+#if TH_PANEL7
+bool IRAM_ATTR bandEnlarged(ppa_client_handle_t, ppa_event_data_t*, void* band) { return pieceLanded(nullptr, nullptr, band); }
+#endif
 volatile bool batteryBusy = false;  // The board controller is being read (serviceBattery).
 void IRAM_ATTR checkUnderrun() {
   if (lcdDma < 0) return;
@@ -121,10 +141,20 @@ void IRAM_ATTR checkUnderrun() {
 // print two error lines for every refusal, and the USB printing itself costs frames, so they
 // are counted (copy_fallbacks on the DRAW line, with the largest free DMA block) instead.
 uint32_t bandFallbacks = 0;
+#if TH_PANEL7 == 2
+void drawBands();
+#endif
 bool beginBands() {
   esp_log_level_set("gdma-link", ESP_LOG_NONE);
   esp_log_level_set("async_mcp.gdma", ESP_LOG_NONE);
+#if TH_PANEL7 == 2
+  terrain::both = drawers::both;
+  return drawers::begin(bandBytes, drawBands, 3);
+#endif
   async_memcpy_config_t config = ASYNC_MEMCPY_DEFAULT_CONFIG();
+#if TH_PANEL7
+  if (panel7::scaled && !panel7::beginEnlarger(bandEnlarged)) return false;
+#endif
   config.backlog = 2 * bandPieces + 4;  // Two bands in flight at most, the held first band and the next.
   if (esp_async_memcpy_install_gdma_axi(&config, &copier) != ESP_OK) return false;
   for (int i = 0; i < 2; i++) {
@@ -147,7 +177,69 @@ bool beginBands() {
 // unfinished and must not be shown.
 void sampleTouch();  // Below: between the bands, a quick tap is still seen.
 bool touchUrgent();
+int bandBuffersHeld() {
+#if TH_PANEL7 == 2
+  return drawers::buffersHeld;
+#else
+  return 2;
+#endif
+}
+
+#if TH_PANEL7 == 2
+uint16_t* bandsTarget = nullptr;
+// Both cores run this at once (Drawers.h), the main loop's also looking at the glass between its bands.
+void drawBands() {
+  drawers::Copier& mine = drawers::copier[drawer];
+  for (int i; !drawers::stop && (i = drawers::nextBand.fetch_add(1)) < bandCount;) {
+    uint8_t* buffer;
+    {
+      PerfTimer t{32};
+      buffer = drawers::takeBuffer();
+    }
+    frame = reinterpret_cast<uint16_t*>(buffer) - i * bandRows * W;
+    {
+      Clip band(0, i * bandRows, W, bandRows);  // The last is cut by the screen's foot.
+      drawPage();
+    }
+    while (!backBufferFree()) vTaskDelay(1);
+    if (!mine.send(buffer, bandsTarget + i * bandRows * W, size_t(i + 1 < bandCount ? bandRows : H - i * bandRows) * W * 2))
+      bandFallbacks++;
+    if (!drawer) {
+      PerfTimer t{31};
+      sampleTouch();
+      if (touchUrgent()) drawers::stop = true;
+    }
+  }
+}
+bool drawFrameTwice(uint16_t* target) {
+  bandsTarget = target;
+  drawers::stop = false;
+  drawers::nextBand = 0;
+  {
+    // Once with nothing to draw, on this core: what a frame works out once whichever band asks first, and the
+    // places a touch is looked up in.
+    PerfTimer t{33};
+    frame = target;  // Nothing is drawn.
+    settlePage();
+  }
+  xTaskNotifyGive(drawers::helper);
+  drawBands();
+  PerfTimer t{34};
+  xSemaphoreTake(drawers::helperDone, portMAX_DELAY);
+  for (auto& c : drawers::copier) {
+    c.wait();
+    xSemaphoreGive(c.idle);
+  }
+  if (drawers::makeRoom()) logNote("PANEL MEMORY short: a band buffer given back");
+  settled = false;
+  frame = target;
+  return !drawers::stop;
+}
+#endif
 bool drawFrame(uint16_t* target) {
+#if TH_PANEL7 == 2
+  if (banded) return drawFrameTwice(target);
+#endif
   if (!banded) {
     frame = target;
     drawPage();
@@ -156,6 +248,16 @@ bool drawFrame(uint16_t* target) {
   }
   auto send = [target](int i) {
     int b = i & 1;
+#if TH_PANEL7
+    if (panel7::scaled) {
+      bandPending[b].store(1);
+      if (!panel7::enlarge(bands[b], W, bandRows, i * bandRows, target, reinterpret_cast<void*>(intptr_t(b)))) {
+        bandFallbacks++;
+        xSemaphoreGive(bandIdle[b]);
+      }
+      return;
+    }
+#endif
     uint8_t* from = reinterpret_cast<uint8_t*>(bands[b]);
     uint8_t* to = reinterpret_cast<uint8_t*>(target + i * bandRows * W);
     bandPending[b].store(1);  // Held while queuing, so an early landing cannot free the band.
@@ -172,7 +274,7 @@ bool drawFrame(uint16_t* target) {
     if (bandPending[b].fetch_sub(1) == 1) xSemaphoreGive(bandIdle[b]);
   };
   bool held = false;  // The first band is drawn and waiting for the frame buffer.
-  frameLead = pictureLead;
+  frameLead = TH_PANEL7 ? 0 : pictureLead;  // The 7-inch shows the picture where it is put.
   bool dropped = false;
   for (int i = 0; i < bandCount; i++) {
     int use = i & 1, top = i * bandRows;
@@ -219,7 +321,7 @@ bool drawFrame(uint16_t* target) {
   return !dropped;
 }
 void presentFrame(uint16_t* target) {
-  ESP_ERROR_CHECK(esp_lcd_panel_draw_bitmap(lcd, 0, 0, W, H, target));
+  ESP_ERROR_CHECK(esp_lcd_panel_draw_bitmap(lcd, 0, 0, glassW, glassH, target));
   lastSubmitted = backBuffer();
   submittedVsync[lastSubmitted] = vsyncCount;
 }
@@ -231,10 +333,10 @@ void presentFrame(uint16_t* target) {
 // in the buffer at all (nor on the glass) and read as whatever lies ahead of it.
 const uint16_t* shownFrame() {
   uint16_t* shownBuffer = frameBuffers[lastSubmitted];
-  if (banded) esp_cache_msync(shownBuffer, W * H * sizeof(uint16_t), ESP_CACHE_MSYNC_FLAG_DIR_M2C);
+  if (banded) esp_cache_msync(shownBuffer, glassW * glassH * sizeof(uint16_t), ESP_CACHE_MSYNC_FLAG_DIR_M2C);
   return banded ? shownBuffer - frameLead : shownBuffer;
 }
-constexpr uint32_t frameIntervalMs = 20;  // Under one refresh (23.5 ms): a frame for every refresh when drawing keeps up.
+constexpr uint32_t frameIntervalMs = TH_PANEL7 ? 10 : 20;  // Under one refresh (23.5 ms): a frame for every refresh when drawing keeps up.
 uint32_t previousTime, lastDraw;
 uint32_t drawTotalMicros = 0, drawCount = 0, drawWorstMicros = 0;  // Since the last status line.
 uint32_t stepTotalMicros = 0, stepWorstMicros = 0;  // The part of each frame that is not drawing.
@@ -258,6 +360,11 @@ void clearTouch() {
 constexpr uint32_t backlightRiseMs = 350;
 unsigned backlightShare = 256;  // Of the set brightness, in 256ths.
 bool backlight() {
+  const unsigned backlightShare = navinstall::darkWanted ? 0 : ::backlightShare;  // Dark while the nav data is written.
+#if TH_PANEL7
+  panel7::light(brightness * backlightShare / 256);
+  return true;
+#endif
   Wire.beginTransmission(0x2f);
   Wire.write(0x20);
   Wire.write(uint8_t(brightness * backlightShare / 256));
@@ -275,6 +382,10 @@ void initPanel() {
   Wire.begin(45, 46, 400000);
   backlightShare = 0;
   backlight();
+#if TH_PANEL7
+  lcd = panel7::begin(frameBufferCount, frameBuffers);
+  panel7::resetTouch();
+#else
   pinMode(36, OUTPUT);
   pinMode(42, OUTPUT);
   digitalWrite(36, LOW);
@@ -284,6 +395,7 @@ void initPanel() {
   delay(55);
   pinMode(42, INPUT);
   delay(60);
+#endif
   uint8_t id[5] = {};
   for (uint8_t addr : {0x5d, 0x14}) {
     if (readI2c(addr, 0x8140, id, 4) && !memcmp(id, "911", 3)) {
@@ -291,6 +403,11 @@ void initPanel() {
       break;
     }
   }
+#if TH_PANEL7
+  esp_lcd_dpi_panel_event_callbacks_t callbacks = {};
+  callbacks.on_refresh_done = countRefresh;
+  ESP_ERROR_CHECK(esp_lcd_dpi_panel_register_event_callbacks(lcd, &callbacks, nullptr));
+#else
   esp_lcd_rgb_panel_config_t c = {};
   c.clk_src = LCD_CLK_SRC_DEFAULT;
   c.data_width = 16;
@@ -326,10 +443,16 @@ void initPanel() {
   esp_lcd_rgb_panel_event_callbacks_t callbacks = {};
   callbacks.on_vsync = countVsync;
   ESP_ERROR_CHECK(esp_lcd_rgb_panel_register_event_callbacks(lcd, &callbacks, nullptr));
+#endif
   banded = beginBands();
   frame = frameBuffers[backBuffer()];
   logNote("PANEL LCD DMA channel=%d peri_sel=%u,%u,%u", lcdDma, unsigned(AXI_DMA.out[0].conf.out_peri_sel.peri_out_sel_chn),
           unsigned(AXI_DMA.out[1].conf.out_peri_sel.peri_out_sel_chn), unsigned(AXI_DMA.out[2].conf.out_peri_sel.peri_out_sel_chn));
+#if TH_CABIN2
+  logNote("True Horizon / cabin unit v2 / %dx%d / touch=%02x", W, H, gt);
+#elif TH_PANEL7
+  logNote("PANEL SEVEN bench build: drawn at %dx%d on a %dx%d glass", W, H, glassW, glassH);
+#endif
   logNote("True Horizon / DHE04005D / 800x480 / GT911=%s addr=%02x backlight=%s PSRAM=%u draw=%s", id, gt,
                 backlight() ? "OK" : "FAIL", ESP.getPsramSize(), banded ? "banded" : "direct");
   if (!gt) backlightShare = 256;  // No answer on the bus: do not leave the panel dark waiting for a frame.
@@ -460,7 +583,7 @@ void printSensorStatus() {
   bool baro = freshSample(pressure.at, 1200);
   bool rotation = freshSample(cabin.magAt, 500);
   Serial.printf("PANEL SENSORS frame=%u touch=%02x", frames, gt);
-  Serial.printf(" BNO085=%s roll=%.1f pitch=%.1f", pose ? "OK" : "MISSING", cabin.bank, cabin.pitch);
+  Serial.printf(TH_CABIN2 ? " ISM330=%s roll=%.1f pitch=%.1f" : " BNO085=%s roll=%.1f pitch=%.1f", pose ? "OK" : "MISSING", cabin.bank, cabin.pitch);
   Serial.printf(" BMP580=%s hPa=%.2f PA_ft=%.0f", baro ? "OK" : "MISSING", pressure.hPa, pressure.altitudeFt);
   Serial.printf(" VEML7700=%s ALS=%u", freshSample(light.at, 1000) ? "OK" : "MISSING", light.counts);
   Serial.printf(" total_g=%.2f", freshSample(cabin.accelAt, 500) ? cabin.totalG : NAN);
@@ -472,8 +595,33 @@ void printSensorStatus() {
   Serial.printf(" field_q=%d", freshSample(cabin.fieldAt, 500) ? int(cabin.fieldQuality) : -1);
   Serial.printf(" rot_q=%d", rotation ? int(cabin.magQuality) : -1);
   Serial.printf(" fused_deg=%.1f", rotation && cabin.magHorizontal ? cabin.magnetic : NAN);
-  Serial.printf(" disagree=%d front_set=%d edge=%d\n", cabinHeading.disagreement, mount.front, mount.edge);
+  Serial.printf(" disagree=%d front_set=%d edge=%d", cabinHeading.disagreement, mount.front, mount.edge);
+  Serial.printf(" aligning=%d unmoved=%d level=%s", cabin.aligning, unmoved.holds(millis()),
+                startLevelled ? "start-up" : mount.leveled ? "saved" : "none");
+#if TH_CABIN2
+  float rest[3];
+  cabinStillBias(rest);
+  Serial.printf(" gyro_dps=%.2f rest_dps=%.2f,%.2f,%.2f motion_c=%.1f field_ut=%.1f", hypotf(hypotf(cabin.gyro[0], cabin.gyro[1]), cabin.gyro[2]) * RAD_TO_DEG,
+                rest[0], rest[1], rest[2], cabinMotionCelsius(), hypotf(hypotf(cabin.field[0], cabin.field[1]), cabin.field[2]));
+#endif
+  Serial.println();
 }
+#if TH_CABIN2
+#include "TrafficFeed.h"
+TrafficFeed trafficFeed;
+// USB 't': the ADS-B receiver. Counts and the nearest aircraft's distance, never where anything is.
+void printTraffic() {
+  const traffic::Table& t = trafficHeard;
+  uint32_t now = millis();
+  int placed = 0;
+  for (const traffic::Aircraft& a : t.list) placed += t.live(a, now) && a.placed;
+  float nm = NAN;
+  if (shown.place) t.nearest(shown.placeLatitude, shown.placeLongitude, now, nm);
+  Serial.printf("PANEL TRAFFIC found=%d baud=%lu bytes=%lu lines=%lu bad=%lu frames=%lu/%lu aircraft=%d placed=%d nearest_nm=%.1f\n",
+                trafficFeed.found, (unsigned long)trafficFeed.baud(), (unsigned long)trafficFeed.bytes, (unsigned long)t.reports,
+                (unsigned long)t.badLines, (unsigned long)t.valid, (unsigned long)t.heard, t.count(now), placed, nm);
+}
+#endif
 // USB 'a': compensated attitude next to the BNO085's own fusion, for turn testing.
 void printAttitudeComparison() {
   bool pose = freshSample(cabin.poseAt, 500);
@@ -521,11 +669,19 @@ void queueTouch(uint8_t kind, int x, int y) {
 }
 void sampleTouch() {
   uint32_t now = millis();
-  if (!gt || now - touchSampledAt < 8) return;  // The controller reports at about 100 Hz.
+#if TH_PANEL7
+  if (panel7::touchOff) return;
+#endif
+  if (!gt || int32_t(now - touchSampledAt) < 8) return;  // The controller reports at about 100 Hz.
   touchSampledAt = now;
   // The status and the first point in one read, so the report is cleared straight after it.
   uint8_t r[9];
-  if (!readI2c(gt, 0x814e, r, sizeof(r)) || !(r[0] & 0x80)) {
+  bool answered = readI2c(gt, 0x814e, r, sizeof(r)), reported = answered && (r[0] & 0x80);
+  // One that has stopped answering is asked twice a second: each try waits for the bus.
+  static uint8_t unanswered = 0;
+  unanswered = answered ? 0 : unanswered < 5 ? unanswered + 1 : 5;
+  if (unanswered == 5) touchSampledAt = now + 492;
+  if (!reported) {
     if (touchSeenDown && ++touchQuiet >= touchQuietReads && now - touchReportAt > touchQuietMs) {
       if (!touchBounce) queueTouch(TouchLifted, 0, 0);
       touchSeenDown = touchBounce = false;
@@ -540,6 +696,9 @@ void sampleTouch() {
   bool active = (status & 15) > 0 && (status & 15) <= 5;
   if (active) {
     int x = p[1] | (p[2] << 8), y = p[3] | (p[4] << 8);
+#if TH_PANEL7
+    panel7::touchToScreen(x, y);
+#endif
     if (x < W && y < H) {
       if (touchSeenDown) {
         if (!touchBounce) queueTouch(TouchMoved, x, y);
@@ -576,7 +735,7 @@ bool touchUrgent() {
   return false;
 }
 void pollTouch(uint32_t now) {
-  touchSampledAt = 0;  // Always read once a frame.
+  if (int32_t(now - touchSampledAt) >= 0) touchSampledAt = now - 8;  // Always read once a frame.
   sampleTouch();
   // Each touch on the USB port, for the bench: where it landed, how long it stayed, how far it went.
   static uint32_t landedAt = 0;
@@ -638,10 +797,12 @@ void printI2cScan() {
 // the dithered horizon. All values are little-endian 16-bit.
 void sendFrame() {
   terraincard::quiet = true;
+  constexpr int W = glassW, H = glassH;  // The glass's size, which the 7-inch bench build enlarges the screens to.
   Serial.printf("PANEL ROWS565LE %d %d\n", W, H);
   static uint16_t runs[W + 1];
   const uint16_t* pixels = shownFrame();
   for (int y = 0; y < H; y++, pixels += W) {
+    feedLoopWDT();
     int pairs = 0;
     for (int x = 0; x < W && pairs < W / 2;) {
       int start = x++;
@@ -691,8 +852,8 @@ void printBootTimeline() {
                 (unsigned long)imu.reportsAt, (unsigned long)imu.accelAt, (unsigned long)imu.gyroAt,
                 (unsigned long)imu.poseAt, (unsigned long)imu.sessions, (unsigned long)imu.wakes,
                 (unsigned long)imu.bytes, (unsigned long)imu.frames, (unsigned long)imu.rejected);
-  logNote("PANEL IMU link overflows=%lu ring_full=%lu line_errors=%lu own_resets=%lu last_reset=\"%s\"", (unsigned long)imu.overflows,
-          (unsigned long)imu.ringFull, (unsigned long)imu.lineErrors, (unsigned long)imu.ownResets, imuResetName(imu.resetCause));
+  logNote("PANEL IMU link overflows=%lu ring_full=%lu line_errors=%lu own_resets=%lu last_reset=\"%s\" longest_gap_ms=%lu", (unsigned long)imu.overflows,
+          (unsigned long)imu.ringFull, (unsigned long)imu.lineErrors, (unsigned long)imu.ownResets, imuResetName(imu.resetCause), (unsigned long)imu.longestGap);
 }
 // The speakers. The amplifiers are switched through the board controller at 0x2F
 // (register 0x1A: 0 on, 1 off), on when there is something to play and off 2 s after.
@@ -700,6 +861,13 @@ AlertVoice alertVoice;
 bool soundReady = false, amplifiersOn = false;
 uint32_t soundQuietSince = 0;
 bool switchAmplifiers(bool on) {
+#if TH_CABIN2
+  pinMode(cabin2::ampOff, OUTPUT);
+  digitalWrite(cabin2::ampOff, !on);
+  return true;
+#elif TH_PANEL7
+  return true;  // Left off: this board switches them another way.
+#endif
   Wire.beginTransmission(0x2f);
   Wire.write(0x1a);
   Wire.write(on ? 0 : 1);
@@ -726,6 +894,8 @@ void serviceBattery(uint32_t now) {
   batteryBusy = false;
   boardPower.take(block, now);
   BoardPower::State s = boardPower.state(now);
+  // Every reading to the log: a fall under load tells a bad contact from a flat cell.
+  blackbox::write<blackbox::BatType>(blackbox::Bat{blackbox::micros64(), boardPower.cellMv * .001f, boardPower.percent, uint8_t(s)});
   if (s != noted) {
     logNote("PANEL BATTERY %s cell_mv=%u pct=%u", BoardPower::name(s), boardPower.cellMv, boardPower.percent);
     noted = s;
@@ -742,7 +912,7 @@ void printBattery() {
 void serviceSound(uint32_t now) {
   if (!soundReady) return;
   bool interrupt;
-  const char* phrase = alertVoice.update(alerts.text, alerts.level, soundPlaying(), now, interrupt, alerts.easing, alerts.carried);
+  const char* phrase = alertVoice.update(alerts.text, alerts.level, soundPlaying(), now, interrupt, alerts.easing, alerts.carried, alerts.call);
   unsigned level = spokenLevel(soundLevel, alerts.level, phrase);
   if (phrase && level) {
     setSoundGain(soundLevelGains[level]);  // A warning or an alert of the ground with the volume Off, at Low.
@@ -794,9 +964,10 @@ void serviceUsb(uint32_t now) {
     logNote("PANEL POD hole %ld ms (bench)", ms);
     return;
   }
+  // None of what follows in flight: noise on the port has been taken for a letter before.
   // O<latitude>,<longitude>,<feet>,<true heading>: the simulator flying from there, 650 ft above its
   // flat ground, to see the synthetic vision over any terrain on the card.
-  if (used < 0 && command == 'O') {
+  if (used < 0 && command == 'O' && !underWayLive()) {
     char text[64];
     Serial.setTimeout(300);
     text[Serial.readBytesUntil('\n', text, sizeof(text) - 1)] = 0;
@@ -849,8 +1020,15 @@ void serviceUsb(uint32_t now) {
     }
     return;
   }
+  // In flight only what is asked and answered: noise on the line has been taken for a letter before, and among these are
+  // ones that switch the terrain off, hold the picture for seconds or open a page over the flight display.
+  if (underWayLive() && !strchr("abgilnptvKQ", command)) return;
   switch (command) {
     case 'a': printAttitudeComparison(); break;
+    case 'C': act(ToggleCsv, 0); break;  // The cabin's vectors, five times a second, until sent again.
+#if TH_CABIN2
+    case 't': printTraffic(); break;
+#endif
     case 'n':
       Serial.printf(
           "PANEL GPS baud=%lu rx_bytes=%lu pvt_epochs=%lu status=%s sv=%u GS_kt=%.2f course_T=%.1f\n",
@@ -869,6 +1047,9 @@ void serviceUsb(uint32_t now) {
       Serial.printf("PANEL GPS monitor_set=%d sent=%d\n", gps.monitorSet, gps.monitorSent);
       Serial.printf("PANEL GPS jamming=%u spoofing=%u security_age_ms=%ld\n", gps.jamming, gps.spoofing,
                     gps.securityAt ? long(millis() - gps.securityAt) : -1L);
+      Serial.printf("PANEL GPS rf_age_ms=%ld L1 tone=%u noise=%u gain=%u L5 tone=%u noise=%u gain=%u\n",
+                    gps.rfAt ? long(millis() - gps.rfAt) : -1L, gps.rf[0].jam, gps.rf[0].noise, gps.rf[0].gain, gps.rf[1].jam,
+                    gps.rf[1].noise, gps.rf[1].gain);
       // What the receiver has been told as the flight goes (ReceiverPlan, UbxPvt.h).
       Serial.printf("PANEL GPS waas_applied=%d driving_model=%d aided_ms_ago=%ld\n", gps.integrityOn, gps.driving,
                     gps.aidedAt ? long(millis() - gps.aidedAt) : -1L);
@@ -911,6 +1092,14 @@ void serviceUsb(uint32_t now) {
         Serial.println("PANEL TICK refused: airborne or moving");
         break;
       }
+      if (word[5] == 'l') {  // The drawing loop stops, waiting for something that does not come (enableLoopWDT).
+        logNote("PANEL BENCH the drawing loop stopped");
+        for (;;) vTaskDelay(1);
+      }
+      if (word[5] == 'e') {  // The card forgets what it was told, as when its contact is lost (sectors::restart).
+        logNote("PANEL BENCH card sent to idle: %d", int(terraincard::sectors::toIdle()));
+        break;
+      }
       tickwatch::breakTick(word[5]);
       break;
     }
@@ -922,6 +1111,36 @@ void serviceUsb(uint32_t now) {
     }
     // Screens, for bench captures: the flight display, the settings groups, the simulator's page, direct-to,
     // the altimeter editor, live sensors or simulator, and a replay of the start-up checks.
+#if TH_PANEL7
+    case 'Y': __atomic_store_n(&terrain::fetch, terrain::fetch ? nullptr : &terraincard::request, __ATOMIC_RELEASE); break;  // Terrain off and on.
+    case '%': profile7::start(); break;
+#if TH_VECTOR
+    case '&': {
+      unsigned runs = 0;
+      bool same = vec::compare(runs);
+      Serial.printf("VECTOR %s after %u runs\n", same ? "same" : "DIFFERS", runs);
+      break;
+    }
+#endif
+    case '^': profile7::send(); break;
+    case '_': Serial.printf("PANEL HOLD 16 KB %s\n", heap_caps_malloc(16384, MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA) ? "taken" : "refused"); break;
+    case '~': {  // What a band costs before it draws anything: visited with none of its rows visible, 3 s of it.
+      settlePage();
+      uint32_t began = millis(), visits = 0;
+      frame = nullptr;
+      for (; millis() - began < 3000; visits++) {
+        Clip none(0, 0, 0, 0);
+        drawPage();
+      }
+      settled = false;
+      Serial.printf("PANEL VISIT %.3f ms\n", 3000.f / visits);
+      break;
+    }
+    case 'Z':  // The glass is not read while a frame rate is measured, until sent again.
+      panel7::touchOff = !panel7::touchOff;
+      Serial.printf("PANEL SEVEN touch=%s\n", panel7::touchOff ? "off" : "on");
+      break;
+#endif
     case 'F': page = Instrument; break;
     case '1':
     case '2':
@@ -958,6 +1177,7 @@ void serviceUsb(uint32_t now) {
     case 'L': act(UseLive, 0); break;
     case 'M': act(UseSim, 0); break;
     case 'B':
+      if (underWayLive()) break;
       page = Instrument;
       if (!live) sourceChanged();
       live = true;
@@ -967,9 +1187,16 @@ void serviceUsb(uint32_t now) {
     case 'N': act(OpenMap, 0); break;  // The moving map.
     case 'u': usbdisk::start(); break;  // The panel's own USB port, for an upload over it (UsbDisk.h).
     case 'Q': {  // Internal memory: what is free, the largest block, and the least there has been.
+#if TH_PANEL7 == 2
+      const TaskHandle_t helper = drawers::helper;
+#else
+      const TaskHandle_t helper = nullptr;  // One core draws.
+#endif
       multi_heap_info_t dma, internal;
       heap_caps_get_info(&dma, MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA);
       heap_caps_get_info(&internal, MALLOC_CAP_INTERNAL);
+      Serial.printf("PANEL STACK loop_least_free=%u drawer_least_free=%u\n", unsigned(uxTaskGetStackHighWaterMark(nullptr)),
+                    unsigned(helper ? uxTaskGetStackHighWaterMark(helper) : 0));
       Serial.printf("PANEL HEAP dma_free=%u dma_largest=%u dma_least=%u dma_used=%u dma_blocks=%u/%u internal_free=%u psram_free=%u\n",
                     unsigned(dma.total_free_bytes), unsigned(dma.largest_free_block), unsigned(dma.minimum_free_bytes),
                     unsigned(dma.total_allocated_bytes), unsigned(dma.free_blocks), unsigned(dma.total_blocks),
@@ -995,11 +1222,12 @@ void serviceUsb(uint32_t now) {
       break;
     case '?':
       if (!frames) break;
-      Serial.println("PANEL RGB565LE 200 120");
+      Serial.printf("PANEL RGB565LE %d %d\n", W / 4, H / 4);
       {
         const uint16_t* pixels = shownFrame();
         for (int y = 0; y < H; y += 4, pixels += 4 * W) {
-          uint16_t row[200];
+          uint16_t row[W / 4];
+          feedLoopWDT();
           for (int x = 0; x < W; x += 4) row[x / 4] = pixels[x];
           Serial.write((const uint8_t*)row, sizeof(row));
         }
@@ -1022,6 +1250,7 @@ void IRAM_ATTR tickBeat0() { loopWhere.tickMs[0] = uint32_t(esp_timer_get_time()
 void IRAM_ATTR tickBeat1() { loopWhere.tickMs[1] = uint32_t(esp_timer_get_time() / 1000); }
 bool IRAM_ATTR idleBeat0() { return loopWhere.idleMs[0] = uint32_t(esp_timer_get_time() / 1000), true; }
 bool IRAM_ATTR idleBeat1() { return loopWhere.idleMs[1] = uint32_t(esp_timer_get_time() / 1000), true; }
+SET_LOOP_TASK_STACK_SIZE(12 * 1024);  // Opening an approach by touch came to 7 of its 8 KB.
 void setup() {
   // Internal memory is the scarce one: the two band buffers take 192 KB of its 440, the display
   // driver and the task stacks most of the rest, and the card needs what is left for every
@@ -1051,7 +1280,10 @@ void setup() {
   navinstall::boot();  // The nav data installed from the card, before anything reads the nav data.
   loadPanelSettings();
   applyCabinMount(mount);
+#if !TH_BENCH7 || TH_BENCHRADIO
+#if !TH_BENCH7
   beginCabinSensors();
+#endif
   hearPhoneRadio();  // Before the pod's radio starts: no handler is added while they are called.
   beginPodRadio();
   // The phone link after the two that take seconds are on their way. Its pairing is read from the
@@ -1065,16 +1297,26 @@ void setup() {
   terraincard::phoneWork = [](uint32_t now, bool quiet) { return int(phonelink::ground::work(now, quiet)); };
   if (phonelink::begin()) beginPhoneRadio();
   else Serial.println("PANEL PHONE no memory for the phone link: its network stays off");
+#if !TH_BENCH7
   beginCabinGps();
+#endif
+#if TH_CABIN2
+  trafficFeed.begin();
+#endif
+#endif
   initPanel();
   switchAmplifiers(false);
   setSoundGain(soundLevelGains[soundLevel]);
-  soundReady = beginSound();
+  soundReady = !TH_BENCH7 && beginSound();
   logNote("PANEL SOUND ready=%d level=%s", soundReady, soundLevelNames[soundLevel]);
   terraincard::begin();  // Mounts the SD card once the pod radio is up, then serves terrain.
   blackboxcard::startWriter();  // Waits for that mount, then writes this session's file.
   fitSimulator();
   flight.reset(650);
+#if TH_BENCH7
+  live = false;  // Straight into the simulator, over the built-in terrain: there are no sensors to show.
+  simSensors.begin(stampNow());
+#endif
   buildHorizonLut();
   // The other core's clock for the crash report (LoopWhere, PanelState.h): the timer task runs there.
   static esp_timer_handle_t beat;
@@ -1090,6 +1332,9 @@ void setup() {
   previousTime = millis();
   startBoot(previousTime);
   setupDoneAt = previousTime;
+  // A drawing loop that has stopped leaves its last picture up, as good as live: after 5 s the panel restarts, and has
+  // its attitude back in under 2.
+  enableLoopWDT();
 }
 void loop() {
   // The cabin's sensors are read in either mode: the simulator still steers by the panel's tilt. What
@@ -1101,10 +1346,19 @@ void loop() {
   cabinGps.aidLatitude = lastFix.latitude;
   cabinGps.aidLongitude = lastFix.longitude;
   loopAt(StepReadGps);
+#if !TH_BENCH7
   pollCabinGps(cabinGps);
   hand = readCabinImu();
+#if TH_CABIN2
+  keepCabinBias(millis());
+  trafficFeed.poll(trafficHeard, millis());
+  trafficBaud = trafficFeed.found ? trafficFeed.baud() : 0;
+#endif
   cabinPressure = pollCabinPressure();
+#if !TH_CABIN2
   light = pollCabinLight();
+#endif
+#endif
   uint32_t now = millis();
   passNow = now ? now : 1;
   loopAt(StepTouch);
@@ -1128,6 +1382,7 @@ void loop() {
   loopAt(StepReadings);
   takeReadings(now);
   loopAt(StepGesture);
+  levelAtStart(now);
   observeGesture();
   static uint32_t lastCsv = 0;
   if (csv && now - lastCsv >= 200) {
@@ -1170,15 +1425,32 @@ void loop() {
       framesDropped++;
     }
   }
+  // The display's own signal gone, no frame is drawn and the last one stays up, as good as live: the same end as a loop
+  // that has stopped (enableLoopWDT). Not while the page of a nav data install stands with the light out.
+  if (!navinstall::dark && now - lastDraw > 5000) esp_system_abort("no frame drawn for 5 s");
   loopAt(StepBacklight);
   raiseBacklight(now);
+  if (bool wanted = navinstall::darkWanted; wanted != navinstall::dark && backlight()) {
+    // Both cores stand while the flash is written: a slow pass is no stopped loop then, and a restart would spoil the install.
+    if (wanted) disableLoopWDT();
+    else enableLoopWDT();
+    navinstall::dark = wanted;
+  }
   loopAt(StepSound);
   serviceSound(now);
   loopAt(StepBattery);
   // The battery only while its page is open. Read every 2 s all the time, the board controller (which also
   // runs the backlight) went with the screen flashing dark and slipping sideways every few seconds, nearly
   // all the time while the card was busy; with the reads stopped, none were seen (10 December 2026).
-  if (page == Settings && tab == SystemsTab) serviceBattery(now);
+  // The cabin unit v2 runs from its cell, so what is left is followed all the time. Not on the 5-inch: there the board
+  // controller also runs the backlight, and reading it this way had the screen flash.
+  static uint32_t cellAskedAt = 0;
+  if (page == Settings && tab == SystemsTab) {
+    serviceBattery(now);
+  } else if (TH_CABIN2 && now - cellAskedAt >= BoardPower::restPollMs) {
+    cellAskedAt = now;
+    serviceBattery(now);
+  }
   loopAt(StepBootLine);
   // One line when start-up is over: what arrived when.
   static bool bootReported = false;
@@ -1226,6 +1498,21 @@ void loop() {
                   unsigned(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA) / 1024),
                   (unsigned long)framesDropped, (unsigned long)touchBounces);
     bandFallbacks = 0;
+#if TH_PANEL7
+    if (drawCount) {
+      static const char* const steps[40] = {"gps", "touchin", "phone", "sim", "readings", "gesture", "prepare", "record", "capture",
+          "draw", "present", "usb", "rest", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, "backlight", "sound",
+          "battery", "bootline", "usbdisk", "cardtick", "underrun", "status", "delay"};
+      static uint32_t refreshes = 0, refreshAt = 0;
+      Serial.printf("PANEL LOOP refresh=%.1f buffers=%d", (vsyncCount - refreshes) * 1000.f / fmaxf(1, millis() - refreshAt),
+                    bandBuffersHeld());
+      refreshes = vsyncCount, refreshAt = millis();
+      for (int i = 0; i < 40; i++)
+        if (steps[i] && loopSpent[i] > drawCount * 50) Serial.printf(" L%s=%.2f", steps[i], loopSpent[i] / 1000.f / drawCount);
+      Serial.println();
+      memset(loopSpent, 0, sizeof(loopSpent));
+    }
+#endif
     if (mapTimes.frames) {
       float n = mapTimes.frames * 1000.f;
       Serial.printf("PANEL MAP prepare_ms=%.2f ground_ms=%.2f overlay_ms=%.2f profile_ms=%.2f rest_ms=%.2f picture_ms=%.0f\n",
@@ -1281,6 +1568,16 @@ void loop() {
           gt, touches, unsigned(touchLiftsInferred), page, flight.bank, flight.pitch, flight.ias, flight.height / flight.foot);
   }
   loopAt(StepDelay);
+#if TH_PANEL7
+  // The idle task's turn, which feeds the watchdog: a tick every tenth of a second, and whenever there is nothing
+  // to draw. A frame's own waits give it more.
+  static uint32_t restedAt = 0;
+  if (millis() - restedAt >= 100 || backBufferAge() < 1) {
+    delay(1);
+    restedAt = millis();
+  }
+#else
   delay(2);
+#endif
   loopAt(StepRest);
 }

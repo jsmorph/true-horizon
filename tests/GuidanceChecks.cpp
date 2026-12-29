@@ -905,6 +905,43 @@ void alertChecks() {
     CHECK(!parkedForAttitude(false, AirGround::Unknown, 0) && !parkedForAttitude(false, AirGround::Airborne, 0));
     CHECK(parkedForAttitude(true, AirGround::Ground, 60) && parkedForAttitude(true, AirGround::Unknown, NAN));
   }
+  // Proves ALR-209.
+  // Nor before the unit has moved at all since power-on, with no fix to say so: the pressure altitude where it
+  // was and no speed seen. Without a barometer, or once moved, nothing is quieted; the day's weather is not moving.
+  {
+    CHECK(parkedForAttitude(false, AirGround::Unknown, NAN, true) && parkedForAttitude(false, AirGround::Ground, NAN, true));
+    CHECK(!parkedForAttitude(false, AirGround::Airborne, NAN, true) && !parkedForAttitude(false, AirGround::Unknown, 15, true));
+    CHECK(parkedForAttitude(false, AirGround::Unknown, 6, true));  // Carried.
+    Unmoved none;
+    for (uint32_t t = 0; t < 10000; t += 100) none.update(NAN, NAN, NAN, t);
+    CHECK(!none.holds(10000));
+    Unmoved bench;  // Eight hours, the pressure falling 12 hPa (330 ft), GPS wandering at 3 kt.
+    for (uint32_t t = 0; t < 8 * 3600000u; t += 1000) bench.update(NAN, 3, 450 + 330.f * t / (8 * 3600000.f), t);
+    CHECK(bench.holds(8 * 3600000u) && !bench.moved);
+    CHECK(!bench.holds(8 * 3600000u + 5000));  // The barometer gone: it cannot be told.
+    auto movedAfter = [](float ias, float gs, float fpm) {
+      Unmoved u;
+      for (uint32_t t = 0; t < 120000; t += 50) {
+        u.update(ias, gs, 4000 + fpm * t / 60000, t);
+        if (u.moved) return t * .001f;
+      }
+      return 999.f;
+    };
+    CHECK(movedAfter(NAN, NAN, -4000) < 3.2f);  // An upset, restarted in the air with no GPS and no airspeed.
+    CHECK(movedAfter(NAN, NAN, 500) < 30);
+    CHECK(movedAfter(NAN, 60, 0) < 1.2f && movedAfter(60, NAN, 0) < 1.2f);
+    CHECK(movedAfter(NAN, 16, 0) < 1.2f);
+    CHECK(movedAfter(10, 2, 0) > 900 && movedAfter(NAN, 6, 0) > 900);  // Walked with.
+    Unmoved stray;  // One report of a speed is not a speed; one that lasts is, and for good.
+    stray.update(NAN, NAN, 450, 1000);
+    stray.update(NAN, 40, 450, 1200);
+    CHECK(!stray.holds(1200));
+    stray.update(NAN, NAN, 450, 1400);
+    CHECK(stray.holds(1400));
+    for (uint32_t t = 2000; t < 4000; t += 100) stray.update(NAN, 40, 450, t);
+    for (uint32_t t = 4000; t < 60000; t += 100) stray.update(NAN, 0, 450, t);
+    CHECK(stray.moved && !stray.holds(60000));
+  }
   // Proves ALR-045.
   // Fed an attitude, the alerts say what they see whatever the speed reads: with no airspeed at all too.
   {
@@ -922,6 +959,22 @@ void alertChecks() {
     a.update(in, 30100);
     CHECK(is(a.text, "BANK ANGLE"));
   }
+  // Proves ALR-216.
+  // Driving mode ends itself 10 s into a flight, and not on a hill.
+  {
+    DrivingAloft d;
+    CHECK(!d.step(80, 600, 1000) && !d.step(80, 600, 10500) && d.step(80, 600, 11000));
+    CHECK(!d.step(80, 450, 12000) && !d.step(80, 600, 13000) && !d.step(80, NAN, 24000) && !d.step(30, 900, 25000) && !d.step(NAN, 900, 60000));
+  }
+  // Proves ALR-218.
+  // Parked, then carried indoors where the GPS's speed is no good: still parked, until it has gone up or down 30 ft.
+  {
+    Stopped s;
+    CHECK(!s.update(AirGround::Unknown, NAN, 300, 1000) && !s.update(AirGround::Ground, NAN, 300, 2000));
+    CHECK(s.update(AirGround::Ground, 1, 300, 3000) && s.update(AirGround::Ground, NAN, 310, 4000));
+    CHECK(!s.update(AirGround::Ground, NAN, 335, 5000) && !s.update(AirGround::Ground, NAN, 300, 6000));
+    CHECK(s.update(AirGround::Ground, 1, 300, 7000) && !s.update(AirGround::Ground, 8, 300, 8000));
+  }
   // Proves ALR-122.
   // Airborne or on the ground. Airborne is flying speed and height together, held for a second.
   {
@@ -936,6 +989,9 @@ void alertChecks() {
     run(0, NAN, 3, 100);  // Standing on the ramp: known at once.
     CHECK(g.state == AirGround::Ground);
     // Proves ALR-124.
+    run(70, 68, NAN, 9000);  // And with no height, as long as a roll takes.
+    CHECK(g.state == AirGround::Ground);
+    run(0, 0, 3, 1100);
     run(70, 68, 3, 5000);  // The take-off roll: speed without height.
     CHECK(g.state == AirGround::Ground);
     run(0, 0, 400, 5000);  // Carried up a tower: height without speed.
@@ -991,6 +1047,23 @@ void alertChecks() {
     CHECK(g.state == AirGround::Ground);
     run(80, 78, 300, 2000);
     run(30, 28, NAN, 1100);
+    CHECK(g.state == AirGround::Ground);
+    // Proves ALR-215.
+    // No height from any source, the card out: ten seconds at flying speed is flight.
+    run(80, 78, NAN, 11500);
+    CHECK(g.state == AirGround::Airborne);
+    run(20, 18, NAN, 1100);
+    CHECK(g.state == AirGround::Ground);
+    // Proves ALR-214.
+    // No airspeed: 47 kt over the ground is a climb into the wind once 200 ft up, and a final until it is down. A car on
+    // a hill's road, its height reading 60 ft, is not.
+    run(NAN, 47, 60, 5000);
+    CHECK(g.state == AirGround::Ground);
+    run(NAN, 47, 250, 1100);
+    CHECK(g.state == AirGround::Airborne);
+    run(NAN, 45, 40, 5000);
+    CHECK(g.state == AirGround::Airborne);
+    run(NAN, 40, 4, 1100);
     CHECK(g.state == AirGround::Ground);
     // The clock wrapping does not disturb the second it waits.
     AirGround w;
@@ -2454,7 +2527,7 @@ void alertChecks() {
   // once however long it stays. A caution that lasts as long as its cause is said again every 10 s.
   {
     // Proves ALR-030, ALR-059, ALR-062, ALR-067, ALR-082, ALR-087, ALR-091, ALR-093.
-    // Proves ALR-095, ALR-099, ALR-110, ALR-112, ALR-198, ALR-201.
+    // Proves ALR-095, ALR-099, ALR-110, ALR-112, ALR-198, ALR-201, ALR-206.
     struct Raised {
       const char* text;
       PanelAlerts::Level level;
@@ -2466,6 +2539,7 @@ void alertChecks() {
         {"ATTITUDE FAIL", PanelAlerts::Caution, 1, [](AlertInputs& in) { in.attitudeFail = true; }},
         {"ATT DISAGREE", PanelAlerts::Caution, 1, [](AlertInputs& in) { in.attDisagree = true; }},
         {"POD LOST", PanelAlerts::Caution, 1, [](AlertInputs& in) { in.podLost = true; }},
+        {"BATTERY LOW", PanelAlerts::Caution, 1, [](AlertInputs& in) { in.panelBattery = true; }},
         {"AIRSPEED FAIL", PanelAlerts::Caution, 1, [](AlertInputs& in) { in.airspeedFail = true; }},
         {"POD BATTERY", PanelAlerts::Caution, 1, [](AlertInputs& in) { in.podBattery = true; }},
         {"ALT DISAGREE", PanelAlerts::Caution, 1, [](AlertInputs& in) { in.altDisagree = true; }},
@@ -2477,6 +2551,8 @@ void alertChecks() {
         {"MISSED APPROACH", PanelAlerts::Advisory, 1, [](AlertInputs& in) { in.approachCall = "MISSED APPROACH"; }},
         {"CHECK ALTIMETER", PanelAlerts::Advisory, 1, [](AlertInputs& in) { in.checkAltimeter = true; }},
         {"TERRAIN AVAILABLE", PanelAlerts::Advisory, 1, [](AlertInputs& in) { in.terrainAvailable = true; }},
+        // Proves ALR-220.
+        {"NEARBY TRAFFIC", PanelAlerts::Advisory, 0, [](AlertInputs& in) { in.nearbyTraffic = true; }},
         {"GLIDEPATH", PanelAlerts::Caution, 4, [](AlertInputs& in) { in.belowPath = true; }},
     };
     for (const Raised& r : each) {
@@ -2521,6 +2597,13 @@ void alertChecks() {
     CHECK(is(w.update("APPROACHING MINIMUMS", PanelAlerts::Advisory, false, 1500, cut),
              "APPROACHING MINIMUMS"));
     CHECK(!w.update("CHECK ALTIMETER", PanelAlerts::Advisory, false, 2900, cut));
+    // Proves ALR-220.
+    // One that is only shown cuts nothing off and keeps nothing waiting.
+    AlertVoice q;
+    CHECK(is(q.update("CHECK ALTIMETER", PanelAlerts::Advisory, false, 0, cut), "CHECK ALTIMETER"));
+    CHECK(!q.update("NEARBY TRAFFIC", PanelAlerts::Advisory, true, 400, cut) && !cut);
+    CHECK(!q.update("NEARBY TRAFFIC", PanelAlerts::Advisory, false, 1500, cut));
+    CHECK(is(q.update("TRAFFIC", PanelAlerts::Caution, false, 1600, cut), "TRAFFIC"));
     // A caution still cuts an advisory off.
     CHECK(is(w.update("BANK ANGLE", PanelAlerts::Caution, true, 3000, cut), "BANK ANGLE") && cut);
   }
@@ -3917,6 +4000,18 @@ void skyChecks() {
   CHECK(!gps.jammed() && !gps.spoofed() && gps.jamming == 0);
   hostMillis += 3600;
   CHECK(!gps.securityKnown());
+  // What the antenna's inputs hear besides satellites: L1, then L5. One cut short says nothing.
+  std::vector<uint8_t> rf(4 + 48, 0);
+  rf[1] = 2;
+  rf[4 + 12] = 90, rf[4 + 15] = 9, rf[4 + 16] = 143;
+  rf[28 + 12] = 70, rf[28 + 14] = 44, rf[28 + 15] = 1, rf[28 + 16] = 12;
+  feed(ubxFrame(0x0a, 0x38, std::vector<uint8_t>(rf.begin(), rf.begin() + 30)));
+  CHECK(!gps.rfAt);
+  feed(ubxFrame(0x0a, 0x38, rf));
+  CHECK(gps.rfAt && gps.rf[0].jam == 143 && gps.rf[0].noise == 90 && gps.rf[0].gain == 2304 && gps.rf[1].jam == 12 && gps.rf[1].gain == 300);
+  uint8_t sumA = 0, sumB = 0;
+  for (int i = 2; i < 6; i++) sumB += sumA += ubxPollRf[i];
+  CHECK(sumA == ubxPollRf[6] && sumB == ubxPollRf[7]);
 
   // Proves SNS-163.
   // The interference monitor's settings, asked for before they are sent: a receiver that has them is not told

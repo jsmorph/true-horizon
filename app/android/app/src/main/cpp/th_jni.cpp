@@ -101,9 +101,19 @@ std::string plain(const char* text) {
   }
   return s;
 }
+// After those, the figure that goes with its kind and a word for it, as the panel's list has them: an aerodrome's
+// longest runway and what it is made of, a navaid's frequency and its kind.
 void waypointLine(std::string& out, const Waypoint& w, float nm) {
-  char numbers[96];
-  snprintf(numbers, sizeof(numbers), "\t%.7f\t%.7f\t%d\t%.2f\n", w.latitude, w.longitude, int(w.elevationFt), nm);
+  char numbers[128], figure[24] = "", word[24] = "";
+  if (int a = findAirport(w); w.kind == AirportPoint && a >= 0) {
+    const navdata::Airport& field = navdata::airports[a];
+    if (field.runwayHundredsFt) snprintf(figure, sizeof(figure), "%s ft", thousands(field.runwayHundredsFt * 100L));
+    snprintf(word, sizeof(word), "%s", surfaceWord(field));
+  } else if (int n = w.kind == NavaidPoint ? findNavaid(w) : -1; n >= 0) {
+    snprintf(figure, sizeof(figure), "%s", navaidFrequency(navdata::navaids[n]));
+    snprintf(word, sizeof(word), "%s", navaidKindName(navdata::navaids[n].kind));
+  }
+  snprintf(numbers, sizeof(numbers), "\t%.7f\t%.7f\t%d\t%.2f\t%s\t%s\n", w.latitude, w.longitude, int(w.elevationFt), nm, figure, word);
   out += std::to_string(int(w.kind)) + "\t" + field(w.ident, sizeof(w.ident)) + "\t" + field(w.name, sizeof(w.name)) + numbers;
 }
 }  // namespace
@@ -367,7 +377,8 @@ JNI(jstring, airspaceWords)(JNIEnv* env, jobject, jint serial, jintArray records
 }
 
 // ---- The navigation database ------------------------------------------------------------------
-// Lines of: kind, identifier, name, latitude, longitude, elevation in feet, distance in NM.
+// Lines of: kind, identifier, name, latitude, longitude, elevation in feet, distance in NM, and what waypointLine adds.
+// The panel's words are made in its own rotating buffers (fmt), so the lock is held while they are read.
 JNI(jstring, search)(JNIEnv* env, jobject, jstring query, jboolean havePosition, jdouble latitude, jdouble longitude) {
   const char* text = env->GetStringUTFChars(query, nullptr);
   char upper[16];
@@ -375,13 +386,52 @@ JNI(jstring, search)(JNIEnv* env, jobject, jstring query, jboolean havePosition,
   for (; text[n] && n < sizeof(upper) - 1; n++) upper[n] = char(toupper(uint8_t(text[n])));
   upper[n] = 0;
   env->ReleaseStringUTFChars(query, text);
+  std::lock_guard<std::mutex> hold(panelLock);
   SearchHit hits[40];
   unsigned count = searchWaypoints(upper, hits, 40, havePosition, latitude, longitude);
   std::string out;
   for (unsigned i = 0; i < count; i++) waypointLine(out, hitWaypoint(hits[i]), havePosition ? hits[i].nauticalMiles : NAN);
   return env->NewStringUTF(out.c_str());
 }
+// The nearest places of the kinds `show` asks for, a bit for each WaypointKind: the panel's own Nearest list.
+JNI(jstring, nearestOf)(JNIEnv* env, jobject, jdouble latitude, jdouble longitude, jint show, jint most) {
+  std::lock_guard<std::mutex> hold(panelLock);
+  SearchHit near[40];
+  unsigned count = nearestPlaces(latitude, longitude, uint8_t(show), near, unsigned(most > 40 ? 40 : most));
+  std::string out;
+  for (unsigned i = 0; i < count; i++) waypointLine(out, hitWaypoint(near[i]), near[i].nauticalMiles);
+  return env->NewStringUTF(out.c_str());
+}
+// What the database knows of a place, as the panel's card has it (placeRows): lines of a name and a value. The first
+// is the line under its ident, with no name.
+JNI(jstring, placeFacts)(JNIEnv* env, jobject, jint kind, jstring ident, jstring name, jdouble latitude, jdouble longitude, jint elevationFt) {
+  Waypoint w{};
+  w.kind = uint8_t(kind), w.latitude = latitude, w.longitude = longitude, w.elevationFt = int16_t(elevationFt);
+  auto take = [&](jstring from, char* to, size_t size) {
+    const char* text = env->GetStringUTFChars(from, nullptr);
+    snprintf(to, size, "%s", text);
+    env->ReleaseStringUTFChars(from, text);
+  };
+  take(ident, w.ident, sizeof(w.ident)), take(name, w.name, sizeof(w.name));
+  std::lock_guard<std::mutex> hold(panelLock);
+  std::string out = std::string("\t") + placeLine(w) + "\n";
+  auto row = [&](const char* what, const std::string& value) { out += std::string(what) + "\t" + value + "\n"; };
+  if (int a = findAirport(w); w.kind == AirportPoint && a >= 0) {
+    const navdata::Airport& field = navdata::airports[a];
+    if (field.runwayHundredsFt) {
+      std::string runway = runwayName(field.runway);
+      row("Longest runway", (runway.empty() ? "" : runway + " " DOT " ") + thousands(field.runwayHundredsFt * 100L) + " ft");
+      row("Surface", surfaceName(field));
+    } else
+      row("Longest runway", "Not in the database");
+    if (field.commKhz) row(field.flags & 32 ? "Tower" : "CTAF", frequencyText(field.commKhz));
+    if (field.weatherKhz) row("Weather", frequencyText(field.weatherKhz));
+  } else if (int n = w.kind == NavaidPoint ? findNavaid(w) : -1; n >= 0)
+    row("Frequency", navaidFrequency(navdata::navaids[n]));
+  return env->NewStringUTF(out.c_str());
+}
 JNI(jstring, nearest)(JNIEnv* env, jobject, jdouble latitude, jdouble longitude, jint most) {
+  std::lock_guard<std::mutex> hold(panelLock);
   NearAirport near[40];
   unsigned count = nearestAirports(latitude, longitude, near, unsigned(most > 40 ? 40 : most));
   std::string out;

@@ -96,9 +96,11 @@ class PanelLink(
     val procedure = Latest(Procedure.SIZE)
     /** What the panel writes on its flight display, ready to draw: the director's cards, the bar, the start-up. */
     val words = Latest(Words.SIZE)
+    val traffic = Latest(Traffic.SIZE)
+    val times = Latest(Clock.SIZE)
     private var wordsSaid = false
     /** The messages the pages and the flight display show: forgotten together when the link they came over ends. */
-    private val shown = arrayOf(flight, nav, path, glide, status, alert, procedure, words)
+    private val shown = arrayOf(flight, nav, path, glide, status, alert, procedure, words, traffic, times)
     /** What the panel's card holds that the phone may fetch, by [PackKind]. */
     val packs = Array(4) { Latest(Pack.SIZE) }
     /** The panel's terrain store, as it last described it (GroundStore). */
@@ -668,6 +670,8 @@ class PanelLink(
             Type.Status -> if (n == Status.SIZE && up && inTurn(type, stamp, true)) status.put(bytes, n, t)
             Type.AlertDetail -> if (n == AlertDetail.SIZE && up && inTurn(type, stamp, true)) alert.put(bytes, n, t)
             Type.Procedure -> if (n == Procedure.SIZE && up && inTurn(type, stamp, true)) procedure.put(bytes, n, t)
+            Type.Traffic -> if (n == Traffic.SIZE && up && inTurn(type, stamp, true)) traffic.put(bytes, n, t)
+            Type.Clock -> if (n == Clock.SIZE && up && inTurn(type, stamp, true)) times.put(bytes, n, t)
             Type.Words -> if (n == Words.SIZE && up && inTurn(type, stamp, true)) {
                 words.put(bytes, n, t)
                 if (!wordsSaid) {

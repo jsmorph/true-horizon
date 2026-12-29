@@ -56,10 +56,10 @@ A card written before 12 December 2026 has `runways.bin` and `obstacles.bin` in 
 These are the one set the panel keeps in its own memory as well as reading from the card, because direct-to, the nearest aerodromes and the glide to one after an engine failure must work with a dead card. The firmware carries North America's set as it was when the firmware was built. A set on the card, `navdata/navdata.bin`, is installed into the panel's flash and used in its place from then on, card or no card:
 
 1. Copy the `navdata` folder that `tools/navdata.py --card` wrote to the card, and power the panel on.
-2. On the ground (airspeed under 30 kt or GPS groundspeed under 20 kt, and neither faster), in the first two minutes after power-on, the panel reads the set, checks it, and shows the **NAV DATA** page while it writes it into its flash, about half a minute for North America. Then it restarts and uses it. Before the restart nothing has been read from the new set: the glide, the map and direct-to hold places by their number in the set, and another set's numbers are other places, so a set is never changed while the panel runs.
+2. As soon as it has read the card, a few seconds after power-on, the panel shows the **NAV DATA** page for 6 seconds. **Not now** puts it off to the next start. Then the screen goes dark for about 15 seconds while the set is written into the panel's flash, and the panel restarts and uses it. The screen is dark because writing the flash interrupts the picture many times a second: left on, it flashes rapidly. Before the restart nothing has been read from the new set: the glide, the map and direct-to hold places by their number in the set, and another set's numbers are other places, so a set is never changed while the panel runs.
 3. **Settings → Nav data** then says **Installed** for the airports and the navaids and fixes, with the region and the date.
 
-The panel installs a set only when it is not the one installed already, not older than the one in use of the same region, and not older than the firmware's own North America. A set found in the air, or after the first two minutes, waits for the next start, and **Settings → Nav data** says so. An install cut short (power lost) leaves no set in the flash, and the panel uses the firmware's own until a start completes it. A set installed and later found damaged, or a firmware whose own set is newer, also gives way to the firmware's, and Settings says which.
+The panel installs a set only when it is not the one installed already, not older than the one in use of the same region, and not older than the firmware's own North America. It does not install while an airspeed of 30 kt or a GPS groundspeed of 20 kt says it is moving, nor at a start after a crash, a watchdog or a brownout, which may be in the air: the set waits for the next start, and **Settings → Nav data** says so. An install cut short (power lost) leaves no set in the flash, and the panel uses the firmware's own until a start completes it. A set installed and later found damaged, or a firmware whose own set is newer, also gives way to the firmware's, and Settings says which.
 
 `PANEL NAVDATA` lines on USB report each step: the set installed at start-up, the card's set and what became of it, and how long the install took.
 
@@ -144,7 +144,7 @@ There is no bash version of the script. On Linux or macOS, use a card reader or 
 USB disk hands the card to a computer as a removable drive.
 
 1. Connect a cable to the panel's USB 2.0 socket.
-2. Open **Settings → Storage** and tap **Open as USB disk**, at its foot. It is offered on the ground only, with a card in the panel: airspeed, where there is any, under 30 kt and GPS groundspeed, where there is a fix, under 20 kt.
+2. Open **Settings → Storage** and tap **Open as USB disk**, at its foot. It is offered on the ground only, with a card in the panel: airspeed, where there is any, under 30 kt and GPS groundspeed, where there is a fix, under 20 kt, and not while the panel last knew itself in flight.
 3. The panel closes the blackbox session and stops reading terrain, then shows the **USB DISK** page. The computer sees a removable drive, listed as `TRUEHRZN Panel SD card`.
 4. Copy the files, then eject the drive on the computer. Ejecting, pulling the cable, or **Cancel** before the computer has read the card restarts the panel, which mounts the card afresh and reads every file again.
 
@@ -158,7 +158,7 @@ At start-up the panel reports the card on USB:
 | --- | --- |
 | `PANEL TERRAIN card=none` | No card, or it did not mount. Check that it is FAT32. |
 | `PANEL NAVDATA installed region="Europe" airports=3791 ...` | At start-up: the set installed from a card, in use. `PANEL NAVDATA firmware: none installed` when the firmware's own is. |
-| `PANEL NAVDATA card region="Europe" date=...: to install on the ground` | The card's set, and what becomes of it: `installed` (the one in use), `older than the set in use`, `installs at the next start`, or `not a whole set`. Then `installing`, `installed in ... ms: restarting`, or `install failed`. |
+| `PANEL NAVDATA card region="Europe" date=...: installing it now` | The card's set, and what becomes of it: `installed` (the one in use), `older than the set in use`, `installs at the next start`, or `not a whole set`. Then `installing`, `installed in ... ms: restarting`, or `install failed`. |
 | `PANEL APPROACH ok airports=3284 cifp=2612 cap=2611` | The approach pack, its airports, its FAA cycle and its NAV CANADA edition. `PANEL APPROACH none` when there is none or the firmware cannot read its version. |
 | `PANEL TERRAIN card=ok store=none` | A card without a terrain store. Approaches and logs still work; airspace does not. |
 | `PANEL TERRAIN card=ok store=bad` | A `terrain/info.txt` the panel cannot read: build the store again. It says **TERRAIN FAIL**. |

@@ -20,11 +20,12 @@ void loadPanelSettings() {
   if (saved >= minBaro && saved <= maxBaro) baroSetting = draftBaro = saved;
   baroOffsetFt = altitudeOffset(baroSetting);
   brightness = constrain(prefs.getUChar("brightness", 85), 10, 100);
-  autoBrightness = prefs.getBool("auto_bright", false);
+  autoBrightness = !TH_CABIN2 && prefs.getBool("auto_bright", false);
   pictureLead = constrain(int(prefs.getUChar("lead", pictureLeadDefault)), 0, pictureLeadMax);
   // Off unless chosen: its roll and pitch are the attitude's, and its yaw sat beside the heading.
   showTelemetry = prefs.getBool("telemetry", false);
   drivingMode = prefs.getBool("driving", false);
+  navinstall::endedAloft = storedAloft = prefs.getBool("aloft", false);
   if (drivingMode) logNote("PANEL DRIVING on: never airborne, no terrain alerts");
   heightCallFt = prefs.getUShort("ter_call", 500);
   if (heightCallFt != 300 && heightCallFt != 400 && heightCallFt != 500) heightCallFt = heightCallFt ? 500 : 0;
@@ -151,7 +152,9 @@ FdInputs directorInputs() {
     in.pitch = s.pitch;
   }
   if (s.hdg) in.heading = s.heading;
-  if (s.course) in.track = north.shown(s.courseTrue);
+  // Dead reckoning on the last track, with no heading to turn it by, is no course to steer: it would never turn.
+  const bool frozen = s.placeSource == PositionSource::DeadReckoning && !positionKeeper.onHeading;
+  if (s.course && !frozen) in.track = north.shown(s.courseTrue);
   in.tasKt = s.tas ? s.tasKt : s.gs ? s.gsKt : NAN;
   if (s.ias) in.iasKt = s.iasKt;
   in.climbKt = aircraft.climbKt;
@@ -160,7 +163,7 @@ FdInputs directorInputs() {
   in.glideKt = aircraft.glideKt;
   if (s.alt) in.altitudeFt = s.altFt;
   if (s.vs) in.vsFpm = s.vsFpm;
-  in.leg = navNow.valid && s.course;
+  in.leg = navNow.valid && s.course && !frozen;
   if (in.leg) {
     in.desiredTrack = north.shown(navNow.desiredTrack);
     in.crossTrackNm = navNow.crossTrackNm;
@@ -168,7 +171,7 @@ FdInputs directorInputs() {
   // An approach steers by its own course, which may be an arc or a hold, and gives the path.
   if (flown.flyer.active) {
     const approach::Guidance& g = flown.guide;
-    in.leg = g.valid && s.course && isfinite(g.desiredTrack) && isfinite(g.crossTrackNm);
+    in.leg = g.valid && s.course && !frozen && isfinite(g.desiredTrack) && isfinite(g.crossTrackNm);
     if (in.leg) {
       in.desiredTrack = north.shown(g.desiredTrack);
       in.crossTrackNm = g.crossTrackNm;
@@ -288,7 +291,10 @@ void rememberPosition(uint32_t now) {
   float movedNm = storedFix.known ? roughNm(storedFix.latitude, storedFix.longitude, lastFix.latitude, lastFix.longitude) : 1e9f;
   bool lost = hadFix && !fix;
   hadFix = fix;
-  bool due = !fixStoredAt || now - fixStoredAt >= 60000;
+  // On the move every ten minutes, for a start after a power cut: a write stops the flash both cores and the picture are
+  // read from, and was done each minute of a flight. Standing still, once (below).
+  bool moving = gps.knots >= 20;
+  bool due = !fixStoredAt || now - fixStoredAt >= (moving ? 600000 : 60000);
   bool stopped = fix && gps.knots < 2;
   if (!stopped)
     stoppedSince = 0, parkStored = false;
@@ -296,7 +302,7 @@ void rememberPosition(uint32_t now) {
     stoppedSince = now ? now : 1;
   bool parked = stoppedSince && now - stoppedSince >= 10000 && !parkStored;
   if (parked) parkStored = true;  // Once per stop, stored or already close enough.
-  if ((fix && due && movedNm > .054f) || (lost && movedNm > .01f) || (parked && movedNm > .0054f)) {  // 100, 20, 10 m.
+  if ((fix && due && movedNm > .054f) || (lost && !moving && movedNm > .01f) || (parked && movedNm > .0054f)) {  // 100, 20, 10 m.
     prefs.putBytes("last_fix", &lastFix, sizeof(lastFix));
     storedFix = lastFix;
     fixStoredAt = now ? now : 1;
@@ -315,6 +321,17 @@ void updateNearest(uint32_t now) {
   nearestAt = now ? now : 1;
   NearAirport near[nearCapacity];
   nearListCount = int(nearestAirports(s.placeLatitude, s.placeLongitude, near, nearCapacity, 1, true, runwayLongEnough));
+  // Two about as far off keep the order they were shown in: midway between them the GPS's few metres swapped them.
+  auto place = [&](uint16_t index) {
+    for (int k = 0; k < nearCapacity; k++)
+      if (nearList[k].known && nearList[k].index == index) return k;
+    return nearCapacity;
+  };
+  for (int i = 0; i + 1 < nearListCount; i++)
+    if (near[i + 1].nauticalMiles - near[i].nauticalMiles < .2f && place(near[i + 1].index) < place(near[i].index)) {
+      NearAirport other = near[i];
+      near[i] = near[i + 1], near[i + 1] = other;
+    }
   if (!nearListCount) {
     nearest.known = false;
     return;
@@ -322,6 +339,7 @@ void updateNearest(uint32_t now) {
   for (int i = 0; i < nearListCount; i++) {
     Nearest& a = nearList[i];
     a.known = true;
+    a.index = near[i].index;
     a.airport = airportWaypoint(near[i].index);
     DirectLeg d = directLeg(s.placeLatitude, s.placeLongitude, a.airport.latitude, a.airport.longitude);
     a.nm = float(d.nauticalMiles);
@@ -564,7 +582,10 @@ void noticeGps(uint32_t now, AlertInputs& a) {
 void noticeStatic(uint32_t now, AlertInputs& a) {
   StaticNotice& n = staticNotice;
   uint32_t stamp = now ? now : 1;
-  if (altitudeDisagree || staticVote.podStuck) {  // Stuck and left out, the pod's port still disagrees.
+  // With one static source, GPS's altitude is the only other: moved apart from it in flight, the tape is as doubtful as
+  // the GPS is, and TERRAIN N/A alone does not say so.
+  bool alone = airGroundState.state == AirGround::Airborne && !staticPair.compared() && gpsAltitudeCheck.failing();
+  if (altitudeDisagree || staticVote.podStuck || alone) {  // Stuck and left out, the pod's port still disagrees.
     n.agreedSince = 0;
     if (!n.since) n.since = stamp;
     if (now - n.since >= StaticNotice::labelMs) n.showing = true;
@@ -688,10 +709,14 @@ void noticeSensors(uint32_t now, AlertInputs& a) {
   bool mk1b = podBoardFresh && podBoard.mk1b();
   watchKept(mk1b && (podBoard.power & PodLink::CellLow), mk1b && podBoard.cellRead() && !(podBoard.power & PodLink::CellLow),
             n.batterySince, n.batteryWell, n.batteryLow, n.batteryTold);
+  // The panel's own cell, in either mode: BoardPower has already waited to be sure of it.
+  watch(boardPower.runningLow, n.panelCellSince, n.panelCellLow, n.panelCellTold);
   n.attitudeTold.step("ATTITUDE FAIL", alerts.text, SensorNotice::sayMs, now);
   n.podTold.step("POD LOST", alerts.text, SensorNotice::sayMs, now);
   n.airspeedTold.step("AIRSPEED FAIL", alerts.text, SensorNotice::sayMs, now);
   n.batteryTold.step("POD BATTERY", alerts.text, SensorNotice::sayMs, now);
+  n.panelCellTold.step("BATTERY LOW", alerts.text, SensorNotice::sayMs, now);
+  a.panelBattery = n.panelCellTold.owed;  // On the ground too: better met before the take-off than after it.
   a.attitudeFail = positionKeeper.flying && n.attitudeTold.owed;
   a.podLost = positionKeeper.flying && n.podTold.owed;
   a.airspeedFail = positionKeeper.flying && n.airspeedTold.owed;
@@ -734,6 +759,7 @@ void noticeTerrain(uint32_t now, const terrain::Ahead& ahead, AlertInputs& a) {
   evidence.verticalFpm = s.vs ? s.vsFpm : NAN;
   evidence.satellites = gps.satellites;
   evidence.pdop = gps.pdop;
+  evidence.airborne = airGroundState.state == AirGround::Airborne;
   evidence.interference = gps.jammed() || gps.spoofed();
   evidence.secondStatic = altitudeSource == AltitudeSource::Static && staticPair.compared();
   evidence.staticsAgree = !altitudeDisagree && !staticVote.podStuck && !staticVote.cabinStuck && !staticPair.apart;
@@ -752,8 +778,8 @@ void noticeTerrain(uint32_t now, const terrain::Ahead& ahead, AlertInputs& a) {
                    : !s.position                                            ? N::NoPosition
                    : !s.gpsAlt                                              ? N::NoGpsAltitude
                    : gpsAltitudeCheck.failing()                             ? N::GpsAltitudeDoubted
-                   : !terrainSpeed(s)                                       ? N::NotLooking
-                   : !s.trk                                                 ? N::NoPosition
+                   : !terrainSpeed(s) && (s.gs || airGroundState.state != AirGround::Airborne) ? N::NotLooking
+                   : !terrainLooking(s)                                     ? N::NoPosition
                    : ahead.known                                            ? N::Working
                                                                             : N::NotRead;
   if (simSettling) {  // Held still after a jump, until the ground there is read: nothing to judge yet.
@@ -761,7 +787,8 @@ void noticeTerrain(uint32_t now, const terrain::Ahead& ahead, AlertInputs& a) {
     gpsAltitudeCheck = GpsAltitudeCheck{};
   }
   terrainLook.looking = cause == N::Working;
-  if (cause == N::Working) {
+  // What ground was read is warned of even where more could not be: TERRAIN N/A says the rest.
+  if (cause == N::Working || cause == N::NotRead) {
     terrainLook.phase = ahead.phase;
     terrainLook.cautionFt = ahead.cautionFt;
     terrainLook.thresholdNm = ahead.thresholdNm;
@@ -835,7 +862,7 @@ void leavePage() {
   }
   page = Instrument;
 }
-void giveWayToWarning(bool escapeBegan);
+void giveWayToWarning(bool escapeBegan, uint32_t now);
 // Everything the display works out from the sensors, in order: what is shown, where north
 // is, the leg and its guidance, the flight director, and the one alert.
 // How long ago the simulator would have taken off, for a scene that starts in the air (TakeoffWatch::simulated):
@@ -863,8 +890,19 @@ void stepPanel(uint32_t now) {
     leg.lengthNm = float(directLeg(shown.placeLatitude, shown.placeLongitude, leg.to.latitude, leg.to.longitude).nauticalMiles);
     leg.originPending = false;
   }
+  // And one chosen on the remembered place, the unit since carried to another field: from the fix, not along a line
+  // from where it was last switched off.
+  if (leg.active && leg.originRemembered && shown.placeSource == PositionSource::Gps) {
+    leg.originRemembered = false;
+    if (roughNm(leg.fromLatitude, leg.fromLongitude, shown.placeLatitude, shown.placeLongitude) > .5f) {
+      leg.fromLatitude = shown.placeLatitude;
+      leg.fromLongitude = shown.placeLongitude;
+      leg.lengthNm = float(directLeg(shown.placeLatitude, shown.placeLongitude, leg.to.latitude, leg.to.longitude).nauticalMiles);
+    }
+  }
   observe();  // With the north and the leg that were just settled.
-  if (navNow.valid) {
+  // Dead reckoned with no heading, the place runs straight on whatever the aircraft does: it passes no waypoint.
+  if (navNow.valid && !(shown.placeSource == PositionSource::DeadReckoning && !positionKeeper.onHeading)) {
     LegGuidance g;
     g.nm = navNow.nm;
     g.bearing = navNow.bearing;
@@ -984,12 +1022,20 @@ void stepPanel(uint32_t now) {
   // a jump from the runway would read as standing at the new place, then as a lift-off from there.
   airGroundState.flyingKt = flyingSpeedKt();
   AirGround::State airWas = airGroundState.state;
+  static DrivingAloft drivingAloft;
+  if (drivingAloft.step(drivingMode && live && s.gs ? s.gsKt : NAN, gpsAltitudeCheck.failing() ? NAN : s.gpsAglFt, now)) {
+    logNote("PANEL DRIVING ended: 500 ft over the ground");
+    act(EndDriving, 0);
+  }
   // Driving, a car on the road: the ground, whatever the speeds and the height read (drivingMode).
   if (drivingMode)
     airGroundState.state = airGroundState.candidate = AirGround::Ground;
   else if (!(s.sim && (simSettling || now - jumpedAt < 3000)))
     airGroundState.update(s.ias ? s.iasKt : NAN, s.gs ? s.gsKt : NAN,
                           s.heightSource != HeightSource::None && isfinite(s.heightFt) ? float(s.heightFt) : NAN, now);
+  // Kept for the next start (navinstall::mayInstall): written at the lift-off and at the landing.
+  if (live && airGroundState.state != AirGround::Unknown && storedAloft != (airGroundState.state == AirGround::Airborne))
+    storeFlag("aloft", storedAloft = airGroundState.state == AirGround::Airborne);
   // The take-off for the clock (FlightTimes.h), from the same speeds and with the same pause after a jump.
   if (!(s.sim && (simSettling || now - jumpedAt < 3000))) {
     bool flew = takeoffWatch.flying;
@@ -1005,7 +1051,10 @@ void stepPanel(uint32_t now) {
   }
   // Nor on the ground and not moving (parkedForAttitude, PanelAlerts.h): a unit being fitted, levelled or
   // carried to the aircraft is tilted every way, and each tilt was a spoken warning that closed Settings.
-  bool parked = parkedForAttitude(drivingMode, airGroundState.state, s.gs ? s.gsKt : NAN);
+  if (!s.sim) unmoved.update(s.ias ? s.iasKt : NAN, s.gs ? s.gsKt : NAN, freshSample(pressure.at, 1200) ? pressure.altitudeFt : NAN, now);
+  static Stopped stopped;
+  bool stands = stopped.update(airGroundState.state, s.gs ? s.gsKt : NAN, freshSample(pressure.at, 1200) ? pressure.altitudeFt : NAN, now);
+  bool parked = parkedForAttitude(drivingMode, airGroundState.state, s.gs ? s.gsKt : !s.sim && stands ? 0 : NAN, !s.sim && unmoved.holds(now));
   if (s.att && attitudeArrival.was && gesture == Idle && !attitudeDoubted && !parked) {
     a.roll = s.bank;
     a.pitch = s.pitch;
@@ -1108,7 +1157,11 @@ void stepPanel(uint32_t now) {
   a.height = gpsHeight ? s.gpsAglFt : NAN;
   a.sinkFpm = s.vs ? -s.vsFpm : NAN;
   float fieldFt = gpsHeight ? landingFieldFt(s) : NAN;
-  a.fieldHeight = !gpsHeight ? NAN : isfinite(fieldFt) ? s.gpsAltFt - fieldFt : s.gpsAglFt;
+  // In flight only: on a desk indoors GPS height wandered hundreds of feet and "Five hundred" was said, eight times
+  // in two hours.
+  bool aloft = airGroundState.state == AirGround::Airborne ||
+               (airGroundState.state == AirGround::Unknown && positionKeeper.flying);
+  a.fieldHeight = !gpsHeight || !aloft ? NAN : isfinite(fieldFt) ? s.gpsAltFt - fieldFt : s.gpsAglFt;
   a.heightCallFt = heightCallFt;
   a.fieldRefFt = fieldFt;
   a.airGround = airGroundState.state;
@@ -1124,6 +1177,11 @@ void stepPanel(uint32_t now) {
   noticeStatic(now, a);
   noticeAttitude(now, dt, a);
   noticeSensors(now, a);
+  // Other aircraft (TrafficView.h): told of in the air only.
+  stepTraffic(s, now);
+  a.traffic = trafficAlert.on, a.trafficParting = trafficAlert.parting, a.trafficCall = trafficAlert.calls, a.trafficSaid = trafficAlert.said;
+  nearbyTraffic.step(s, alerts.text, now);
+  a.nearbyTraffic = nearbyTraffic.icao != 0;
   if (!simSettling) alerts.update(a, now);  // Not over the old ground's height after a jump.
   // The ground ahead raised this frame: the escape begins with it, this frame, as the next frame's update
   // would. The director steps before the alerts do, so without this TERRAIN showed for a frame with no way out,
@@ -1148,7 +1206,7 @@ void stepPanel(uint32_t now) {
   boxCue.alertStep(director.escaping(), alerts.pullUpShown(), dt);
   terrain::warning = alerts.level == PanelAlerts::Warning && alerts.terrain == PanelAlerts::Pull;
   terrain::alerted = alerts.terrain >= PanelAlerts::Closing;
-  giveWayToWarning(escapeWas == FlightDirector::NoEscape && director.escaping());
+  giveWayToWarning(escapeWas == FlightDirector::NoEscape && director.escaping(), now);
   // What was told, into the log: the banner as it now stands and the alert list's rows.
   alertLog.step(shown, now, alerts.text, alertTint(alerts.level), flightChips(shown));
 
@@ -1210,17 +1268,55 @@ DirectorDrag directorDrag = NoDrag;
 // A warning is flown on the attitude: every page and the menu give way to the flight display at
 // once, the map as it always has. The page does not come back by itself afterwards: the climb goes
 // on past the warning, and a page sliding back over the attitude then would take it away again.
-// A warning, for as long as it is up, and an escape from the ground ahead, the frame it begins (under a
-// caution, which closes nothing of itself): the flight display, with nothing open over it. On Approaches the
-// TERRAIN banner covered half the Fly key and left the rest of it live while the box turned away.
-void giveWayToWarning(bool escapeBegan) {
-  if (!escapeBegan && (!alerts.text || alerts.level != PanelAlerts::Warning)) return;
+// Each new warning does it, and an escape from the ground ahead the frame it begins (under a caution, which
+// closes nothing of itself): the flight display, with nothing open over it. On Approaches the TERRAIN banner
+// covered half the Fly key and left the rest of it live while the box turned away.
+//
+// What the pilot opens after that is the pilot's: the menu and Settings stay, with the warning drawn over them,
+// until another warning comes. Closed for as long as the warning was up, a false PULL UP could not be ended: on
+// a drive it sounded for ten minutes, and the menu that leads to Terrain inhibit and Driving mode shut in the
+// frame after each touch. The other pages have nothing in them that ends a warning, and still give way.
+struct WarningHold {
+  enum Kind : uint8_t { None, Ground, Recovery, Stall, Overspeed, Other };
+  static constexpr uint32_t sameMs = 10000;  // Gone for less than this, a warning back is the one that was up.
+  Kind kind = None;
+  uint32_t seenAt = 0;
+  bool up = false;      // It was up last frame.
+  bool opened = false;  // The menu or Settings, opened under it and open still.
+  static Kind kindOf(const char* t) {
+    if (!strcmp(t, "PULL UP")) return Ground;
+    if (!strcmp(t, "STALL")) return Stall;
+    if (!strcmp(t, "OVERSPEED")) return Overspeed;
+    return PanelAlerts::isRecovery(t) ? Recovery : Other;  // A recovery's steps are one warning.
+  }
+  // Once a frame. True when the pages are to close for it.
+  bool begins(Kind k, bool pilotsOpen, uint32_t now) {
+    if (k == None) {
+      up = false;
+      opened = opened && pilotsOpen;
+      return false;
+    }
+    bool same = k == kind && (up || (opened && pilotsOpen && now - seenAt < sameMs));
+    kind = k, seenAt = now, up = true;
+    opened = same && pilotsOpen;
+    return !same;
+  }
+} warningHold;
+void giveWayToWarning(bool escapeBegan, uint32_t now) {
+  // An alert with a key of its own under it needs the ground the heading's sheet stands on.
+  if (headingSheetOpen() && (offersLandingHere() || simGroundContact())) editor.open = NoEditor;
+  bool warns = alerts.text && alerts.level == PanelAlerts::Warning;
   // The simulator's GROUND CONTACT has nothing left to fly, and stays until it is started again: held to the flight
   // display under it, the menu shut every frame and the Simulator page's restart could not be reached.
-  if (!escapeBegan && simGroundContact()) return;
-  menu.open = false;
+  if (simGroundContact()) warns = false;
+  bool pilotsOpen = menu.open || page == Settings;
+  bool begins = warningHold.begins(warns ? WarningHold::kindOf(alerts.text) : escapeBegan ? WarningHold::Ground : WarningHold::None,
+                                   pilotsOpen, now);
+  if (!warns && !escapeBegan) return;
   editor.open = NoEditor;
   directorDrag = NoDrag;
+  if (!begins && pilotsOpen) return;
+  menu.open = false;
   if (page != Instrument) leavePage();
 }
 bool dragMoved = false;
@@ -1246,7 +1342,7 @@ void startDirectorDrag(DirectorDrag kind) {
 }
 inline float accelerated(float px, float unit) {
   float a = fabsf(px), v = a / unit;
-  if (a > 70) v += (a - 70) / unit * 1.6f;
+  if (a > dp(70)) v += (a - dp(70)) / unit * 1.6f;
   return copysignf(v, px);
 }
 inline float snapHeading(float v) {  // Tens are sticky.
@@ -1255,7 +1351,7 @@ inline float snapHeading(float v) {  // Tens are sticky.
 }
 void dragDirector(int x, int y) {
   float dx = float(x - dragAtX), dy = float(y - dragAtY);
-  if (!dragMoved && dx * dx + dy * dy < 64) return;  // Within 8 px it may still be a tap (tapReach).
+  if (!dragMoved && dx * dx + dy * dy < dp(8) * dp(8)) return;  // Within 8 px it may still be a tap (tapReach).
   dragMoved = true;
   DirectorEditor e = dragTarget(directorDrag);
   if (directorDrag == RibbonDrag) editor.touchedAt = frameNow;
@@ -1263,15 +1359,15 @@ void dragDirector(int x, int y) {
   if (directorDrag == StripDrag)
     changeHeading(snapHeading(dragFrom + accelerated(dx, HPD)));
   else if (directorDrag == RibbonDrag && e == HeadingEditor)
-    changeHeading(snapHeading(dragFrom - accelerated(dx, 3)));
+    changeHeading(snapHeading(dragFrom - accelerated(dx, tapeKt)));
   else if (directorDrag == RibbonDrag && e == AltitudeEditor)
-    changeAltitude(dragFrom + accelerated(dy, .3f));
+    changeAltitude(dragFrom + accelerated(dy, tapeFt));
   else if (directorDrag == RibbonDrag && e == SpeedEditor)
-    changeSpeed(dragFrom + accelerated(dy, 3));
+    changeSpeed(dragFrom + accelerated(dy, tapeKt));
   else if (directorDrag == TapeDrag)
-    changeAltitude(dragFrom + accelerated(-dy, .3f));
+    changeAltitude(dragFrom + accelerated(-dy, tapeFt));
   else if (directorDrag == SpeedDrag)
-    changeSpeed(dragFrom + accelerated(-dy, 3));
+    changeSpeed(dragFrom + accelerated(-dy, tapeKt));
   long detent = detentOf(e);
   if (detent != dragDetent) directorTick();
   dragDetent = detent;
@@ -1284,7 +1380,7 @@ void tapDirector() {
     float to = headingToWaypoint();
     if (isfinite(to) && isfinite(navNow.view)) {
       float bugX = CX + fmaxf(-stripReach, fminf(stripReach, navNow.view)) * HPD;
-      if (fabsf(dragAtX - bugX) < (fabsf(navNow.view) > stripReach ? 18 : 16)) {
+      if (fabsf(dragAtX - bugX) < (fabsf(navNow.view) > stripReach ? dp(18) : dp(16))) {
         goDirect();
         flashHead(HeadingEditor);
         directorTick();
@@ -1328,6 +1424,7 @@ void putAdvisoryAway() {
   if (!strcmp(alerts.text, "CHECK ALTIMETER")) gpsAltitudeCheck.dismiss();
   if (!strcmp(alerts.text, "TERRAIN AVAILABLE")) terrainNotice.dismiss();
   if (!strcmp(alerts.text, "TERRAIN TEST OK")) terrainSelfTest.dismiss();
+  if (!strcmp(alerts.text, "NEARBY TRAFFIC")) nearbyTraffic.dismiss();
   alerts.dismiss(millis());
 }
 void act(Action action, int arg) {
@@ -1386,8 +1483,23 @@ void act(Action action, int arg) {
     case OpenPlan: openDirect(PlanList); break;
     case OpenMap:
       directorDrag = NoDrag;
+      trafficShown = 0;
       openMap();
       break;
+    case OpenTraffic:
+      directorDrag = NoDrag;
+      openTrafficPage(0);
+      break;
+    case TrafficTap: break;  // As the finger lifts (touchUp).
+    case CloseTraffic: page = trafficReturn; break;
+    case TrafficRow: {
+      int i = trafficPage.first * trafficRows + arg;
+      if (i < trafficPage.count) trafficPage.chosen = trafficPage.order[i];
+      break;
+    }
+    case TrafficPageStep: trafficPage.first = constrain(trafficPage.first + (arg ? 1 : -1), 0, trafficRowPages() - 1); break;
+    case TrafficDetail: trafficPage.sends = !trafficPage.sends; break;
+    case TrafficOnMap: showTrafficOnMap(); break;
     case OpenAirspace:
       directorDrag = NoDrag;
       openAirspaceTold();
@@ -1594,7 +1706,11 @@ void act(Action action, int arg) {
       break;
     case ToggleTelemetry: storeFlag("telemetry", showTelemetry = !showTelemetry); break;
     case SetSound: stepSound(constrain(arg, 0, int(soundLevels) - 1) - int(soundLevel)); break;
-    case AircraftField: aircraftRow = constrain(arg, 0, aircraftFigures - 1); break;
+    case AircraftField:
+      aircraftRow = constrain(arg, 0, aircraftFigures - 1);
+      aircraftSpeedPage = -1;  // Its own page, which is the one it was tapped on.
+      break;
+    case AircraftSpeedsPage: aircraftSpeedPage = arg ? 1 : 0; break;
     case AircraftSection:
       aircraftSection = constrain(arg, 0, aircraftSections - 1);
       // The figure open is one of the section's: VREF in the speeds, the glide ratio in performance.
@@ -1677,7 +1793,7 @@ void act(Action action, int arg) {
     case ToggleWaasIntegrity: storeFlag("waas_integ", gps.wantIntegrity = !gps.wantIntegrity); break;  // CabinGps sends it.
 
     case LevelMount:
-      // One tap starts it and it finishes itself (observeGesture): the unit has to be still for a second,
+      // One tap starts it and it finishes itself (observeGesture): the unit has to be steady for a moment,
       // which a tap is not, so the level is never taken from the moment of the touch. A second tap cancels.
       if (gesture == Levelling) {
         gesture = Idle;
@@ -1685,7 +1801,7 @@ void act(Action action, int arg) {
       } else if (gesture == Idle) {
         gesture = Levelling;
         levelStartedAt = millis();
-        levelSteadySince = 0;
+        levelSteady.clear();
         alignmentNote = "";
       }
       break;
@@ -1726,7 +1842,7 @@ void act(Action action, int arg) {
         snprintf(compassNote, sizeof(compassNote), "No memory for the swing.");
         break;
       }
-      compassSwing->start();
+      compassSwing->start(TH_CABIN2);  // The MMC5983MA has no offset of its own: it can measure the world's field itself.
       if (attitudeChain.compassExpected || framePod.has(PodLink::Compass)) {
         if (!podSwing) podSwing = psram::make<compass::Swing>();
         if (podSwing) podSwing->start();
@@ -1785,8 +1901,15 @@ void act(Action action, int arg) {
 
     case UseLive:
     case UseSim:
+      // Not in flight: a simulated horizon in place of the aircraft's, one touch from Emergency on the menu.
+      if (action == UseSim && underWayLive()) break;
       if (action == UseSim && live) simSensors.begin(stampNow());  // Its sensors power up with it.
-      if ((action == UseLive) != live) sourceChanged();
+      if ((action == UseLive) != live) {
+        // Nor does a leg, a glide or an approach flown in the one go on in the other.
+        startAfresh();
+        landingHere = LandingHere{};
+        sourceChanged();
+      }
       live = action == UseLive;
       // Going live, the cabin's sensors are read before anything is worked out from them. Left for a
       // frame with the simulator's readings, the panel took the simulator's fix for the aircraft's: it
@@ -1810,6 +1933,7 @@ void act(Action action, int arg) {
     case CloseSimulator: leavePage(); break;
     case SimStart:
       if (live) act(UseSim, 0);
+      if (live) break;  // Refused in flight.
       act(arg ? HighReset : LowReset, 0);
       break;
     case ToggleFault:
@@ -2030,9 +2154,10 @@ void act(Action action, int arg) {
       blackbox::deleteRequested = true;
       break;
     case OpenUsbDisk:
-      if (usbdisk::allowed(shown.ias, shown.iasKt, shown.gs, shown.gsKt)) usbdisk::requested = true;
+      if (usbdisk::allowed(underWayLive(), shown.ias, shown.iasKt, shown.gs, shown.gsKt)) usbdisk::requested = true;
       break;
     case UsbDiskCancel: usbdisk::cancelled = true; break;
+    case NavInstallLater: navinstall::putOff = true; break;
     case EndRoute:
       // Beside Close, and it throws the route away: the first touch asks, the second does it.
       if (!confirmEndRoute) {
@@ -2083,6 +2208,8 @@ int targetAt(int x, int y) {
 struct TouchState {
   bool down = false, dragging = false, repeating = false;
   bool horizon = false;  // Landed on the outside view, on no control: a tap there does nothing.
+  bool onLift = false;  // On a control that waits for the lift (actsOnLift).
+  uint32_t aircraft = 0;  // Unless on another aircraft: its card opens as the finger lifts, so a brush or a drag opens nothing.
   int x = 0, y = 0, startX = 0, startY = 0;
   float bank = 0, pitch = 0;
   Target held{};
@@ -2091,11 +2218,14 @@ struct TouchState {
 TouchState touch;
 constexpr uint32_t repeatDelayMs = 450, repeatEveryMs = 90;
 
+// The chips that end what holds the alerts back act as the finger lifts, held as a finger holds one: on touching down, a
+// brush or the car's shaking ended driving mode, and the panel then took the road for flight.
+inline bool actsOnLift(Action a) { return a == EndDriving || a == EndTerrainInhibit || a == NotLandingHere; }
 // A finger landed. Runs the control under it, or starts a simulator drag on the horizon.
 void touchDown(int x, int y, uint32_t now) {
   touches++;
   touch.down = true;
-  touch.dragging = touch.repeating = touch.horizon = false;
+  touch.dragging = touch.repeating = touch.horizon = touch.onLift = false;
   touch.x = touch.startX = x;
   touch.y = touch.startY = y;
   touch.pressedAt = touch.repeatedAt = now;
@@ -2106,8 +2236,13 @@ void touchDown(int x, int y, uint32_t now) {
   dragAtX = x;
   dragAtY = y;
   touch.held = Target{};
+  touch.aircraft = 0;
   if (menu.open && int32_t(now - menu.openedAt) < int32_t(menuGuardMs)) return;
   int hit = targetAt(x, y);
+  if (hit >= 0 && targets[hit].action == TrafficTap) {
+    touch.aircraft = trafficTouched[targets[hit].arg];
+    hit = -1;  // The outside view is under it: in the simulator a drag from there steers.
+  }
   bool sheetWasOpen = editor.open != NoEditor || alertLogOpen;
   // The alert log is a sheet: a touch off it shuts it, and does only that; one on it, off its keys, does nothing.
   // Gone with the flight display, whatever took it away.
@@ -2134,6 +2269,8 @@ void touchDown(int x, int y, uint32_t now) {
   if (hit >= 0) {
     touch.held = targets[hit];
     touch.repeating = touch.held.repeat;
+    touch.onLift = actsOnLift(Action(touch.held.action));
+    if (touch.onLift) return;
     // The screen under the finger may be about to change. Controls register again with the next frame.
     targetCount = 0;
     act(Action(touch.held.action), touch.held.arg);
@@ -2141,8 +2278,9 @@ void touchDown(int x, int y, uint32_t now) {
   }
   // The outside view, between the tapes and under the heading strip. A tap there does nothing; in the
   // simulator a finger there may be about to steer.
-  bool outside = page == Instrument && !menu.open && x > 110 && x < 690 && y > 58 && y < 345;
+  bool outside = page == Instrument && !menu.open && x > viewLeft - 2 && x < viewRight + 2 && y > dp(58) && y < shelfY - 7;
   touch.horizon = outside && !sheetWasOpen && !powerOn.running;
+  if (!touch.horizon) touch.aircraft = 0;
   if (outside && !live) {
     touch.dragging = true;
     touch.bank = flight.commandBank;
@@ -2178,7 +2316,7 @@ void touchMove(int x, int y) {
 // A tap: down and up within this, and the finger where it landed. A hand steadied on the glass in
 // rough air rests longer or slides, and opens nothing.
 constexpr uint32_t tapMs = 600;
-constexpr int tapReach = 8;
+constexpr int tapReach = dp(8);
 // And held at least this: a finger's touch spans several of the touch controller's reports, a car's vibration
 // or a cable's brush gave one. In the road test such brushes switched the director, then on a tap
 // of the outside view, four times in two seconds; now a brush opens no target's sheet.
@@ -2191,6 +2329,13 @@ void touchUp() {
     flight.commandPitch = touch.pitch;
   }
   uint32_t held = millis() - touch.pressedAt;
+  if (touch.horizon && touch.aircraft && page == Instrument && abs(touch.x - touch.startX) < tapReach && abs(touch.y - touch.startY) < tapReach &&
+      held < tapMs && held >= tapLeastMs) {
+    openTrafficPage(touch.aircraft);
+    if (soundLevel) playTick();
+  }
+  if (touch.onLift && held < tapMs && held >= tapLeastMs) act(Action(touch.held.action), touch.held.arg);
+  touch.onLift = false;
   if (directorDrag != NoDrag && !dragMoved && held < tapMs && held >= tapLeastMs) tapDirector();
   directorDrag = NoDrag;
   // A tap on the map that never moved picks the place under it.
@@ -2200,12 +2345,13 @@ void touchUp() {
   if (dmapDragging && !dmapMoved && page == Direct && directMapOpen() && held >= tapLeastMs) pickDirectMap(dmapDownX, dmapDownY);
   dmapDragging = false;
   touch.down = touch.dragging = touch.repeating = touch.horizon = false;
+  touch.aircraft = 0;
   heldRepeats = 0;
 }
 // True while the finger now down will do something as it lifts: the frame after the lift is
 // then worth hurrying.
 inline bool liftActs() {
-  return touch.down && ((directorDrag != NoDrag && !dragMoved) || (mapDrag == PanDrag && !mapMoved) || (dmapDragging && !dmapMoved));
+  return touch.down && ((directorDrag != NoDrag && !dragMoved) || (mapDrag == PanDrag && !mapMoved) || (dmapDragging && !dmapMoved) || touch.aircraft || touch.onLift);
 }
 // Call every pass while the finger is down: a held +/- key keeps stepping.
 void touchHeld(uint32_t now) {
@@ -2232,6 +2378,7 @@ void serviceControls(uint32_t now) {
 // for each band of it.
 void prepareFrame(uint32_t now) {
   frameNow = now;
+  podSearch = page == Settings;
   framePod = readPodStatus();
   stepPanel(now);
   // Airspace: the heads-up is worked out on every page; the map works out its own (AirspaceMap.h).
@@ -2246,13 +2393,26 @@ void prepareFrame(uint32_t now) {
   }
   else if (page == Direct && directTab == NearestList && (now - nearbyAt > 3000 || nearbyShown != nearestShow))
     refreshNearby();
-  else if (page == Approaches && approachPage.view == NearestApproaches && now - approachPage.nearAt > 5000)
+  else if (page == Approaches && approachPage.view == NearestApproaches && (approachPage.nearMore || now - approachPage.nearAt > 5000))
     refreshApproachNearest();
+  else if (page == TrafficPage)
+    prepareTrafficPage(now);
   else if (page == MapPage) {
     uint32_t t = micros();
     prepareMap(now);
     mapTimes.prepare += micros() - t;
   }
+}
+void drawPage();
+// Draws the page with no rows of it to draw, on the main loop, before two cores share out its bands
+// (Drawers.h): what a frame works out once is worked out here, whichever band shows it, and the touch targets
+// are registered. `settled` holds until the bands are drawn.
+void settlePage() {
+  settled = false;
+  Clip none(0, 0, 0, 0);
+  drawPage();
+  if (alerts.text) alertDetail();
+  settled = true;
 }
 void drawPage() {
   if (usbdisk::phase != usbdisk::Off)
@@ -2271,11 +2431,13 @@ void drawPage() {
     drawEmergency();
   else if (page == SimulatorPage)
     drawSimulator();
+  else if (page == TrafficPage)
+    drawTrafficPage();
   else if (page == Approaches)
     drawApproach();
   else
     drawFlight();
-  if (page == Settings || page == Direct || page == Emergency || page == Approaches || page == SimulatorPage) drawPageAlert();
+  if (page == Settings || page == Direct || page == Emergency || page == Approaches || page == SimulatorPage || page == TrafficPage) drawPageAlert();
   PerfTimer t{29};
   drawMenu();
 }

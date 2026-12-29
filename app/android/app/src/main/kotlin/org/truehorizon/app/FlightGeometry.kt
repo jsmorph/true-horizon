@@ -16,6 +16,17 @@ internal object FlightGeometry {
     const val DIRECT_W = 76f
     /** The gutter between the bar's three glass sheets, in units: they float apart, as the panel's do (FlightScreen.h: navSheet). */
     const val BAR_GAP = 8f
+    /** The clock's sheet beside the Menu key, in units, and the least the nav bar keeps beside it: narrower, there is no clock. */
+    const val CLOCK_W = 236f
+    /** The same with the timer and the time alone. */
+    const val CLOCK_NARROW_W = 116f
+    const val BAR_LEAST = 430f
+
+    /** The clock's width in units on a display `own` pixels wide: 0 where the nav bar would have too little left. */
+    fun clockWidth(own: Float, unit: Float): Float {
+        fun fits(w: Float) = barWidth(own, unit, MENU_W, DIRECT_W, w) >= BAR_LEAST * unit
+        return if (fits(CLOCK_W)) CLOCK_W else if (fits(CLOCK_NARROW_W)) CLOCK_NARROW_W else 0f
+    }
 
     /**
      * The flight display's own part of the screen's width: all of it on a phone, what a tablet's map beside it
@@ -24,11 +35,12 @@ internal object FlightGeometry {
      */
     fun ownWidth(screen: Float, mapBeside: Float): Float = screen * (1f - mapBeside.coerceIn(0f, 1f))
 
-    /** The nav bar's left edge: a gutter past the Menu key's right edge. */
-    fun barLeft(unit: Float, menuW: Float): Float = (16 + menuW + BAR_GAP) * unit
+    /** The nav bar's left edge: a gutter past the Menu key's right edge, and past the clock's when there is one. */
+    fun barLeft(unit: Float, menuW: Float, clockW: Float = 0f): Float = (16 + menuW + BAR_GAP + if (clockW > 0f) clockW + BAR_GAP else 0f) * unit
 
     /** The nav bar's width, from the Menu key to the Direct-to key, across the display's own part only. */
-    fun barWidth(own: Float, unit: Float, menuW: Float, directW: Float): Float = own - (16 + directW + BAR_GAP) * unit - barLeft(unit, menuW)
+    fun barWidth(own: Float, unit: Float, menuW: Float, directW: Float, clockW: Float = 0f): Float =
+        own - (16 + directW + BAR_GAP) * unit - barLeft(unit, menuW, clockW)
 
     /** The Direct-to key's left edge: the right-hand cell of the foot, 16 units in from the display's own edge. */
     fun directKeyLeft(own: Float, unit: Float, directW: Float): Float = own - (16 + directW) * unit

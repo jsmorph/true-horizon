@@ -30,9 +30,10 @@ volatile uint64_t bytesRead = 0, bytesWritten = 0;
 const char* leavingReason = "";
 
 // On the ground only: airspeed, where there is any, under 30 kt, and GPS ground speed, where
-// there is a fix, under 20 kt, and a card in the panel.
-inline bool allowed(bool ias, float iasKt, bool gs, float gsKt) {
-  return cardMounted && phase == Off && (!ias || iasKt < 30) && (!gs || gsKt < 20);
+// there is a fix, under 20 kt, and a card in the panel. And not in flight by what was last known: a fix lost there
+// leaves neither speed, and would have let one touch take the flight display away until a restart.
+inline bool allowed(bool flying, bool ias, float iasKt, bool gs, float gsKt) {
+  return cardMounted && !flying && phase == Off && (!ias || iasKt < 30) && (!gs || gsKt < 20);
 }
 }  // namespace usbdisk
 
@@ -48,8 +49,8 @@ void drawUsbDisk() {
   targetCount = 0;
   backdrop();
   int cx = W / 2;
-  text(k29, cx, 176, "USB DISK", ink, Centre, 3.f);
-  text(b15, cx, 214, "Eject it on the computer to return.", dim, Centre);
+  text(k29, cx, dp(176), "USB DISK", ink, Centre, 3.f);
+  text(b15, cx, dp(214), "Eject it on the computer to return.", dim, Centre);
   const char* status;
   uint16_t c = dim;
   switch (phase) {
@@ -63,29 +64,31 @@ void drawUsbDisk() {
         status = "Waiting for a computer on the USB 2.0 socket";
   }
   int w = textWidth(b13s, status);
-  text(b13s, cx - w / 2 + 6, 266, status, c);
-  statusDot(cx - w / 2 - 6, 262, c);
-  if (phase == Serving && !hostSeen) key(cx - 80, 312, 160, 48, "Cancel", UsbDiskCancel);
-  text(b12, cx, 452, "Flight display, terrain and blackbox paused until the panel restarts", faint, Centre);
+  text(b13s, cx - w / 2 + dp(6), dp(266), status, c);
+  statusDot(cx - w / 2 - dp(6), dp(262), c);
+  if (phase == Serving && !hostSeen) key(cx - dp(80), dp(312), dp(160), dp(48), "Cancel", UsbDiskCancel);
+  text(b12, cx, dp(452), "Flight display, terrain and blackbox paused until the panel restarts", faint, Centre);
 }
 
 // The nav data from the card going into the panel's flash (NavDataInstall.h): at a start on the
-// ground, for under a minute, and then the panel restarts with it. Nothing else is drawn or touchable.
+// ground: what is about to happen, then a dark screen while it is written, then the restart with it. Nothing else
+// is drawn, and nothing but the key that puts it off takes a finger.
 void drawNavInstall() {
   using namespace navinstall;
   targetCount = 0;
   backdrop();
   int cx = W / 2;
-  text(k29, cx, 176, "NAV DATA", ink, Centre, 3.f);
-  text(b15, cx, 214, fmt("%s " DOT " %s, from the card", navinstall::cardSet.region, navinstall::cardSet.airportsDate), dim, Centre);
+  text(k29, cx, dp(176), "NAV DATA", ink, Centre, 3.f);
+  text(b15, cx, dp(214), fmt("%s " DOT " %s, from the card", navinstall::cardSet.region, navinstall::cardSet.airportsDate), dim, Centre);
   bool restarting = phase == Restarting;
-  const char* status = restarting ? "Installed " DOT " restarting" : written ? "Writing it into the panel" : "Reading the card";
+  const char* status = restarting ? "Installed " DOT " restarting" : "New on the card: installing it";
   uint16_t c = restarting ? good : dim;
   int w = textWidth(b13s, status);
-  text(b13s, cx - w / 2 + 6, 266, status, c);
-  statusDot(cx - w / 2 - 6, 262, c);
-  constexpr int barW = 320, barH = 6;
-  fill(cx - barW / 2, 290, barW, barH, keyFill);
-  if (toWrite) fill(cx - barW / 2, 290, int(int64_t(barW) * written / toWrite), barH, restarting ? good : ice);
-  text(b12, cx, 452, "Flight display paused until the panel restarts with it", faint, Centre);
+  text(b13s, cx - w / 2 + dp(6), dp(266), status, c);
+  statusDot(cx - w / 2 - dp(6), dp(262), c);
+  if (restarting) return;
+  text(b15, cx, dp(302), "The screen goes dark for about 15 seconds,", ink, Centre);
+  text(b15, cx, dp(324), "then the panel restarts by itself", ink, Centre);
+  if (phase == Telling) key(cx - dp(80), dp(356), dp(160), dp(48), "Not now", NavInstallLater);
+  text(b12, cx, dp(452), "Leave the power on", faint, Centre);
 }

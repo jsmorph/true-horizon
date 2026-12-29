@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import org.truehorizon.app.link.AlertDetail
+import org.truehorizon.app.link.Clock
 import org.truehorizon.app.link.Flight
 import org.truehorizon.app.link.Glide
 import org.truehorizon.app.link.LinkState
@@ -23,6 +24,7 @@ import org.truehorizon.app.link.PanelLink
 import org.truehorizon.app.link.Procedure
 import org.truehorizon.app.link.Result
 import org.truehorizon.app.link.Status
+import org.truehorizon.app.link.Traffic
 import org.truehorizon.app.link.Wire
 import org.truehorizon.app.link.Words
 import org.truehorizon.app.link.WordsFlag
@@ -38,7 +40,7 @@ import java.nio.ByteOrder
 import java.util.concurrent.Executors
 
 /** The full-screen pages over the flight display. `Flight` is the display itself. */
-enum class Page { Flight, Menu, DirectTo, Map, Approaches, Emergency, Settings, Pair }
+enum class Page { Flight, Menu, DirectTo, Map, Approaches, Emergency, Traffic, Settings, Pair }
 
 /**
  * Where the display's data comes from. The app has no simulator of its own: it only ever shows a
@@ -81,6 +83,12 @@ object Session {
     /** The panel's own words for its cards, its bar and its start-up, ready to draw. */
     val words = Words()
     var haveWords = false; private set
+    /** The other aircraft the panel's receiver hears, as the panel judges them. */
+    val traffic = Traffic()
+    var haveTraffic = false; private set
+    /** The panel's timer, time of day, take-off and time to go. */
+    val clock = Clock()
+    var haveClock = false; private set
     /**
      * For looking at the drawing only, and only a build made for testing can set it (MainActivity.choose): the
      * bar's words as the panel writes them in states its simulator cannot be put in. 1 the panel starting,
@@ -210,9 +218,10 @@ object Session {
     val terrainSerial: Int get() = terrainCount.get()
 
     private val main = Handler(Looper.getMainLooper())
-    private val scratch = ByteBuffer.allocate(1024).order(ByteOrder.LITTLE_ENDIAN)
+    private val scratch = ByteBuffer.allocate(1500).order(ByteOrder.LITTLE_ENDIAN)
     private var seenFlight = 0; private var seenNav = 0; private var seenGlide = 0
     private var seenStatus = 0; private var seenAlert = 0; private var seenProcedure = 0; private var seenWords = 0
+    private var seenTraffic = 0; private var seenClock = 0
     private var vibrator: Vibrator? = null
     const val PANEL_ADDRESS = "192.168.5.1"
 
@@ -222,12 +231,14 @@ object Session {
     const val FRAME_LIMIT_MS = PanelLink.FRAME_LIMIT_MS
     // The oldest each slower message may be and still be what the panel says: about three of the
     // periods the panel sends it at (firmware/panel/PhoneLink.h, the send schedule). Nav, Path,
-    // AlertDetail and Words go every 500 ms, the last three at once on a change as well; Glide and
+    // AlertDetail, Words, Traffic and Clock go every 500 ms, all but the first at once on a change as well; Glide and
     // Status every second; Procedure every second while it has steps and every four with none.
     const val NAV_LIMIT_MS = 1500L
     const val PATH_LIMIT_MS = 1500L
     const val ALERT_LIMIT_MS = 1500L
     const val WORDS_LIMIT_MS = 1500L
+    const val TRAFFIC_LIMIT_MS = 1500L
+    const val CLOCK_LIMIT_MS = 1500L
     const val GLIDE_LIMIT_MS = 3000L
     const val STATUS_LIMIT_MS = 3000L
     const val PROCEDURE_LIMIT_MS = 3000L
@@ -358,6 +369,8 @@ object Session {
         seenAlert = take(link.alert, seenAlert) { alert.read(it, 0) }
         seenProcedure = take(link.procedure, seenProcedure) { procedure.read(it, 0) }
         seenWords = take(link.words, seenWords) { words.read(it, 0) }
+        seenTraffic = take(link.traffic, seenTraffic) { traffic.read(it, 0) }
+        seenClock = take(link.times, seenClock) { clock.read(it, 0) }
         haveFlight = held(link.flight, Long.MAX_VALUE)
         haveNav = held(link.nav, NAV_LIMIT_MS)
         haveGlide = held(link.glide, GLIDE_LIMIT_MS)
@@ -365,6 +378,8 @@ object Session {
         haveAlert = held(link.alert, ALERT_LIMIT_MS)
         haveProcedure = held(link.procedure, if (procedure.count > 0) PROCEDURE_LIMIT_MS else PROCEDURE_EMPTY_LIMIT_MS)
         haveWords = held(link.words, WORDS_LIMIT_MS)
+        haveTraffic = held(link.traffic, TRAFFIC_LIMIT_MS)
+        haveClock = held(link.times, CLOCK_LIMIT_MS)
         havePath = held(link.path, PATH_LIMIT_MS)
         if (wordsLook != 0 && haveWords) lookAtWords()
         if (notice != null && link.now() - noticeAt > 4000) notice = null
@@ -373,7 +388,7 @@ object Session {
 
     // ---- Sources -----------------------------------------------------------------------------
     private fun forgetMessages() {
-        haveFlight = false; haveNav = false; haveStatus = false; haveWords = false
+        haveFlight = false; haveNav = false; haveStatus = false; haveWords = false; haveTraffic = false; haveClock = false
         haveGlide = false; haveProcedure = false; haveAlert = false; havePath = false
         // The link is stopped a moment later, on its own thread, and forgets its messages then.
         // Until it has, nothing that arrived before now counts as held.

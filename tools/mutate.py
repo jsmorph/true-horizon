@@ -61,7 +61,7 @@ def run_sh_checks():
 CHECKS = run_sh_checks()
 CHECK_ARGS = {"AirspaceChecks": [".build/airspace-checks", "tests/data"], "PhoneLinkChecks": ["tests/data/phone"]}
 CXX = os.environ.get("CXX", "g++")
-FLAGS = ["-std=c++17", "-O1", "-UNDEBUG", "-w", "-I", "tests/host", "-I", "firmware/libraries/PodLink/src"]
+FLAGS = ["-std=c++17", "-O1", "-UNDEBUG", "-w", "-I", "tests/host", "-I", "firmware/libraries/PodLink/src", "-I", "firmware/libraries/CabinV2/src"]
 TIMEOUT = {"unit": 180, "render": 300, "flights": 900, "full": 3600}
 FIELDS = ["id", "file", "line", "function", "operator", "original", "mutant", "status", "stage", "seconds",
           "detail"]

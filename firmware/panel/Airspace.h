@@ -22,6 +22,7 @@
 //
 // Limits are feet above sea level unless a flag says above ground or a flight level. The data is
 // the published boundaries only: no NOTAMs, no temporary restrictions, no hours of activity.
+#include "CardRead.h"
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -117,15 +118,15 @@ inline void spoken(const Store& s, const Record& r, char* out, size_t size) {
 // ---- Loading --------------------------------------------------------------------------------
 constexpr size_t sealedHead = 44;  // The header's bytes the checksum covers: all before the checksum itself.
 // `sum`, when given, is carried on over the bytes read (Crc32.h).
-inline size_t readAll(FILE* f, void* to, size_t n, void (*between)(), uint32_t* sum = nullptr) {
+inline size_t readAll(FILE* f, void* to, size_t n, void (*between)(), uint32_t* sum = nullptr, size_t at = 0) {
   int fd = fileno(f);
   size_t got = 0;
   while (got < n) {
     size_t want = n - got < 16384 ? n - got : 16384;
-    long r = long(::read(fd, static_cast<char*>(to) + got, unsigned(want)));
-    if (r <= 0) break;
-    if (sum) *sum = checksum32(static_cast<char*>(to) + got, size_t(r), *sum);
-    got += size_t(r);
+    size_t r = cardread::read(fd, static_cast<char*>(to) + got, want, at + got);
+    if (!r) break;
+    if (sum) *sum = checksum32(static_cast<char*>(to) + got, r, *sum);
+    got += r;
     if (between) between();
   }
   return got;
@@ -247,9 +248,9 @@ inline const Store* load(const char* root, void* (*allocate)(size_t) = malloc, v
     if (block) {
       char* base = static_cast<char*>(block);
       uint32_t sum = checksum32(head, sealedHead);
-      if (readAll(f, base, recordBytes + h.namesBytes, between, &sum) == recordBytes + h.namesBytes &&
+      if (readAll(f, base, recordBytes + h.namesBytes, between, &sum, sizeof(head)) == recordBytes + h.namesBytes &&
           lseek(fileno(f), long(h.geometryAt), SEEK_SET) == long(h.geometryAt) &&
-          readAll(f, base + recordBytes + namesRoom, h.geometryBytes, between, &sum) == h.geometryBytes)
+          readAll(f, base + recordBytes + namesRoom, h.geometryBytes, between, &sum, h.geometryAt) == h.geometryBytes)
         s = believe(h, base, base + recordBytes, reinterpret_cast<const int32_t*>(base + recordBytes + namesRoom), sum);
     }
   }

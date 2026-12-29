@@ -149,6 +149,19 @@ struct UbxReceiver {
     if (payload[2] & 2) ++gps.txDropped;
     gps.commsAt = millis();
   }
+  // UBX-MON-RF: a block of 24 bytes for each antenna input, L1's first.
+  void acceptRf(CabinGps& gps) {
+    unsigned blocks = payload[1];
+    if (length < 4 + 24 * blocks) return;
+    for (unsigned i = 0; i < 2; i++) gps.rf[i] = {};
+    for (unsigned i = 0; i < blocks && i < 2; i++) {
+      unsigned at = 4 + 24 * i;
+      gps.rf[i].noise = field<uint16_t>(at + 12);
+      gps.rf[i].gain = field<uint16_t>(at + 14);
+      gps.rf[i].jam = payload[at + 16];
+    }
+    gps.rfAt = millis();
+  }
   void acceptSecurity(CabinGps& gps) {
     gps.jamming = payload[4] & 1 ? (payload[4] >> 1) & 3 : 0;
     gps.spoofing = payload[8] & 1 ? (payload[8] >> 1) & 7 : 0;
@@ -203,6 +216,7 @@ struct UbxReceiver {
         if (b == ckB && msgClass == 1 && msgId == 0x43 && length >= 8) acceptSignals(gps);
         if (b == ckB && msgClass == 0x27 && msgId == 9 && length == 12) acceptSecurity(gps);
         if (b == ckB && msgClass == 0x0a && msgId == 0x36 && length >= 8) acceptComms(gps);
+        if (b == ckB && msgClass == 0x0a && msgId == 0x38 && length >= 4) acceptRf(gps);
         if (b == ckB && msgClass == 0x06 && msgId == 0x8b && length >= 8) acceptSettings(gps);
         if (b == ckB && msgClass == 0x0a && msgId == 4 && length >= 40) {
           memcpy(gps.software, payload, 30);
@@ -248,6 +262,7 @@ struct NmeaSniffer {
 
 // UBX-MON-COMMS asked for: answered with each port's buffers (UbxReceiver::acceptComms).
 constexpr uint8_t ubxPollComms[] = {0xb5, 0x62, 0x0a, 0x36, 0, 0, 0x40, 0xca};
+constexpr uint8_t ubxPollRf[] = {0xb5, 0x62, 0x0a, 0x38, 0, 0, 0x42, 0xd0};  // UBX-MON-RF (acceptRf).
 
 // A UBX-CFG-VALSET frame. Each key carries its value size in bits 28-30.
 struct UbxSetting {

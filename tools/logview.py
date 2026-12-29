@@ -32,7 +32,7 @@ sys.path.insert(0, HERE)
 import blackbox  # noqa: E402
 
 KT = 1.943844
-INDEX_VERSION = 4
+INDEX_VERSION = 5
 
 
 def enum_names(header, name):
@@ -60,7 +60,21 @@ def names():
         "tabs": enum_names("PanelState.h", "Tab"), "levels": enum_names("PanelAlerts.h", "Level"),
         "altitudeSources": enum_names("AirInstruments.h", "AltitudeSource"),
         "limits": blackbox.LIMITS,
+        "battery": {n: re.sub(r"(?<=[a-z])(?=[A-Z])", " ", s).capitalize() for n, s in enum_names("BoardPower.h", "State").items()},
     }
+
+
+def places():
+    """The aerodromes the firmware has, for the offline map: [ident, latitude, longitude, kind], seaplane bases left out."""
+    try:
+        with open(os.path.join(ROOT, "firmware", "panel", "NavData.h"), encoding="utf-8") as f:
+            text = f.read()
+    except OSError:
+        return []
+    start = text.find("const Airport airports[")
+    block = text[start:text.find("};", start)] if start >= 0 else ""
+    row = re.compile(r'\{(-?[\d.]+)f,(-?[\d.]+)f,\d+,-?\d+,\d+,\d+,"([^"]*)",\d+,\d+,(\d+)')
+    return [[m[3], float(m[1]), float(m[2]), int(m[4]) & 3] for m in row.finditer(block) if int(m[4]) & 3 != 3]
 
 
 def summary(path):
@@ -78,6 +92,7 @@ def summary(path):
             "%Y-%m-%dT%H:%M:%SZ")
     distance, top, last, fixes, top_ias = 0.0, 0.0, None, 0, 0.0
     alerts, worst, presses = 0, 0, 0
+    aircraft, ours, nearest = set(), set(), None
     for name, r in records:
         if name == "GPS":
             t = r["TimeUS"] / 1e6
@@ -96,10 +111,17 @@ def summary(path):
             if r["Text"]:
                 alerts += 1
                 worst = max(worst, r["Level"])
+        elif name == "TRFC":
+            (ours if r["Flg"] & 64 else aircraft).add(r["ICAO"])
+        elif name == "TRFS":
+            out["receiver"] = True
+            if r["Near"] == r["Near"]:
+                nearest = r["Near"] if nearest is None else min(nearest, r["Near"])
         elif name == "EV":
             presses += r["Id"] == blackbox.PRESSED
         elif name == "BOOT":
             out["session"] = r.get("Sess", 0)
+            out["boots"] = r.get("Boots", 0)
             out["firmware"] = f"{r['Ver']}+{r['Git']}" if r.get("Ver") else f"built {r['Build'][:10]}"
             out["reset"] = blackbox.RESETS.get(r["Reason"], str(r["Reason"]))
             if r["Prev"]:
@@ -112,7 +134,9 @@ def summary(path):
         digits = re.findall(r"\d+", os.path.splitext(os.path.basename(path))[0])  # A copy named by hand: 265.BIN
         out["session"] = blackbox.name_session(path) or (int(digits[-1]) if digits else 0)
     out.update(nm=round(distance / 1852, 1), topKt=round(top), topIasKt=round(top_ias), fixes=fixes,
-               alerts=alerts, worstAlert=worst, presses=presses)
+               alerts=alerts, worstAlert=worst, presses=presses, aircraft=len(aircraft - ours))
+    if nearest is not None and aircraft - ours:
+        out["nearestNm"] = round(nearest, 1)
     return out
 
 
@@ -188,6 +212,7 @@ def viewer_page(online_map=False):
 def make_handler(library, online_map=False):
     banners = blackbox.banner_names()
     named = names()
+    fields = []  # The aerodromes, read once they are asked for.
 
     class Handler(http.server.BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -233,6 +258,10 @@ def make_handler(library, online_map=False):
                 return self.send({"folders": [os.path.basename(folder) for folder in library.folders], "logs": library.scan()})
             if route == "/blackbox/names":
                 return self.send(named)
+            if route == "/blackbox/places":
+                if not fields:
+                    fields.extend(places())
+                return self.send(fields)
             for kind in ("file", "figures"):
                 if not route.startswith(f"/blackbox/{kind}/"):
                     continue

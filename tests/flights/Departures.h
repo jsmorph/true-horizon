@@ -109,8 +109,9 @@ std::string phaseAt(float s) {
 // Alerts other than the ones a departure may expect (none).
 int alertCount(const char* except = nullptr) {
   int n = 0;
+  bool fleet = simTraffic.from == SimTraffic::Fleet;  // As alertsShown.
   for (auto& e : events)
-    if (e.kind == "ALERT" && e.what != "-" && (!except || e.what.rfind(except, 0) != 0)) n++;
+    if (e.kind == "ALERT" && e.what != "-" && !(fleet && !e.what.rfind("NEARBY TRAFFIC", 0)) && (!except || e.what.rfind(except, 0) != 0)) n++;
   return n;
 }
 

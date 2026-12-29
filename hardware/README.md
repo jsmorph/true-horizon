@@ -14,8 +14,9 @@ Pods go by mark and the cabin unit by version. Circuit boards keep their own rev
 | **Breakout build** | The parts chosen for the cabin and pod boards, each on its breakout, wired to development boards with the boards' own processors, a monitor processor and the chosen screen. Its pod half is MK1-B | Proposed, unwired | [breakout-build](breakout-build/README.md) |
 | Pod board, revision B | Earlier MK3 layout with controller, air data, backup IMU and magnetometer, charger (KiCad) | Routed, design-rule check clean. Unbuilt | [pod-board](pod-board/README.md) |
 | **Cabin v0** | The bare CrowPanel with the sensors on leads | Retired | |
-| **Cabin v1** | Printed open tray: the panel on corner seats, sensors on a deck behind it | Printed and in use. Its GPS slide does not fit the NEO-F10N, which mounts outside | [cabin-case-v1](cabin-case-v1/README.md) |
-| **Cabin v2** | Closed case with the IMU, barometer, GPS and ADS-B receiver inside, glass flush with the front | Designed, fit-checked in CAD against the vendors' models. Not printed | [cabin-case-v2](cabin-case-v2/README.md) |
+| **Cabin v1** | Printed open tray: the panel on corner seats, sensors on a deck behind it | Built, replaced by v2. Its GPS receiver, antenna and card moved there | [cabin-case-v1](cabin-case-v1/README.md) |
+| **Cabin v2** | 7-inch panel in a closed case with every cabin sensor, GPS, an ADS-B receiver, a compass and a slide-in power bank | Built, in use on the bench and on the road. Battery life, heat and an aircraft mount still open | [cabin-unit-v2](cabin-unit-v2/README.md) |
+| Cabin case v2, 5-inch | An earlier closed case for the 5-inch panel | Superseded, never printed | [cabin-case-v2](cabin-case-v2/README.md) |
 
 [Parts](parts.md) separates working components from candidates.
 
@@ -27,6 +28,7 @@ MK0 and MK1 use the original firmware. [MK1-B bench firmware](../firmware/pod-mk
 | --- | --- | --- |
 | cabin-case-v1 | The STL. | SolidCraft opens the `.sc` model. |
 | cabin-case-v2 | The two STLs (STEP files too). | Edit `params.py`; CadQuery runs `case_v2.py`, SolidCraft's command line runs `generate.py`. |
+| cabin-unit-v2 | The six sliced 3MF files, or the STLs in `print/`. | Python 3 and CadQuery: edit `params.py` or `cabin.py`, run `check.py`, then `export.py`. `render.py` redraws the pictures with Blender. |
 | pod-mk1 | The STLs (STEP files too). | Python 3 and CadQuery: edit and run `generate.py`. `render.py` redraws the pictures with Blender's Python module. |
 | pod-mk1b | Three fit samples, overnight 3MF and dock variants by tilt and clearance. | Python 3 and CadQuery. [Rebuild and check](pod-mk1b/README.md#rebuild-and-check) |
 | pod-mk2 | Camera flight pod assembly and five mechanical parts | [Rebuild and check](pod-mk2/README.md#files) |

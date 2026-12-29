@@ -1,4 +1,5 @@
 #pragma once
+#include "AttitudeSpeed.h"
 #include "SimSensors.h"
 
 // From the sensors' reports to the instruments: airspeed, altitude and vertical speed, laser
@@ -34,13 +35,14 @@ inline bool sourcePodLevelled() {
   return !live || podMount.leveled;
 }
 inline void sourceSpeed(float metresPerSecond, float checkMetresPerSecond = NAN, float pathDeg = NAN,
-                        float gpsMetresPerSecond = NAN) {
+                        float gpsMetresPerSecond = NAN, float rateMetresPerSecond = -1) {
   if (live)
-    setAttitudeSpeed(metresPerSecond, checkMetresPerSecond, pathDeg, gpsMetresPerSecond);
+    setAttitudeSpeed(metresPerSecond, checkMetresPerSecond, pathDeg, gpsMetresPerSecond, rateMetresPerSecond);
   else
-    simSensors.imu.setSpeed(metresPerSecond, millis(), checkMetresPerSecond, pathDeg, gpsMetresPerSecond);
+    simSensors.imu.setSpeed(metresPerSecond, millis(), checkMetresPerSecond, pathDeg, gpsMetresPerSecond, rateMetresPerSecond);
 }
 
+AttitudeSpeed attitudeSpeed;  // feedAttitudeSpeed's.
 AltitudeFeed altitudeFeed;
 // The simulator moved the aircraft somewhere else in one step. No aircraft gets there in a frame and no
 // sensor of a real one ever reports it: what the sensors integrate, and the altitude filter and the
@@ -55,6 +57,7 @@ void simJumped(uint32_t now) {
   gpsTurn.reset();
   attitudeChain.reset();
   headingFusion.restart();
+  attitudeSpeed = AttitudeSpeed{};
   // Neither on the ground nor in the air until seen again here: a jump from the runway is not a lift-off.
   airGroundState = AirGround{};
   takeoffWatch = TakeoffWatch{};  // Nor is it a take-off, nor the flight left a landing.
@@ -85,6 +88,7 @@ void sourceChanged() {
   attitudeChain.reset();
   positionKeeper = PositionKeeper{};
   headingFusion.restart();
+  attitudeSpeed = AttitudeSpeed{};
   airGroundState = AirGround{};
   takeoffWatch = TakeoffWatch{};
   terrainNotice = TerrainNotice{};
@@ -228,7 +232,7 @@ void fuseHeading(bool pose) {
   in.fieldFits = !isfinite(h) || !isfinite(v) ? -1 : fabsf(h - 1) <= .2f && fabsf(v - 1) <= .2f;
   // The variation only from a position: before one it reads 0, which is a heading 10 degrees out in Toronto.
   in.variation = isfinite(north.fieldHorizontalUt) ? north.variation : NAN;
-  in.fix = gps.hasFix() && gps.fixType == 3;
+  in.fix = gps.hasVelocity() && gps.fixType == 3;  // Its track, that is.
   in.epoch = gps.epoch;
   in.fixAt = gps.updated;
   in.track = gps.track;
@@ -391,7 +395,7 @@ void updateAirInstruments() {
     }
     if (kept) {
       // The world's field here, or where it was swung when there is no position.
-      bool model = north.fieldHorizontalUt > 1 && isfinite(north.fieldDownUt);
+      bool model = !install.measured() && north.fieldHorizontalUt > 1 && isfinite(north.fieldDownUt);
       bool was = installedHeading.magnetic;
       installedHeading.update(bearing, horizontal, down, model ? north.fieldHorizontalUt : install.horizontalUt,
                               model ? north.fieldDownUt : install.downUt,
@@ -422,43 +426,44 @@ void updateAirInstruments() {
                                            cabinHeading.fromField);
 }
 // Speed for removing turn acceleration in the attitude filter. True airspeed from the
-// pod pitot when it is flying speed, else GPS groundspeed, else low-speed IAS. With it, as a check on how
-// fast it changes, the airspeed the GPS's velocity less the learned wind gives (ImuProcessing::setSpeed), as
-// IAS DISAGREE takes it (Position.h). The pitot is kept under IAS DISAGREE: after a shear it is the right one
-// and the learned wind the stale one, and the groundspeed in its place turned the wind, and so the doubt,
-// wrong for good (wind-shear).
+// pod pitot when it is flying speed, else what the GPS and the turns say of it (AttitudeSpeed.h), else low-speed IAS.
+// With the pitot's, as a check on how fast it changes, the airspeed the GPS's velocity less the learned wind gives
+// (ImuProcessing::setSpeed), as IAS DISAGREE takes it (Position.h). The pitot is kept under IAS DISAGREE: after a shear
+// it is the right one and the learned wind the stale one, and the groundspeed in its place turned the wind, and so the
+// doubt, wrong for good (wind-shear).
 void feedAttitudeSpeed() {
   constexpr float metresPerKnot = 0.514444f;
-  float knots = NAN;
-  if (isfinite(liveIas) && liveIas >= 20) {
-    knots = isfinite(airTemp.ratio) ? airTemp.tasKt(liveIas) : liveIas;
-  } else if (gps.hasFix()) {
-    // The GPS's whole speed, down or up as well as along (SNS-183): its speed over the ground alone is next
-    // to nothing in a steep dive, and with the airspeed gone past the sensor's range there, the pull out was
-    // taken for no turn at all and the horizon read 11 degrees out through it (Flights cov-vertical).
-    knots = hypotf(gps.knots, gps.climbFpm / 101.27f);
-  } else if (isfinite(liveIas)) {
-    knots = liveIas;
-  }
-  float checkKnots = NAN;
+  const bool airborne = airGroundState.state == AirGround::Airborne, onGround = airGroundState.state == AirGround::Ground;
+  AttitudeSpeed::Input in;
+  in.velocity = gps.hasVelocity();
+  in.rough = gps.hasFix() && !in.velocity;
+  in.knots = gps.knots, in.track = gps.track, in.climbFpm = gps.climbFpm;
+  in.airborne = airborne;
+  // Not while a pitot reports: iced, it is the wind that takes the blame for its airspeed (flt-pitot-iced).
+  in.windFound = headingFusion.windActive && !isfinite(liveIas);
+  in.windN = headingFusion.windN, in.windE = headingFusion.windE;
+  in.windVariance = (headingFusion.P[1][1] + headingFusion.P[2][2]) / 2;
+  attitudeSpeed.update(in, millis());
+  float gpsKnots = in.velocity ? hypotf(gps.knots, gps.climbFpm / 101.27f) : NAN;
+  float knots = attitudeSpeed.knots, checkKnots = NAN;
   const PositionKeeper& k = positionKeeper;
+  const bool byPitot = isfinite(liveIas) && (liveIas >= 20 || !isfinite(knots));
+  if (byPitot) knots = liveIas >= 20 && isfinite(airTemp.ratio) ? airTemp.tasKt(liveIas) : liveIas;
   // On the wheels the GPS's own groundspeed: a gust changes the airspeed, not the speed the wheels roll at.
   // Taking the take-off roll's acceleration from the airspeed, in 1.6 m/s gusts the horizon showed the nose
   // 4 degrees up before the rotation (the fuzz's gusty days, the truth monitors).
-  if (gps.hasFix() && isfinite(knots) && (airGroundState.state == AirGround::Ground))
-    checkKnots = hypotf(gps.knots, gps.climbFpm / 101.27f);
-  else if (gps.hasFix() && gps.hasTrack() && k.windKnown() && isfinite(knots)) {
+  if (in.velocity && isfinite(knots) && onGround)
+    checkKnots = gpsKnots;
+  else if (gps.hasTrack() && k.windKnown() && isfinite(knots)) {
     float t = gps.track * .017453293f;
     checkKnots = sqrtf(sq(gps.knots * cosf(t) - k.windNorthKt) + sq(gps.knots * sinf(t) - k.windEastKt) +
-                      sq(gps.climbFpm / 101.27f));
+                       sq(gps.climbFpm / 101.27f));
   }
   // The flight path, for the filter to know when the speed is not along the nose (ImuProcessor::offNose).
-  float pathDeg = gps.hasFix() && airGroundState.state != AirGround::Ground
-                      ? atan2f(gps.climbFpm / 101.27f, gps.knots) * 57.29578f
-                      : NAN;
+  float pathDeg = in.velocity && !onGround ? atan2f(gps.climbFpm / 101.27f, gps.knots) * 57.29578f : NAN;
   // And the GPS's own speed, to bear the speed out before the wind is known (ImuProcessor::setSpeed).
-  float gpsKnots = gps.hasFix() ? hypotf(gps.knots, gps.climbFpm / 101.27f) : NAN;
-  sourceSpeed(knots * metresPerKnot, checkKnots * metresPerKnot, pathDeg, gpsKnots * metresPerKnot);
+  sourceSpeed(knots * metresPerKnot, checkKnots * metresPerKnot, pathDeg, gpsKnots * metresPerKnot,
+              byPitot ? -1 : attitudeSpeed.rateKnots * metresPerKnot);
 }
 
 // ---- The simulator's sensors --------------------------------------------------------------------
@@ -565,6 +570,7 @@ constexpr int simFaultRows() {
 }
 uint8_t simFaultGroup = FaultsAttitude;  // The group the Simulator page is showing.
 
+GpsVelocityGate velocityGate;
 // Each loop, after the cabin's sensors are read (hand, cabinGps, cabinPressure) and, in the
 // simulator, the model is stepped: what the instruments read, and what they make of it.
 void takeReadings(uint32_t now) {
@@ -593,6 +599,10 @@ void takeReadings(uint32_t now) {
       logNote("PANEL ATTITUDE %.0f deg apart: %s", c.apart, c.podDoubted ? "the pod's doubted" : c.panelDoubted ? "the panel's doubted" : "agreed again");
   }
   gps.wantIntegrity = cabinGps.wantIntegrity = integrity;
+  bool poorWas = velocityGate.poor;
+  gps.velocityPoor = velocityGate.step(gps, now);
+  if (velocityGate.poor != poorWas && gps.hasFix())
+    logNote("GPS speed %s: its error %.1f kt by the receiver", velocityGate.poor ? "not used" : "in use again", gps.speedAccuracyKt);
   updateAirInstruments();
   feedAttitudeSpeed();
   // The pod's own filter takes the turn out of its accelerometer with its own airspeed: not one GPS or the

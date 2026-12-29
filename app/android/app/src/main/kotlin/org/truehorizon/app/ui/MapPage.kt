@@ -62,9 +62,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.truehorizon.app.Instruments
+import org.truehorizon.app.AirTraffic
+import org.truehorizon.app.Page
 import org.truehorizon.app.Session
 import org.truehorizon.app.link.Airspace
 import org.truehorizon.app.link.Approach
+import org.truehorizon.app.link.Craft
+import org.truehorizon.app.link.CraftFlag
 import org.truehorizon.app.link.Fd
 import org.truehorizon.app.link.Flight
 import org.truehorizon.app.link.GlideFlag
@@ -174,7 +178,27 @@ private fun targetFt(): Float {
 private class AirportQuery(val box: DoubleArray, val least: Int, val serial: Int)
 
 /** Something on the map a finger can touch, where it was last drawn. */
-private class Hit(val x: Float, val y: Float, val place: () -> MapPlace)
+private class Hit(val x: Float, val y: Float, val icao: Long = 0L, val place: () -> MapPlace)
+
+/** The map with an aircraft on it ringed, the zoom the closest that holds it and us (showTrafficOnMap, TrafficScreen.h). */
+internal fun showTrafficOnMap(c: Craft) {
+    MapMemory.craft = c.icao
+    showFromHere(c.nm, c.bearing)
+}
+/** The map with a place's card open, and that place in sight. */
+internal fun showPlaceOnMap(p: Place) {
+    val known = havePlace()
+    val lat = placeLatitude(); val lon = placeLongitude()
+    MapMemory.chosen = MapPlace(p.kind, p.ident, p.name, p.latitude, p.longitude, p.elevationFt.takeIf { it > -10000 && p.kind != 0 })
+    MapMemory.airChosen = null
+    if (known) showFromHere(distanceNm(lat, lon, p.latitude, p.longitude), bearingTrue(lat, lon, p.latitude, p.longitude))
+    else { MapMemory.follow = false; MapMemory.centreLat = p.latitude; MapMemory.centreLon = p.longitude; MapMemory.centred = true; Session.open(Page.Map) }
+}
+private fun showFromHere(nm: Float, bearing: Float) {
+    MapMemory.follow = true
+    MapMemory.reach = floatArrayOf(nm, bearing)
+    Session.open(Page.Map)
+}
 
 /** What the map keeps while the app runs, so opening it again shows it as it was left. */
 private object MapMemory {
@@ -192,6 +216,10 @@ private object MapMemory {
     /** The ground along the track, under the map. Null: as suits the screen. */
     var profileShown by mutableStateOf<Boolean?>(null)
     var chosen by mutableStateOf<MapPlace?>(null)
+    /** The aircraft the map was opened for, ringed on it: 0 for none. */
+    var craft by mutableStateOf(0L)
+    /** A place the map is to be opened on, taken once it knows its size: how far and which way it is from the aircraft. */
+    var reach by mutableStateOf<FloatArray?>(null)
     /** The card stands on the side away from the place it is about. */
     var cardRight by mutableStateOf(false)
 
@@ -615,6 +643,8 @@ private class Pens(private val density: Float) {
     val quiet = pen(12f, Ink.dim)
     val flown = pen(14f, Ink.magenta)
     val chosen = pen(14f, Ink.ice)
+    /** Another aircraft's call sign, and its height against ours under it. */
+    val craft = pen(13f, Ink.traffic)
     /** Airspace: the class letter or the ident, and the limits beside it. */
     val air = pen(14f, AirInk)
     val airLimit = pen(11.5f, AirInk)
@@ -737,6 +767,13 @@ private class Hands(private val scope: CoroutineScope) : MapTouch {
         if (!Session.pageArmed()) return
         val reach = 26 * m.density
         val hit = m.hits.minByOrNull { hypot(it.x - x, it.y - y) }?.takeIf { hypot(it.x - x, it.y - y) <= reach }
+        // An aircraft's card is on the Traffic page, where nothing on the map is in its way.
+        if (hit != null && hit.icao != 0L) {
+            Session.buzz()
+            Instruments.Gutters.trafficAsked = hit.icao
+            Session.open(Page.Traffic)
+            return
+        }
         m.cardRight = x < m.width / 2
         // A place taken is felt, as a key is.
         if (hit != null) Session.buzz()
@@ -795,6 +832,21 @@ private fun MapView(modifier: Modifier, legChip: Boolean, profileShut: Boolean =
             memory.north = from + (to - from) * eased(t)
             if (t >= 1f) break
         }
+    }
+
+    // Opened on something: the closest zoom that has it on the map with the aircraft, wherever about it that is.
+    val reach = memory.reach
+    if (reach != null) LaunchedEffect(reach) {
+        while (memory.width <= 0f) withFrameNanos { }
+        val a = Math.toRadians((reach[1] - upNow()).toDouble())
+        val side = abs(sin(a)).toFloat() * reach[0]; val along = cos(a).toFloat() * reach[0]
+        val low = .64f - .14f * memory.north
+        val edge = 54 * memory.density
+        val across = (memory.width / 2 - edge) / max(side, .05f)
+        val tall = (if (along > 0) memory.height * low - edge else memory.height * (1 - low) - edge) / max(abs(along), .05f)
+        memory.dpPerNm = (min(across, tall) / memory.density).coerceIn(FARTHEST, 60f)
+        memory.cardRight = sin(a) < 0
+        memory.reach = null
     }
 
     Box(modifier.clipToBounds().background(Ink.map)) {
@@ -1013,6 +1065,70 @@ private fun DrawScope.drawAirspace(f: MapFrame, density: Float, set: AirspaceSet
     m.airInPlay.addAll(inPlayNow)
 }
 
+/** Another aircraft on the map this frame: where, and whether its words found room. */
+private class CraftShown(val craft: Craft, val at: Offset, val worded: Boolean)
+
+/**
+ * The other aircraft on the map, each with a touch of its own, and the room its words take (layoutMapTraffic,
+ * TrafficView.h). The words stand at its right always: words that change sides as the map moves draw the eye for nothing.
+ * One on the ground is shown only close in, with its aerodrome in the picture.
+ */
+private fun trafficOn(f: MapFrame, ring: Float, density: Float, pens: Pens, taken: ArrayList<FloatArray>, hits: ArrayList<Hit>): List<CraftShown> {
+    val t = Session.traffic
+    val age = AirTraffic.age(t)
+    val out = ArrayList<CraftShown>()
+    val own = ArrayList<FloatArray>()
+    // The one the map was opened for first, then the nearest first: only another aircraft's words put one's out.
+    for (c in t.craft.take(min(t.count, t.craft.size)).sortedBy { if (it.icao == MapMemory.craft) 0 else 1 }) {
+        if (!AirTraffic.has(c, CraftFlag.Placed) || (!AirTraffic.has(c, CraftFlag.Airborne) && ring > 5)) continue
+        val e = f.eastNm(AirTraffic.longitude(c, age)); val n = f.northNm(AirTraffic.latitude(c, age))
+        val p = Offset(f.x(e, n), f.y(e, n))
+        if (p.x < -20 || p.y < -20 || p.x > f.width + 20 || p.y > f.height + 20) continue
+        val named = AirTraffic.level(c) || c.icao == MapMemory.craft
+        pens.size(pens.craft, 13f)
+        val wide = max(if (named) pens.craft.measureText(c.call) else 0f, pens.craft.measureText(AirTraffic.hundreds(c)) + 12 * density)
+        val left = p.x + (if (c.icao == MapMemory.craft) 17f else 12f) * density
+        val tall = (if (named) 15f else 8f) * density
+        val box = floatArrayOf(left, p.y - tall, left + wide, p.y + tall)
+        val worded = own.none { it[0] < box[2] && it[2] > box[0] && it[1] < box[3] && it[3] > box[1] }
+        if (worded) own.add(box)
+        own.add(floatArrayOf(p.x - 8 * density, p.y - 8 * density, p.x + 8 * density, p.y + 8 * density))
+        hits.add(Hit(p.x, p.y, c.icao) { MapPlace(0, "", "", AirTraffic.latitude(c, age), AirTraffic.longitude(c, age), null) })
+        out.add(CraftShown(c, p, worded))
+    }
+    taken.addAll(own)
+    return out
+}
+private fun DrawScope.drawTraffic(crafts: List<CraftShown>, f: MapFrame, density: Float, pens: Pens) {
+    for (s in crafts.asReversed()) {
+        val c = s.craft; val p = s.at
+        val ink = if (AirTraffic.has(c, CraftFlag.Alerted)) Ink.amber else Ink.traffic
+        val shownFor = c.icao == MapMemory.craft
+        val named = AirTraffic.level(c) || shownFor
+        val angle = if (c.track >= 0) c.track - f.up else Float.NaN
+        // Where it will be in a minute.
+        val ahead = if (c.speedKt > 0) c.speedKt / 60f * f.ppn else 0f
+        if (angle.isFinite() && AirTraffic.has(c, CraftFlag.Airborne) && ahead > 14 * density) {
+            val a = Math.toRadians(angle.toDouble()); val sn = sin(a).toFloat(); val cs = cos(a).toFloat()
+            drawLine(ink.copy(alpha = .5f), Offset(p.x + sn * 10 * density, p.y - cs * 10 * density), Offset(p.x + sn * ahead, p.y - cs * ahead), 1.3f * density)
+        }
+        arrowhead(p, 7.5f * density, angle, ink.copy(alpha = if (named && AirTraffic.has(c, CraftFlag.Airborne)) 1f else .56f), AirTraffic.filled(c))
+        if (shownFor) drawCircle(Ink.ice, 14 * density, p, style = Stroke(1.2f * density))
+        if (!s.worded) continue
+        val x = p.x + (if (shownFor) 17f else 12f) * density
+        pens.size(pens.craft, 13f); pens.tint(pens.craft, ink.copy(alpha = if (named) 1f else .69f))
+        if (named) pens.write(this, c.call, x, p.y - 2.5f * density, pens.craft)
+        val height = AirTraffic.hundreds(c); val base = p.y + (if (named) 11.5f else 4.5f) * density
+        pens.write(this, height, x, base, pens.craft)
+        val way = AirTraffic.trend(c)
+        if (way != 0) {
+            val ax = x + pens.craft.measureText(height) + 6 * density; val ay = base - 4.5f * density; val k = density * way
+            for ((from, to) in listOf(Offset(ax, ay + 4 * k) to Offset(ax, ay - 5 * k), Offset(ax, ay - 5 * k) to Offset(ax - 3 * density, ay - 1.5f * k), Offset(ax, ay - 5 * k) to Offset(ax + 3 * density, ay - 1.5f * k)))
+                drawLine(ink, from, to, 1.4f * density, StrokeCap.Round)
+        }
+    }
+}
+
 /** Everything drawn on the map, back to front. */
 private fun DrawScope.drawMap(f: MapFrame, pens: Pens, density: Float) {
     val memory = MapMemory
@@ -1094,6 +1210,7 @@ private fun DrawScope.drawMap(f: MapFrame, pens: Pens, density: Float) {
     taken.add(floatArrayOf(0f, 0f, 200 * density, 52 * density))
     taken.add(floatArrayOf(w - 70 * density, 0f, w, 118 * density))
     taken.add(floatArrayOf(0f, h - 42 * density, 130 * density, h))
+    if (readyNav() && has(nav.leg, Leg.Active)) taken.add(floatArrayOf(w / 2 - 150 * density, 0f, w / 2 + 150 * density, 46 * density))  // The leg, over the top.
     if (!memory.follow) taken.add(floatArrayOf(w - 150 * density, h - 66 * density, w, h))
 
     // Runways, close in, to scale.
@@ -1146,6 +1263,9 @@ private fun DrawScope.drawMap(f: MapFrame, pens: Pens, density: Float) {
     // Farther out, only the longer runways are named: a wide view shows the fields a pilot would use.
     val shortest = if (zoom >= 9) 0 else if (zoom >= 5) 35 else if (zoom >= 2.5f) 50 else 70
     if (have) taken.add(floatArrayOf(craft.x - 14 * density, craft.y - 14 * density, craft.x + 14 * density, craft.y + 16 * density))
+    // The other aircraft, whose places and words come before the ground's names: they are drawn over everything but our own
+    // (drawTraffic, below), and a name on the ground keeps clear of them.
+    val crafts = if (ready() && Session.haveTraffic) trafficOn(f, ring, density, pens, taken, hits) else emptyList()
     for ((a, p) in seen) {
         if (a.ident == flownTo || a in hidden || a.runwayHundredsFt < shortest) continue
         val big = a.runwayHundredsFt >= 70
@@ -1341,6 +1461,8 @@ private fun DrawScope.drawMap(f: MapFrame, pens: Pens, density: Float) {
         drawCircle(Ink.map, 5f * density, p)
         drawCircle(Ink.ice, 3f * density, p, style = Stroke(1.5f * density))
     }
+
+    drawTraffic(crafts, f, density, pens)
 
     // The aircraft, where the panel says it is, pointing along its track. Not drawn without a position.
     if (have) {

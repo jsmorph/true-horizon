@@ -87,6 +87,9 @@ void beginPodRadio();
 // Print each Wi-Fi event and association attempt on USB, for timing the link's start-up.
 void tracePodRadio(bool on);
 PodStatus readPodStatus();
+// With no pod paired, one is searched for only while the settings, where it is chosen, are open: the search went on
+// for the whole of a flight, on the bus the card shares.
+inline volatile bool podSearch = false;
 bool selectPod(const char* id);
 // Ask the connected pod for a still-air pitot zero. Returns false when no pod is connected.
 bool requestPitotZero();

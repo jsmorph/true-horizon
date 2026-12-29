@@ -59,7 +59,7 @@ canvas {
   display: block;
   width: 100%;
   height: auto;
-  aspect-ratio: 800 / 480;
+  aspect-ratio: 1024 / 600;
   border-radius: 4px;
   background: var(--night);
   touch-action: none;
@@ -194,7 +194,7 @@ input[type="range"]::-moz-range-thumb { width: 12px; height: 12px; border-radius
 </head>
 <body>
 <main class="stage">
-  <div class="bezel"><canvas id="panel" width="800" height="480" aria-label="The panel's display. The mouse is a finger."></canvas></div>
+  <div class="bezel"><canvas id="panel" width="1024" height="600" aria-label="The panel's display. The mouse is a finger."></canvas></div>
   <div class="strip">
     <span id="hint"></span>
     <span class="said" id="said" aria-live="polite"></span>
@@ -295,7 +295,7 @@ input[type="range"]::-moz-range-thumb { width: 12px; height: 12px; border-radius
 
 <script src="../runtime.js"></script>
 <script>
-const W = 800, H = 480;
+const W = 1024, H = 600;
 const $ = id => document.getElementById(id);
 
 // Value ids, as in WebPanel.cpp.

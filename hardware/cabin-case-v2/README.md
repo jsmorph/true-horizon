@@ -1,4 +1,6 @@
-# Cabin case v2
+# Cabin case v2, for the 5-inch panel
+
+> **Superseded and never printed.** The [cabin unit v2](../cabin-unit-v2/README.md), with the 7-inch panel, was built instead.
 
 A closed case for the Elecrow CrowPanel Advanced 5-inch (DHE04005D) that carries every cabin sensor inside it: the BNO085 attitude sensor, the BMP580 pressure sensor, the SparkFun NEO-F10N GPS and the ADSBee 1090U ADS-B receiver. It also carries a 10,000 mAh single-cell LiPo, so the panel runs without ship's power, and a power toggle on the outside. The VEML7700 light sensor is gone. The GPS SMA and the ADS-B antenna leave through the top edge, one near each end.
 

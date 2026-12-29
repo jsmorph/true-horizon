@@ -99,6 +99,7 @@ The rules are on [Sensors](../systems/sensors.md).
 | SNS-164 | In part | The comparison is tested; that pod.ino and CabinSensors.cpp reset the sensor and refuse the reading is not built by the desktop checks. Needs the real pod: `b!` over its USB, and the pressure must come back by itself. |
 | SNS-165 | In part | `AhrsChecks` holds that the helper takes every frame waiting up to its cap; that CabinSensors.cpp's task calls it is not built by the desktop checks. Needs the real panel: over a drive with the terrain shown, the log's `HLTH` buffer count (`Full`) should stay near zero. |
 | SNS-169 | In part | `GuidanceChecks` holds the request and the reading of the receiver's report, the spoiled frames counted and the minute's line; that CabinGps.cpp turns NMEA off and asks once a second is not built by the desktop checks. Needs the real panel: `n` over USB, the NMEA count standing still and the report's age under 2 s; then, on a drive, the receiver's reports reaching the panel over 99 % of the time. |
+| SNS-199 | In part | That the panel stores what was learned and finds it again after a power-off (firmware/panel/CabinMotion2.h). Needs the real panel. |
 
 ## Alerting
 
@@ -125,6 +126,7 @@ The rules are on [Alerting](../systems/alerting.md).
 | ALR-049 | No test | No check reads OBSTACLE's line. Searched tests for 'Obstacle ahead' and 'clearance': none. **A test:** In zoomAtTower (tests/flights/Climbs.h), where OBSTACLE is raised by the CN Tower: one expect that a DETAIL event holds "ft clearance". |
 | ALR-061 | In part | The 1.5 s, the exceptions for power-on's alignment and for aligning in a turn after a restart, and the ATTITUDE flag afterwards (gnd-attitude-fail takes a picture named `flag` and asserts nothing about it). |
 | ALR-066 | In part | "In flight", and the marks under the speed tape (drawing). |
+| ALR-208 | In part | The 10 s between readings and that only the cabin unit v2 takes them all the time (the sketch, which no desktop test runs), and the two voltages themselves: no battery has been run down on the panel. |
 | ALR-069 | In part | The 1.5 s, 'once it has answered', and POD LOST drawn on the speed tape and the height box. |
 | ALR-081 | In part | That it is drawn as one steady amber chevron each side: drawing, read by no check. |
 | ALR-083 | In part | The line when GPS sides with the pod's port. No test sets that up, so a line that always said "cabin" would pass. |

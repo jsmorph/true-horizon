@@ -31,6 +31,7 @@ import org.truehorizon.app.link.Cmd
 import org.truehorizon.app.link.PlaceSource
 import org.truehorizon.app.link.Setting
 import org.truehorizon.app.link.State
+import org.truehorizon.app.link.TrafficFlag
 import org.truehorizon.app.link.Valid
 import org.truehorizon.app.link.WordsFlag
 import java.util.Locale
@@ -89,7 +90,7 @@ private fun ColumnScope.Display() {
         val activity = LocalContext.current as? Activity
         beat()
         val pinned = activity != null && Pinning.active(activity)
-        SettingRow("Keep the app on screen", if (pinned) "Pinned: the phone says how to let go" else "Pins it, so a touch cannot leave it") {
+        SettingRow("Keep the app on screen", if (pinned) "Pinned: the phone says how to let go" else "A touch cannot leave it") {
             Selector(listOf("Off", "On"), if (pinned) 1 else 0) { if (activity != null) { if (it == 1) Pinning.offer(activity) else Pinning.stop(activity) } }
         }
     }
@@ -143,6 +144,18 @@ private fun ColumnScope.Panel(wide: Boolean) {
             else Key("Set ${inHg(flight.baroSuggested)}") { asked = 0; Session.send(Cmd.SetBaro, a = flight.baroSuggested) }
         }
     }
+    // The other aircraft its ADS-B receiver hears, as the panel's own Settings has them under Systems.
+    val traffic: @Composable () -> Unit = {
+        val t = Session.traffic
+        val words = when {
+            !Session.haveTraffic -> DASH
+            !has(t.flags, TrafficFlag.Answers) -> if (t.chipTone == org.truehorizon.app.link.Tone.Amber) "The receiver has stopped" else "No receiver answers"
+            else -> "${t.heard} heard" + if (t.unplaced > 0) " · ${t.unplaced} with no position" else ""
+        }
+        SettingRow("Traffic", words) {
+            Key("See them", enabled = Session.haveTraffic) { Instruments.Gutters.trafficAsked = 0L; Session.open(Page.Traffic) }
+        }
+    }
     // What the panel says of itself: cells two to a row.
     val facts: @Composable () -> Unit = {
         val fresh = has(status.settings, Setting.PodFresh)
@@ -176,10 +189,11 @@ private fun ColumnScope.Panel(wide: Boolean) {
         }
     }
     if (wide) Row(Modifier.fillMaxSize()) {
-        ScrollColumn(Modifier.weight(1.2f).fillMaxHeight()) { settings() }
+        ScrollColumn(Modifier.weight(1.2f).fillMaxHeight()) { settings(); traffic() }
         ScrollColumn(Modifier.weight(1f).fillMaxHeight().lines(start = true)) { facts() }
     } else ScrollColumn(Modifier.fillMaxSize()) {
         settings()
+        traffic()
         HeadingRow("The panel")
         facts()
     }

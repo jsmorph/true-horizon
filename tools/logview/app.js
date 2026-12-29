@@ -2,9 +2,10 @@
 // it the log's lines, every record, or the drive's report. The session at the top left opens the list of logs.
 
 import { parse } from "./dataflash.js";
-import { buildSession, before, show, clock, unitText, lasted } from "./model.js";
+import { buildSession, before, show, clock, unitText, lasted, relativeText } from "./model.js";
 import { Timeline } from "./timeline.js";
 import { TrackMap } from "./map.js";
+import { PlanMap, Instrument } from "./plan.js";
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -25,15 +26,18 @@ const timeline = new Timeline($("timeline"), {
   onFields: () => { store.set("fields", timeline.fields()); renderRecords(); },
   onView: (view) => store.set("view", view),
 });
-const map = new TrackMap($("map"), {
+const mapHooks = {
   onCursor: (t) => setCursor(t, { reveal: true }),
   onPeek: (t) => peek(t),
+  onAircraft: (a) => chooseAircraft(a),
   cursor: () => shown(),
   onLegend: (legend) => renderLegend(legend),
-});
-
-// Without the map's library (no web), the timeline takes the map's place.
-map.ready.catch(() => { state.noMap = true; $("app").classList.add("no-track"); });
+};
+// The web's map when it was asked for and came; else our own, which needs nothing from outside.
+const online = Boolean(window.maplibregl);
+const map = online ? new TrackMap($("map"), mapHooks) : new PlanMap($("map"), mapHooks);
+const instrument = new Instrument($("pfd"));
+$("kBase").hidden = !online;
 
 // ── One time looked at: the cursor, or while the pointer is on the timeline, the track or a line, that moment ──
 let peekT = null, queued = false, queuedOpts = {};
@@ -46,6 +50,8 @@ function follow(opts = {}) {
     queued = false;
     const o = queuedOpts; queuedOpts = {};
     map.setCursor(shown(), { follow: peekT === null });
+    instrument.setCursor(shown());
+    updateTraffic();
     markLine(!o.fromList);
     updateRecordValues();
   });
@@ -92,8 +98,12 @@ function renderLogs() {
   const box = $("logs");
   box.textContent = "";
   if (!state.logs.length) { box.append(el("div", "empty", "No logs in these folders. Pull one with tools/blackbox.py pull, or drop a .BIN on the page.")); return; }
-  let day = null;
+  let day = null, newer = null;
   for (const l of state.sorted) {
+    // Starts between this log and the next that left no recording: the panel counts them, and a card numbers its sessions.
+    const lost = newer && newer.session === l.session + 1 && newer.boots && l.boots ? newer.boots - l.boots - 1 : 0;
+    if (lost > 0 && lost < 100) box.append(el("div", "missing", `${lost} start${lost > 1 ? "s" : ""} here ended before anything was recorded`));
+    newer = l;
     const at = l.start ? new Date(l.start) : null;
     const d = at ? dayOf(at) : "No clock";
     if (d !== day) { day = d; box.append(el("div", "day", d)); }
@@ -108,6 +118,7 @@ function renderLogs() {
       el("span", "", l.error ? "" : lasted(l.seconds)),
       el("span", "", l.nm >= 0.1 ? `${l.nm.toFixed(1)} NM` : ""),
       el("span", "", l.nm >= 0.1 ? `${l.topKt} kt` : ""),
+      el("span", l.aircraft ? "" : "none", l.aircraft ? `${l.aircraft}${l.nearestNm != null ? `, ${l.nearestNm.toFixed(1)} NM` : ""}` : l.receiver ? "None" : ""),
       el("span", l.error ? "mark warning" : l.alerts ? `mark ${levelOf(l)}` : "none", l.error ? "Not a log" : l.alerts ? String(l.alerts) : "None"),
       el("span", badEnd(end) ? "bad" : "", end || (l.error ? "" : "–")),
       el("span", "faint", l.firmware || ""),
@@ -173,7 +184,13 @@ async function refresh() {
   // How a session ended is said by the next one's start.
   state.ended = {};
   for (const l of state.logs) if (l.previous) state.ended[l.previous] = l.previousEnd;
-  const key = (l) => (l.start ? Date.parse(l.start) : 0) || (l.session || 0);
+  // A log that never knew the time goes just before the next session that did: a card numbers its sessions in order.
+  const dated = state.logs.filter((l) => l.start && l.session).sort((a, b) => a.session - b.session);
+  const key = (l) => {
+    if (l.start) return Date.parse(l.start);
+    const next = l.session && dated.find((d) => d.session > l.session), last = dated[dated.length - 1];
+    return next ? Date.parse(next.start) - (next.session - l.session) * 1000 : l.session && last ? Date.parse(last.start) + (l.session - last.session) * 1000 : 0;
+  };
   state.sorted = [...state.logs].sort((a, b) => key(b) - key(a) || b.name.localeCompare(a.name));
   renderLogs();
   renderSession();
@@ -206,7 +223,11 @@ function showLog(buffer) {
   state.session = session;
   state.report = null;
   peekT = null;
-  $("app").classList.toggle("no-track", Boolean(state.noMap) || !session.track.t.length);
+  $("app").classList.toggle("no-track", !session.track.t.length && !session.traffic.some((a) => a.closest || a.lat.some((v) => v === v)));
+  state.aircraft = null;
+  instrument.show(session);
+  document.querySelector('[data-tab="traffic"]').hidden = !session.traffic.length && !session.log.types.TRFS?.count;
+  if (state.tab === "traffic" && document.querySelector('[data-tab="traffic"]').hidden) setTab("log");
   timeline.load(session, { fields: store.get("fields", []), view: store.get("view", "overview"), colour: store.get("colour", null) });
   map.show(session).then(() => {
     map.resize();
@@ -218,8 +239,10 @@ function showLog(buffer) {
   renderFilters();
   renderLines();
   renderRecords();
+  renderTraffic();
   if (state.tab === "figures") loadReport();
-  setCursor(session.t0);
+  // A log opens where there is something to see: where the first fix is, or its start.
+  setCursor(session.track.t[0] ?? session.t0);
 }
 
 // ── The log's own lines ─────────────────────────────────────────────────────────────────────────────────
@@ -337,6 +360,48 @@ async function loadReport() {
   } catch (e) { box.textContent = ""; box.append(el("div", "wait", "The report could not be written.")); }
 }
 
+// ── The other aircraft: each with where it is at the time looked at, and where it came closest ──────────
+function chooseAircraft(a, go = false) {
+  state.aircraft = a;
+  map.choose(a);
+  if (a && go && a.closest) setCursor(a.closest.t, { reveal: true });
+  for (const r of state.trafficRows || []) r.row.setAttribute("aria-pressed", String(r.a === a));
+  if (a && state.tab === "traffic") state.trafficRows.find((r) => r.a === a)?.row.scrollIntoView({ block: "nearest" });
+}
+function renderTraffic() {
+  const s = state.session, box = $("paneTraffic");
+  box.textContent = "";
+  state.trafficRows = [];
+  if (!s) return;
+  const head = el("div", "craft-head");
+  head.append(el("span", "", "Aircraft"), el("span", "", "Now"), el("span", "", "Closest"));
+  box.append(head);
+  if (!s.traffic.length) { box.append(el("div", "empty", "The receiver heard no aircraft.")); return; }
+  for (const a of s.traffic) {
+    const row = el("button", `craft-row${a.alerted ? " alerted" : ""}`), who = el("span", "who"), now = el("span", "now-at"), near = el("span", "");
+    who.append(el("b", "", a.call || a.hex), el("small", "", a.ours ? "Taken for our own" : `${a.call ? `${a.hex} · ` : ""}${lasted(a.t[a.t.length - 1] - a.t[0]) || "once"}`));
+    if (a.closest && !a.ours) near.append(el("b", "", `${a.closest.nm.toFixed(1)} NM`), el("small", "", [relativeText({ relativeFt: a.closest.relativeFt }), clock(s, a.closest.t, false)].filter(Boolean).join(" · ")));
+    else if (!a.ours) near.append(el("small", "", "No position"));
+    row.append(who, now, near);
+    row.title = [a.squawk && `Squawk ${a.squawk}`, a.high >= a.low && `${a.low.toLocaleString()} to ${a.high.toLocaleString()} ft`, `Strongest ${Math.max(...a.sig)} dBm`, `Heard ${clock(s, a.t[0], false)} to ${clock(s, a.t[a.t.length - 1], false)}`,
+      a.alerted && "TRAFFIC was up for it", "Press to go to where it came closest"].filter(Boolean).join("\n");
+    row.setAttribute("aria-pressed", "false");
+    row.addEventListener("click", () => chooseAircraft(state.aircraft === a ? null : a, true));
+    box.append(row);
+    state.trafficRows.push({ a, row, now });
+  }
+  updateTraffic();
+}
+function updateTraffic() {
+  if (state.tab !== "traffic" || !state.trafficRows || !state.session) return;
+  const here = new Map(state.session.trafficAt(shown()).map((p) => [p.a, p]));
+  for (const r of state.trafficRows) {
+    const p = here.get(r.a);
+    r.row.classList.toggle("here", Boolean(p));
+    r.now.replaceChildren(...(p ? [el("b", "", Number.isFinite(p.nm) ? `${p.nm.toFixed(1)} NM` : relativeText(p)), el("small", "", Number.isFinite(p.nm) ? `${relativeText(p)} · ${String(Math.round(p.bearing)).padStart(3, "0")}°` : "")] : [el("small", "", "–")]));
+  }
+}
+
 // ── Everything recorded: each record type, each field, its value at the time looked at ──────────────────
 function renderRecords() {
   const s = state.session, box = $("paneRecords");
@@ -405,16 +470,18 @@ function renderLegend(legend) {
 }
 
 /** The pane beside the map: one of its tabs, or none. A press on the tab that is open closes the pane. */
-function setTab(tab) {
+function setTab(tab, keep = true) {
   state.tab = tab;
-  store.set("tab", tab);
+  if (keep) store.set("tab", tab);
   $("app").classList.toggle("no-side", !tab);
   for (const t of document.querySelectorAll(".tab")) t.setAttribute("aria-selected", String(t.dataset.tab === tab));
   $("paneLog").hidden = tab !== "log";
+  $("paneTraffic").hidden = tab !== "traffic";
   $("paneRecords").hidden = tab !== "records";
   $("paneFigures").hidden = tab !== "figures";
   if (tab === "figures") loadReport();
   if (tab === "records") updateRecordValues();
+  if (tab === "traffic") updateTraffic();
   if (tab === "log") markLine(true);
   map.resize();
 }
@@ -444,6 +511,8 @@ function wire() {
   base.addEventListener("click", () => setBase(base.getAttribute("aria-pressed") !== "true"));
   setBase(store.get("satellite", false));
   $("kFit").addEventListener("click", () => map.fit());
+  $("kIn").addEventListener("click", () => map.zoom(1.6));
+  $("kOut").addEventListener("click", () => map.zoom(1 / 1.6));
   $("kFollow").addEventListener("click", (e) => {
     map.following = !map.following;
     e.currentTarget.setAttribute("aria-pressed", String(map.following));
@@ -483,7 +552,9 @@ function wire() {
 }
 
 wire();
+if (window.innerWidth < 860) setTab(null, false);  // On a narrow window the pane lies over the map: asked for, not there at first.
 await refresh();
+if (!online) fetch("/blackbox/places").then((r) => r.json()).then((p) => map.setPlaces(p)).catch(() => {});
 // Keep recording names out of browser history and persistent preferences.
 const first = state.sorted.find((l) => l.nm >= 0.1) || state.sorted[0];
 if (first) openLog(first.id); else list(true);

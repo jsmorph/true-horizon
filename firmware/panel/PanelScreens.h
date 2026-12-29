@@ -6,6 +6,9 @@
 #pragma GCC optimize("no-math-errno")  // sqrtf as one instruction.
 #endif
 #include "Glass.h"
+#if TH_PANEL7 == 2
+#include "Vector.h"
+#endif
 #include "Blackbox.h"
 #include "Ahrs.h"
 #include "FlightModel.h"
@@ -47,6 +50,8 @@
 #include "ApproachScreen.h"
 #include "MapScreen.h"
 #include "AirspaceMap.h"
+#include "TrafficView.h"
+#include "TrafficScreen.h"
 #include "GlideScreen.h"
 #include "SimulatorScreen.h"
 #include "MenuScreen.h"

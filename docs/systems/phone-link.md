@@ -1,17 +1,17 @@
 # Phone link
 
-**Status: Partial: checked on the desktop and on Android emulators, not yet run on a panel or a real phone** · Code: [PhoneLink.h](../../firmware/panel/PhoneLink.h) · [PhoneWire.h](../../firmware/panel/PhoneWire.h) · [PhoneSign.h](../../firmware/panel/PhoneSign.h) · [PhoneRadio.cpp](../../firmware/panel/PhoneRadio.cpp) · [PhoneScreen.h](../../firmware/panel/PhoneScreen.h) · [QrCode.h](../../firmware/panel/QrCode.h) · [phonelink.py](../../tools/phonelink.py) · [the app](../../app/android/README.md) · [the replay tool](../../tools/phone/README.md)<br>
+**Status: Partial: version 8 checked on the desktop and on Android emulators; an earlier version ran a few minutes on a 5-inch panel with a real phone** · Code: [PhoneLink.h](../../firmware/panel/PhoneLink.h) · [PhoneWire.h](../../firmware/panel/PhoneWire.h) · [PhoneSign.h](../../firmware/panel/PhoneSign.h) · [PhoneRadio.cpp](../../firmware/panel/PhoneRadio.cpp) · [PhoneScreen.h](../../firmware/panel/PhoneScreen.h) · [QrCode.h](../../firmware/panel/QrCode.h) · [phonelink.py](../../tools/phonelink.py) · [the app](../../app/android/README.md) · [the replay tool](../../tools/phone/README.md)<br>
 Checks: `PhoneLinkChecks` runs the panel's side on a simulated panel: signing, pairing, the stream and the signature on every datagram of it, every command and every refusal, a pack fetched piece by piece, and the ground chunk by chunk; `GroundChecks` holds the codec the ground is packed with and the phone's cache of it to their checks; `QrChecks` reads the pairing code back; the app's `WireTest` reads the same example packets and checks their signatures and a chunk's, `LinkLivenessTest` sends the app what a forger would, and `PackFetchTest` holds the phone's side of a fetch to its checks; `tools/phonelink.py --check`
 
 The panel tells a phone or tablet what it is showing, and the True Horizon app for Android draws it large, in three dimensions, and sends the pilot's taps back. The panel stays the instrument: every reading, alert, steering cue and route is worked out on the panel, by the code its own screens use. The app holds no second copy of that logic. It reads the [flight display](flight-display.md), [alerting](alerting.md), [guidance](guidance/README.md), [navigation](navigation/README.md) and [engine-out glide](engine-out.md) as messages, and asks for changes through the functions the panel's own keys call.
 
-None of this has run on a panel yet, and the app has run only on emulators. What is checked, and what is not, is under [Gaps and ideas](#gaps-and-ideas).
+An earlier version ran on a panel with a real phone for a few minutes on 10 December 2026. This one has not: it has run against the simulated panel, on emulators. What is checked, and what is not, is under [Gaps and ideas](#gaps-and-ideas).
 
 ## What it does
 
 The panel hosts a Wi-Fi network of its own for one phone or tablet. The app joins it and says hello. From then on the panel streams what it shows, and the app may send commands.
 
-**The stream.** Nine messages, each one UDP datagram, and two more for the ground:
+**The stream.** Eleven messages, each one UDP datagram, and two more for the ground:
 
 | Message | Sent | Carries |
 | --- | --- | --- |
@@ -20,6 +20,8 @@ The panel hosts a Wi-Fi network of its own for one phone or tablet. The app join
 | Path | 2 a second, and at once when it is rebuilt | The flight director's path to fly |
 | AlertDetail | 2 a second, and at once when it changes | The alert and the line under it |
 | Words | 2 a second, and at once when it changes, never more than 5 a second | What the panel writes on its flight display beyond the figures, ready to draw: the targets' heads and the TRK head, the navigation bar in every state, the GPS chip, the altimeter card's GPS setting, when each row of the alert list came up, the start-up, and what the view says with no attitude |
+| Traffic | 2 a second, and at once when **TRAFFIC** comes or goes | The aircraft the receiver hears, the nearest 20, as the panel's own list has them: where each is, its height against ours, how near it will pass, and which the panel calls near or too close |
+| Clock | 2 a second | The timer, the time, how long the aircraft has flown and how long there is to go |
 | Glide | 1 a second | The engine-out picture: the reach, the best field, the fields on offer |
 | Status | 1 a second | The aircraft profile, the settings, the pod, the data on the card |
 | Procedure | 1 a second while an approach is flown, every 4 s otherwise | The approach's fixes |
@@ -33,7 +35,7 @@ The panel signs what it sends, and the app shows nothing the panel did not sign:
 
 The panel streams only while a phone is listening. With no phone it fills none of the stream's messages and sends none. It still answers what arrives on its port: a Welcome to a hello, a Pong to a ping, an Ack to a command it turns away at the door. One piece of work can outlast the phone, and only on the ground: a pack that was open when the phone went is read through to its end, and stays open for 30 s more ([packs](#packs)).
 
-**Commands.** A command asks for one thing a key on the panel does: set the altimeter, set and clear the flight director's heading, altitude, speed and rate, go direct to a waypoint, fly or stop an approach, go around, declare or end a glide, drive the simulator, change brightness and volume, mark the blackbox. [The list](#cmd). The panel carries each out through the function its own key calls, and answers with what became of it:
+**Commands.** A command asks for one thing a key on the panel does: set the altimeter, set and clear the flight director's heading, altitude, speed and rate, go direct to a waypoint, build and fly a flight plan, run the timer, put an advisory away, end a mode, take the field ahead for a landing, fly or stop an approach, go around, declare or end a glide, drive the simulator, change brightness and volume, mark the blackbox. [The list](#cmd). The panel carries each out through the function its own key calls, and answers with what became of it:
 
 | Answer | Meaning |
 | --- | --- |
@@ -307,7 +309,7 @@ The following is still unmeasured:
 - **Range**, and how the link does in a metal cabin.
 - **The station and the network together,** beyond the bench: the panel's radio is a second chip, an ESP32-C6, that the ESP32-P4 drives over a hosted link. As a station to the pod and an access point to a phone at once it ran for minutes, not hours.
 - **A fetch on the panel.** Packs have been fetched from the simulated panel only. On the panel, unmeasured: the frame rate while the card is read for a fetch (proof: `PANEL DRAW` with and without one), the pod link beside 250 pieces a second on the same channel (proof: the `POD link` line's outages and round trip during a fetch), `flights_s` during one, and how long the card takes: the figures below are from a computer's disk.
-- **No real phone.** The app has run on Android emulators only: against the simulated panel inside it, and against the replay tool across a network (50 Flight messages a second, none lost, a round trip of 1 to 2 ms). Joining a panel's Wi-Fi, reading a real code with the camera, the phone's permission prompts, pinning, heat and battery handling have not been exercised.
+- **This version on a real phone.** It has run on Android emulators only: against the simulated panel inside it, and against the replay tool across a network (50 Flight messages a second, none lost, a round trip of 1 to 2 ms). Joining a panel's Wi-Fi, reading a real code with the camera, the phone's permission prompts, pinning, heat and battery handling have not been exercised.
 
 **Packs, as measured** on an emulator fetching from the replay tool across the computer's network. The approach pack is the owner's own, 12.6 MB; the airspace store is one made for the test, of the full store's size and layout, 1.43 MB, since the full store was not on the computer. The emulator's clock runs a little slow, so it counts 53 of the panel's 50 Flight messages a second.
 
@@ -347,7 +349,8 @@ In every run the file the app ended with has the SHA-256 of the file the panel h
 - **A new approach pack on the card is fetched before the panel uses it.** The panel reads a new `approaches.bin` at its next start ([the SD card](../guides/the-sd-card.md)). Until then a fetch sends the new file, under the old one's cycles in the Pack message. The app reads the file it gets, so what it shows is the new pack's.
 - **No outside view where the phone has no ground yet.** The panel says where the aircraft is; the ground is drawn from the phone's copy of the panel's store, which comes as it is needed. Where the phone has nothing yet for the place, not even the coarsest level, it shows a plain horizon, not a guess.
 - **One phone.** A second phone that says hello takes the stream from the first.
-- **Two things the flight display writes are not on the phone in full.** The descent advice under a leg's progress ("DESCEND IN 4:10 TO 1,400") is not sent: the Words message has no field wide enough for it. The altitude card's title while an approach's path is lost, "ALTITUDE · PATH LOST", is longer than the 16 bytes a card's title has, so it is sent as "ALTITUDE" with its status ("No GPS") whole, never cut. Each needs wider messages, which is a new version of the link.
+- **One thing the flight display writes is not on the phone in full.** The altitude card's title while an approach's path is lost, "ALTITUDE · PATH LOST", is longer than the 16 bytes a card's title has, so it is sent as "ALTITUDE" with its status ("No GPS") whole, never cut.
+- **The panel's Recent list is its own.** The app keeps the places chosen on the phone; the panel keeps those chosen on the panel.
 
 ## Decisions
 
@@ -387,7 +390,7 @@ The choices that shape this system, why, and the check that would catch a regres
 - One phone or tablet at a time, on Android 13 or later.
 - The panel's network leads nowhere else. A phone joined to it has no internet through it.
 - The link is 2.4 GHz Wi-Fi on one channel, shared with the pod. Its range is unmeasured.
-- An app and a panel must be of the same message version. This is version 7: version 1 was the first app's (0.1 and 0.2), before the director's turn, the panel's words and the signed pack offer changed the messages. Version 4 was the director's three heads in place of its cards, with the box drawn as the panel draws it (its recovery fade, green and nearness), the speed tape's trend bar, the chips the panel had not sent and the aligning line. Version 5 signs everything the panel sends, which adds 8 bytes to each message of the stream and a number to the Welcome, the Ping and the Pong, and tells the phone the rings from the director's box and the glow on a head (`escapeAge`, `ringKind`, `ringAge`, `ringShow`, `headGlow`, `headGlowAge` in the Flight message). Version 6 sends what is told of airspace cell by cell, as the panel's strip has it, with which airspace it is and where the path goes into it (`airspaceTag` to `airspaceGateFt` in the Nav message, and five more bits in `airspace`), and whether airspace stands in the panel's outside view (`AirspaceView` in the Status message's `settings`), so that the phone's view does as the panel's. Version 7 follows the panel's flight display of 17 December 2026: the GPS chip on the shelf in place of the bar's GPS block (`gpsWords`, `gpsTone`, `gpsFlags` and `gpsCount` in the Words message, and the bar's `Position` and `Fix` retired), the TRK head (`trackHead`), the altimeter card's GPS setting and what qualifies it (`baroGps`, `baroGpsWord`, `baroGpsTone`), when each row of the alert list came up (`chipSince`), the DRIVING chip (`Driving` in the Flight message's `chips`), and whether the OAT cell writes the temperature, and in amber (`Measured` and `Amber` in the Flight message's `airTemp`). The ground and the terrain store's tables came as new messages and new kinds of pack, in the same version: an app without them takes no notice of them, and a panel without them does not answer a Want and refuses the new packs as unknown. When they differ, each says so: an app of one version beside a panel of the other shows that the panel's software is another version, and nothing of its data. They are updated together. New messages and commands, as the packs were, need no new version: each side ignores a type it does not know and answers Unknown to a command it does not know.
+- An app and a panel must be of the same message version. This is version 8: version 1 was the first app's (0.1 and 0.2), before the director's turn, the panel's words and the signed pack offer changed the messages. Version 4 was the director's three heads in place of its cards, with the box drawn as the panel draws it (its recovery fade, green and nearness), the speed tape's trend bar, the chips the panel had not sent and the aligning line. Version 5 signs everything the panel sends, which adds 8 bytes to each message of the stream and a number to the Welcome, the Ping and the Pong, and tells the phone the rings from the director's box and the glow on a head (`escapeAge`, `ringKind`, `ringAge`, `ringShow`, `headGlow`, `headGlowAge` in the Flight message). Version 6 sends what is told of airspace cell by cell, as the panel's strip has it, with which airspace it is and where the path goes into it (`airspaceTag` to `airspaceGateFt` in the Nav message, and five more bits in `airspace`), and whether airspace stands in the panel's outside view (`AirspaceView` in the Status message's `settings`), so that the phone's view does as the panel's. Version 7 follows the panel's flight display of 17 December 2026: the GPS chip on the shelf in place of the bar's GPS block (`gpsWords`, `gpsTone`, `gpsFlags` and `gpsCount` in the Words message, and the bar's `Position` and `Fix` retired), the TRK head (`trackHead`), the altimeter card's GPS setting and what qualifies it (`baroGps`, `baroGpsWord`, `baroGpsTone`), when each row of the alert list came up (`chipSince`), the DRIVING chip (`Driving` in the Flight message's `chips`), and whether the OAT cell writes the temperature, and in amber (`Measured` and `Amber` in the Flight message's `airTemp`). Version 8 follows the 7-inch panel of December 2026: other aircraft (the Traffic message), the panel's clock and timer (the Clock message), the turn from GPS that stands in for a lost attitude (`gpsTurnRate`, `gpsTurnBank`), three more rows of the alert list (`chips` is now 32 bits), the descent advice (`barDescent`), a waypoint's kind, name and leg in the plan, and commands for the flight plan, the timer, an advisory put away, a landing ahead and a mode ended. The ground and the terrain store's tables came as new messages and new kinds of pack, in the same version: an app without them takes no notice of them, and a panel without them does not answer a Want and refuses the new packs as unknown. When they differ, each says so: an app of one version beside a panel of the other shows that the panel's software is another version, and nothing of its data. They are updated together. New messages and commands, as the packs were, need no new version: each side ignores a type it does not know and answers Unknown to a command it does not know.
 - The phone keeps no more of the panel's ground than the owner allows it (2 GB unless told), and in flight it comes at about one chunk in 1.5 s from the card: ground the phone does not have when it takes off comes slowly, coarse first. A chunk the display's own cache holds comes at once.
 - The alert log is each side's own. The panel's holds what it told since its power-on; the app's holds what the app saw since it started: the banner's alerts and the alert list's rows, each from when the panel says it came (`alertAge` for the banner, which says "longer" past 65 s, and `chipSince` for a row) and to when the app last saw it. What came and went while no phone was streamed to is in the panel's log only.
 - Text in a message has a fixed length. A longer name is cut, at a whole character. In the Words message only `barText`, the plate's words for after a missed approach, can be longer than its field: the panel writes the first two lines of it, and the app is sent its first 119 bytes.
@@ -412,137 +415,139 @@ Every message starts with these 8 bytes.
 
 ### Flight
 
-Type 1, 356 bytes, 50 a second. Signed. Each reading has a bit in `valid`; a reading whose bit is clear must not be shown.
+Type 1, 368 bytes, 50 a second. Signed. Each reading has a bit in `valid`; a reading whose bit is clear must not be shown.
 
 | At | Field | Type | Unit | Meaning |
 | --- | --- | --- | --- | --- |
 | 8 | `panelMs` | `u32` | ms | The panel's clock when this was sent |
 | 12 | `frameMs` | `u32` | ms | The panel's clock when the slow readings were settled (its last frame) |
 | 16 | `valid` | `u32` | bits of [Valid](#valid) | Which readings are real. The panel's own decisions for its dashes |
-| 20 | `chips` | `u16` | bits of [Chip](#chip) | The small notices on the outside view, top to bottom in the order of their bits: amber for a fault, ice for SIM and for a mode the pilot chose |
-| 22 | `state` | `u16` | bits of [State](#state) |  |
-| 24 | `ageAttitude` | `u16` | ms | Age of the attitude when sent. 65535: never |
-| 26 | `ageAir` | `u16` | ms | Age of the pod's last reply (airspeed) |
-| 28 | `ageAltitude` | `u16` | ms | Age of the pressure the altitude is from |
-| 30 | `ageGps` | `u16` | ms | Age of the GPS message |
-| 32 | `ageHeight` | `u16` | ms | Age of the height above ground |
-| 34 | `ageLoad` | `u16` | ms | Age of the accelerometer sample |
-| 36 | `bank` | `f32` | deg | Right wing down positive |
-| 40 | `pitch` | `f32` | deg | Nose up positive |
-| 44 | `bankRate` | `f32` | deg/s | For drawing between messages. Not a number when not known |
-| 48 | `pitchRate` | `f32` | deg/s | For drawing between messages. Not a number when not known |
-| 52 | `turnRate` | `f32` | deg/s | Heading rate, right positive |
-| 56 | `slipDeg` | `f32` | deg | Positive: the brick sits right of the pointer |
-| 60 | `load` | `f32` | g | Load factor |
-| 64 | `heading` | `f32` | deg | In the north the display shows |
-| 68 | `trueHeading` | `f32` | deg true | For the outside view. The GPS track stands in for an uncalibrated compass |
-| 72 | `headingLegend` | `i16` | deg | The whole number written in the heading box |
-| 74 | `headingSource` | `u8` | one of [HeadingSource](#headingsource) |  |
-| 75 | `loadRange` | `u8` | one of [LoadRange](#loadrange) |  |
-| 76 | `turnCueRate` | `f32` | deg/s | The filtered rate the turn cue shows |
-| 80 | `turnFigure` | `f32` | deg/s | The figure written beside it |
-| 84 | `turnWanted` | `f32` | deg/s | The rate of turn the director asks for. Not a number when it asks for none |
-| 88 | `turnPresence` | `u8` | 0..255 | The trend bar's strength |
-| 89 | `turnStandardLit` | `u8` | 0..255 | The standard-rate gate's strength |
-| 90 | `turnZone` | `u8` | one of [TurnZone](#turnzone) |  |
-| 91 | `turnFlags` | `u8` | bits of [TurnFlag](#turnflag) |  |
-| 92 | `turnWantedShow` | `u8` | 0..255 | The notch's strength |
-| 93 | `airTemp` | `u8` | bits of [AirTemp](#airtemp) | Where the outside air's temperature, and so tasKt, is from. 0 from a panel before it was sent |
-| 94 | `outsideAirC10` | `i16` | 0.1 C | The outside air's temperature, still air |
-| 96 | `iasKt` | `f32` | kt | Indicated airspeed, as the panel's tape reads it: the pod's, eased over half a second |
-| 100 | `tasKt` | `f32` | kt | True airspeed |
-| 104 | `altFt` | `f32` | ft | Indicated altitude, at the altimeter setting |
-| 108 | `vsFpm` | `f32` | ft/min | Vertical speed |
-| 112 | `baro` | `u16` | 0.01 inHg | The altimeter setting |
-| 114 | `baroSuggested` | `u16` | 0.01 inHg | What GPS altitude suggests. 0 when none |
-| 116 | `altitudeSource` | `u8` | one of [AltitudeSource](#altitudesource) |  |
-| 117 | `heightSource` | `u8` | one of [HeightSource](#heightsource) | What the height above ground is from |
-| 118 | `refRotate` | `u8` | 0..255 | Strength of the R mark on the speed tape |
-| 119 | `refClimb` | `u8` | 0..255 | Strength of the Y mark |
-| 120 | `refApproach` | `u8` | 0..255 | Strength of the REF mark |
-| 121 | `fixType` | `u8` |  | 0 none, 2 2D, 3 3D |
-| 122 | `satellites` | `u8` |  | Satellites used |
-| 123 | `placeSource` | `u8` | one of [PlaceSource](#placesource) |  |
-| 124 | `heightFt` | `f32` | ft | Height above ground |
-| 128 | `iasWord` | `char[10]` |  | Why there is no airspeed (WAIT, POD LOST, INOP ...). LIVE when there is |
-| 138 | `heightWord` | `char[10]` |  | Why there is no height (WAIT, NO ECHO, TILT LIM ...) |
-| 148 | `latitude` | `i32` | 1e-7 deg | The GPS fix |
-| 152 | `longitude` | `i32` | 1e-7 deg | The GPS fix |
-| 156 | `placeLatitude` | `i32` | 1e-7 deg | The position everything measures from |
-| 160 | `placeLongitude` | `i32` | 1e-7 deg |  |
-| 164 | `placeUncertaintyNm` | `f32` | NM | How far off a dead-reckoned position may be |
-| 168 | `gpsAltFt` | `f32` | ft | GPS altitude above the geoid |
-| 172 | `gsKt` | `f32` | kt | Groundspeed |
-| 176 | `track` | `f32` | deg true | GPS track |
-| 180 | `courseTrue` | `f32` | deg true | The direction over the ground to steer by |
-| 184 | `courseKt` | `f32` | kt | Groundspeed to go with it |
-| 188 | `year` | `u16` |  | UTC |
-| 190 | `month` | `u8` |  |  |
-| 191 | `day` | `u8` |  |  |
-| 192 | `hour` | `u8` |  |  |
-| 193 | `minute` | `u8` |  |  |
-| 194 | `second` | `u8` |  |  |
-| 195 | `humidity` | `u8` | % | Relative humidity |
-| 196 | `viewLatitude` | `i32` | 1e-7 deg | Where the outside view is drawn from |
-| 200 | `viewLongitude` | `i32` | 1e-7 deg |  |
-| 204 | `viewAltitudeM` | `f32` | m | Above the geoid. Never barometric |
-| 208 | `windNorthKt` | `f32` | kt | The way the wind blows, north part |
-| 212 | `windEastKt` | `f32` | kt | East part |
-| 216 | `drift` | `f32` | deg | Track minus heading |
-| 220 | `bearingView` | `f32` | deg | Where the waypoint is from the nose, right positive |
-| 224 | `alertLevel` | `u8` | one of [AlertLevel](#alertlevel) |  |
-| 225 | `alertTerrain` | `u8` | one of [AlertTerrain](#alertterrain) |  |
-| 226 | `alertCue` | `u8` | one of [AlertCue](#alertcue) | The way out the chevrons point |
-| 227 | `alertSerial` | `u8` |  | Goes up by one each time the alert changes |
-| 228 | `alertAge` | `u16` | ms | How long this alert has been up. 65535: longer |
-| 230 | `fdFlags` | `u16` | bits of [Fd](#fd) |  |
-| 232 | `alertText` | `char[24]` |  | The alert's words. Empty when there is none |
-| 256 | `fdLateral` | `u8` | one of [Lateral](#lateral) |  |
-| 257 | `fdVertical` | `u8` | one of [Vertical](#vertical) |  |
-| 258 | `fdEscape` | `u8` | one of [Escape](#escape) |  |
-| 259 | `fdEscapeSide` | `i8` |  | -1 left, 1 right |
-| 260 | `fdPower` | `u8` | one of [Power](#power) |  |
-| 261 | `fdPresence` | `u8` | 0..255 | How strongly the director's marks are drawn |
-| 262 | `boxEscape` | `u8` | 0..255 | How far the box has turned to an escape's colour |
-| 263 | `boxUrgent` | `u8` | 0..255 | How far that colour has turned red: the escape under PULL UP, not TERRAIN |
-| 264 | `headingLit` | `u8` | 0..255 | The heading bug turning green as it is reached |
-| 265 | `altitudeLit` | `u8` | 0..255 | The altitude bug turning green as it is reached |
-| 266 | `tunnelLit` | `u8` | 0..255 | The path turning green while inside |
-| 267 | `tunnelShow` | `u8` | 0..255 | The path's strength |
-| 268 | `selectedHeading` | `f32` | deg | In the north the display shows |
-| 272 | `selectedAltitude` | `i32` | ft |  |
-| 276 | `selectedRate` | `u16` | ft/min |  |
-| 278 | `selectedSpeed` | `u16` | kt | Indicated. 0: none selected |
-| 280 | `bankTarget` | `f32` | deg | The bank the director asks for |
-| 284 | `pitchTarget` | `f32` | deg | The pitch it asks for |
-| 288 | `rateTarget` | `f32` | ft/min | Signed |
-| 292 | `speedTarget` | `f32` | kt | FLC or glide speed. Not a number otherwise |
-| 296 | `headingCorrection` | `f32` | deg |  |
-| 300 | `escapeHeading` | `f32` | deg |  |
-| 304 | `dockBank` | `f32` | deg | Bank still to make, eased: where the box sits sideways |
-| 308 | `dockPitch` | `f32` | deg | Pitch still to make, eased: where the box sits up and down |
-| 312 | `heldSeconds` | `f32` | s | How long the marker has been held in the box |
-| 316 | `tunnelRightM` | `f32` | m | Right of the path |
-| 320 | `tunnelAboveM` | `f32` | m | Above the path |
-| 324 | `speedLit` | `u8` | 0..255 | The speed bug turning green as it is reached |
-| 325 | `heldLinked` | `u8` | 0..255 | All three targets held at once, nothing wrong: the three heads' labels green with their values. 0 from a panel before it was sent |
-| 326 | `heldMoments` | `u8` |  | Goes up by one each time all three are won together: one bloom across the three readings and their heads |
-| 327 | `boxUpset` | `u8` | 0..255 | How far the box, its count of seconds and the director's notches on the heading strip and the altitude tape have gone for a recovery from the attitude or the speed (ROLL, PITCH, STALL, OVERSPEED, UNUSUAL ATTITUDE): each is drawn at (1 - boxUpset) of its strength. `turnWantedShow` has it already |
-| 328 | `speedTrendKt` | `f32` | kt | Where the airspeed will be in six seconds, less where it is: the speed tape's trend bar, from the pointer to there. Only with Valid.SpeedTrend |
-| 332 | `speedTrendTone` | `u8` | one of [Tone](#tone) | The trend bar's: Ink, or Amber when it heads under 1.2 times the stall or over never-exceed |
-| 333 | `boxLit` | `u8` | 0..255 | The box turning green as the marker is held in it (BoxLock): its colour, and its snap smaller while Fd.BoxLock is clear |
-| 334 | `boxNear` | `u8` | 0..255 | How near the marker is to the box: the box draws in from 27 to 17 panel pixels across its half, its arms lengthen and it brightens as this rises. 255 while locked |
-| 336 | `escapeAge` | `u32` | ms | How long the terrain escape has been flown: since it began, or since it became the half turn. Its rings and its chevrons' beat keep time by it (five steps of 130 ms: none, one, two, three, three lit). 4294967295: no escape |
-| 340 | `ringAge` | `u16` | ms | How long ago the newest ring left the box. 65535: none |
-| 342 | `headGlowAge` | `u16` | ms | How long ago the head named by `headGlow` began to glow: its strength is e^(-age / 500 ms), drawn while over 0.03. 65535: none |
-| 344 | `ringKind` | `u8` | one of [Ring](#ring) | The newest ring from the box. NoRing when none is being drawn |
-| 345 | `ringShow` | `u8` | 0..255 | The ring's strength, before it fades with its age. Escape: full for the first 1.3 s of the escape, whatever else, then 1 - boxLit, so the rings stop as the marker is held in the box. Green: full |
-| 346 | `headGlow` | `u8` | one of [HeadGlow](#headglow) | The head whose target was just set on the panel: by one of its keys, or by an escape that ended and left what was flown selected. A command from the phone starts none |
-| 348 | `mac` | `u8[8]` |  | Signature, under the session's key: the message is dropped without it |
+| 20 | `chips` | `u32` | bits of [Chip](#chip) | The small notices on the outside view, top to bottom in the order of their bits: amber for a fault, ice for SIM and for a mode the pilot chose |
+| 24 | `state` | `u16` | bits of [State](#state) |  |
+| 28 | `ageAttitude` | `u16` | ms | Age of the attitude when sent. 65535: never |
+| 30 | `ageAir` | `u16` | ms | Age of the pod's last reply (airspeed) |
+| 32 | `ageAltitude` | `u16` | ms | Age of the pressure the altitude is from |
+| 34 | `ageGps` | `u16` | ms | Age of the GPS message |
+| 36 | `ageHeight` | `u16` | ms | Age of the height above ground |
+| 38 | `ageLoad` | `u16` | ms | Age of the accelerometer sample |
+| 40 | `bank` | `f32` | deg | Right wing down positive |
+| 44 | `pitch` | `f32` | deg | Nose up positive |
+| 48 | `bankRate` | `f32` | deg/s | For drawing between messages. Not a number when not known |
+| 52 | `pitchRate` | `f32` | deg/s | For drawing between messages. Not a number when not known |
+| 56 | `turnRate` | `f32` | deg/s | Heading rate, right positive |
+| 60 | `slipDeg` | `f32` | deg | Positive: the brick sits right of the pointer |
+| 64 | `load` | `f32` | g | Load factor |
+| 68 | `heading` | `f32` | deg | In the north the display shows |
+| 72 | `trueHeading` | `f32` | deg true | For the outside view. The GPS track stands in for an uncalibrated compass |
+| 76 | `headingLegend` | `i16` | deg | The whole number written in the heading box |
+| 78 | `headingSource` | `u8` | one of [HeadingSource](#headingsource) |  |
+| 79 | `loadRange` | `u8` | one of [LoadRange](#loadrange) |  |
+| 80 | `turnCueRate` | `f32` | deg/s | The filtered rate the turn cue shows |
+| 84 | `turnFigure` | `f32` | deg/s | The figure written beside it |
+| 88 | `turnWanted` | `f32` | deg/s | The rate of turn the director asks for. Not a number when it asks for none |
+| 92 | `turnPresence` | `u8` | 0..255 | The trend bar's strength |
+| 93 | `turnStandardLit` | `u8` | 0..255 | The standard-rate gate's strength |
+| 94 | `turnZone` | `u8` | one of [TurnZone](#turnzone) |  |
+| 95 | `turnFlags` | `u8` | bits of [TurnFlag](#turnflag) |  |
+| 96 | `turnWantedShow` | `u8` | 0..255 | The notch's strength |
+| 97 | `airTemp` | `u8` | bits of [AirTemp](#airtemp) | Where the outside air's temperature, and so tasKt, is from. 0 from a panel before it was sent |
+| 98 | `outsideAirC10` | `i16` | 0.1 C | The outside air's temperature, still air |
+| 100 | `iasKt` | `f32` | kt | Indicated airspeed, as the panel's tape reads it: the pod's, eased over half a second |
+| 104 | `tasKt` | `f32` | kt | True airspeed |
+| 108 | `altFt` | `f32` | ft | Indicated altitude, at the altimeter setting |
+| 112 | `vsFpm` | `f32` | ft/min | Vertical speed |
+| 116 | `baro` | `u16` | 0.01 inHg | The altimeter setting |
+| 118 | `baroSuggested` | `u16` | 0.01 inHg | What GPS altitude suggests. 0 when none |
+| 120 | `altitudeSource` | `u8` | one of [AltitudeSource](#altitudesource) |  |
+| 121 | `heightSource` | `u8` | one of [HeightSource](#heightsource) | What the height above ground is from |
+| 122 | `refRotate` | `u8` | 0..255 | Strength of the R mark on the speed tape |
+| 123 | `refClimb` | `u8` | 0..255 | Strength of the Y mark |
+| 124 | `refApproach` | `u8` | 0..255 | Strength of the REF mark |
+| 125 | `fixType` | `u8` |  | 0 none, 2 2D, 3 3D |
+| 126 | `satellites` | `u8` |  | Satellites used |
+| 127 | `placeSource` | `u8` | one of [PlaceSource](#placesource) |  |
+| 128 | `heightFt` | `f32` | ft | Height above ground |
+| 132 | `iasWord` | `char[10]` |  | Why there is no airspeed (WAIT, POD LOST, INOP ...). LIVE when there is |
+| 142 | `heightWord` | `char[10]` |  | Why there is no height (WAIT, NO ECHO, TILT LIM ...) |
+| 152 | `latitude` | `i32` | 1e-7 deg | The GPS fix |
+| 156 | `longitude` | `i32` | 1e-7 deg | The GPS fix |
+| 160 | `placeLatitude` | `i32` | 1e-7 deg | The position everything measures from |
+| 164 | `placeLongitude` | `i32` | 1e-7 deg |  |
+| 168 | `placeUncertaintyNm` | `f32` | NM | How far off a dead-reckoned position may be |
+| 172 | `gpsAltFt` | `f32` | ft | GPS altitude above the geoid |
+| 176 | `gsKt` | `f32` | kt | Groundspeed |
+| 180 | `track` | `f32` | deg true | GPS track |
+| 184 | `courseTrue` | `f32` | deg true | The direction over the ground to steer by |
+| 188 | `courseKt` | `f32` | kt | Groundspeed to go with it |
+| 192 | `year` | `u16` |  | UTC |
+| 194 | `month` | `u8` |  |  |
+| 195 | `day` | `u8` |  |  |
+| 196 | `hour` | `u8` |  |  |
+| 197 | `minute` | `u8` |  |  |
+| 198 | `second` | `u8` |  |  |
+| 199 | `humidity` | `u8` | % | Relative humidity |
+| 200 | `viewLatitude` | `i32` | 1e-7 deg | Where the outside view is drawn from |
+| 204 | `viewLongitude` | `i32` | 1e-7 deg |  |
+| 208 | `viewAltitudeM` | `f32` | m | Above the geoid. Never barometric |
+| 212 | `windNorthKt` | `f32` | kt | The way the wind blows, north part |
+| 216 | `windEastKt` | `f32` | kt | East part |
+| 220 | `drift` | `f32` | deg | Track minus heading |
+| 224 | `bearingView` | `f32` | deg | Where the waypoint is from the nose, right positive |
+| 228 | `alertLevel` | `u8` | one of [AlertLevel](#alertlevel) |  |
+| 229 | `alertTerrain` | `u8` | one of [AlertTerrain](#alertterrain) |  |
+| 230 | `alertCue` | `u8` | one of [AlertCue](#alertcue) | The way out the chevrons point |
+| 231 | `alertSerial` | `u8` |  | Goes up by one each time the alert changes |
+| 232 | `alertAge` | `u16` | ms | How long this alert has been up. 65535: longer |
+| 234 | `fdFlags` | `u16` | bits of [Fd](#fd) |  |
+| 236 | `alertText` | `char[24]` |  | The alert's words. Empty when there is none |
+| 260 | `fdLateral` | `u8` | one of [Lateral](#lateral) |  |
+| 261 | `fdVertical` | `u8` | one of [Vertical](#vertical) |  |
+| 262 | `fdEscape` | `u8` | one of [Escape](#escape) |  |
+| 263 | `fdEscapeSide` | `i8` |  | -1 left, 1 right |
+| 264 | `fdPower` | `u8` | one of [Power](#power) |  |
+| 265 | `fdPresence` | `u8` | 0..255 | How strongly the director's marks are drawn |
+| 266 | `boxEscape` | `u8` | 0..255 | How far the box has turned to an escape's colour |
+| 267 | `boxUrgent` | `u8` | 0..255 | How far that colour has turned red: the escape under PULL UP, not TERRAIN |
+| 268 | `headingLit` | `u8` | 0..255 | The heading bug turning green as it is reached |
+| 269 | `altitudeLit` | `u8` | 0..255 | The altitude bug turning green as it is reached |
+| 270 | `tunnelLit` | `u8` | 0..255 | The path turning green while inside |
+| 271 | `tunnelShow` | `u8` | 0..255 | The path's strength |
+| 272 | `selectedHeading` | `f32` | deg | In the north the display shows |
+| 276 | `selectedAltitude` | `i32` | ft |  |
+| 280 | `selectedRate` | `u16` | ft/min |  |
+| 282 | `selectedSpeed` | `u16` | kt | Indicated. 0: none selected |
+| 284 | `bankTarget` | `f32` | deg | The bank the director asks for |
+| 288 | `pitchTarget` | `f32` | deg | The pitch it asks for |
+| 292 | `rateTarget` | `f32` | ft/min | Signed |
+| 296 | `speedTarget` | `f32` | kt | FLC or glide speed. Not a number otherwise |
+| 300 | `headingCorrection` | `f32` | deg |  |
+| 304 | `escapeHeading` | `f32` | deg |  |
+| 308 | `dockBank` | `f32` | deg | Bank still to make, eased: where the box sits sideways |
+| 312 | `dockPitch` | `f32` | deg | Pitch still to make, eased: where the box sits up and down |
+| 316 | `heldSeconds` | `f32` | s | How long the marker has been held in the box |
+| 320 | `tunnelRightM` | `f32` | m | Right of the path |
+| 324 | `tunnelAboveM` | `f32` | m | Above the path |
+| 328 | `speedLit` | `u8` | 0..255 | The speed bug turning green as it is reached |
+| 329 | `heldLinked` | `u8` | 0..255 | All three targets held at once, nothing wrong: the three heads' labels green with their values. 0 from a panel before it was sent |
+| 330 | `heldMoments` | `u8` |  | Goes up by one each time all three are won together: one bloom across the three readings and their heads |
+| 331 | `boxUpset` | `u8` | 0..255 | How far the box, its count of seconds and the director's notches on the heading strip and the altitude tape have gone for a recovery from the attitude or the speed (ROLL, PITCH, STALL, OVERSPEED, UNUSUAL ATTITUDE): each is drawn at (1 - boxUpset) of its strength. `turnWantedShow` has it already |
+| 332 | `speedTrendKt` | `f32` | kt | Where the airspeed will be in six seconds, less where it is: the speed tape's trend bar, from the pointer to there. Only with Valid.SpeedTrend |
+| 336 | `speedTrendTone` | `u8` | one of [Tone](#tone) | The trend bar's: Ink, or Amber when it heads under 1.2 times the stall or over never-exceed |
+| 337 | `boxLit` | `u8` | 0..255 | The box turning green as the marker is held in it (BoxLock): its colour, and its snap smaller while Fd.BoxLock is clear |
+| 338 | `boxNear` | `u8` | 0..255 | How near the marker is to the box: the box draws in from 27 to 17 panel pixels across its half, its arms lengthen and it brightens as this rises. 255 while locked |
+| 340 | `escapeAge` | `u32` | ms | How long the terrain escape has been flown: since it began, or since it became the half turn. Its rings and its chevrons' beat keep time by it (five steps of 130 ms: none, one, two, three, three lit). 4294967295: no escape |
+| 344 | `ringAge` | `u16` | ms | How long ago the newest ring left the box. 65535: none |
+| 346 | `headGlowAge` | `u16` | ms | How long ago the head named by `headGlow` began to glow: its strength is e^(-age / 500 ms), drawn while over 0.03. 65535: none |
+| 348 | `ringKind` | `u8` | one of [Ring](#ring) | The newest ring from the box. NoRing when none is being drawn |
+| 349 | `ringShow` | `u8` | 0..255 | The ring's strength, before it fades with its age. Escape: full for the first 1.3 s of the escape, whatever else, then 1 - boxLit, so the rings stop as the marker is held in the box. Green: full |
+| 350 | `headGlow` | `u8` | one of [HeadGlow](#headglow) | The head whose target was just set on the panel: by one of its keys, or by an escape that ended and left what was flown selected. A command from the phone starts none |
+| 352 | `gpsTurnRate` | `f32` | deg/s | With no attitude: the turn by the GPS track, right positive, 0 while there is none worth a word. Not a number when it is not known, and then the turn indicator is not drawn |
+| 356 | `gpsTurnBank` | `f32` | deg | The bank a coordinated turn like it has, right positive |
+| 360 | `mac` | `u8[8]` |  | Signature, under the session's key: the message is dropped without it |
 
 ### Nav
 
-Type 2, 892 bytes, 2 a second. Signed. Bits in `leg` and `approach` say what is set. Text fields are empty when they do not apply.
+Type 2, 1180 bytes, 2 a second. Signed. Bits in `leg` and `approach` say what is set. Text fields are empty when they do not apply.
 
 | At | Field | Type | Unit | Meaning |
 | --- | --- | --- | --- | --- |
@@ -574,35 +579,35 @@ Type 2, 892 bytes, 2 a second. Signed. Bits in `leg` and `approach` say what is 
 | 109 | `etaMinute` | `u8` |  |  |
 | 112 | `nextIdent` | `char[8]` |  | The waypoint after this one |
 | 120 | `plan` | `PlanPoint[12]` |  | The flight plan |
-| 312 | `nearestIdent` | `char[8]` |  | The nearest aerodrome |
-| 320 | `nearestNm` | `f32` | NM |  |
-| 324 | `nearestBearing` | `f32` | deg true |  |
-| 328 | `nearestGlideFt` | `f32` | ft | Height to spare gliding there. Not a number when not judged |
-| 332 | `approachAirport` | `char[8]` |  |  |
-| 340 | `approachName` | `char[48]` |  |  |
-| 388 | `approachMinimums` | `char[28]` |  |  |
-| 416 | `approachCall` | `char[24]` |  | The callout showing now |
-| 440 | `approachToGoNm` | `f32` | NM |  |
-| 444 | `approachTargetFt` | `f32` | ft | The altitude to be at |
-| 448 | `approachPathFt` | `f32` | ft | The path's altitude here |
-| 452 | `approachPathFpm` | `f32` | ft/min |  |
-| 456 | `approachThresholdNm` | `f32` | NM |  |
-| 460 | `airspaceText` | `char[120]` |  | What is told of airspace, as one sentence: the map's profile, and anything with no room for the strip |
-| 580 | `airspaceTag` | `char[32]` |  | The strip, cell by cell, as the panel draws it (AirspaceMap.h). First cell, above: CLASS C, RESTRICTED, INSIDE · RESTRICTED. In the airspace's colour, amber with KeepOut |
-| 612 | `airspaceName` | `char[44]` |  | First cell, below: its name, or the ident of one to keep out of. Ink |
-| 656 | `airspaceWhenLabel` | `char[28]` |  | Second cell, above: AHEAD · 2.9 NM, CLIMBING · 0.8 NM, DESCENDING · 4.0 NM, NEAREST EDGE. Dim |
-| 684 | `airspaceWhen` | `char[20]` |  | Second cell, below: the time to it, 1:30, or the nearest edge, 1.2 NM 045°. Empty: there is no second cell. Ink, amber with KeepOut |
-| 704 | `airspaceTop` | `char[16]` |  | Third cell: its ceiling, over a rule. Ink |
-| 720 | `airspaceFloor` | `char[16]` |  | Third cell: its floor, under the rule. Ink |
-| 736 | `airspaceLastLabel` | `char[12]` |  | Fourth cell, above: TOWER, APPROACH, FREQUENCY, IN USE. Dim |
-| 748 | `airspaceLast` | `char[40]` |  | Fourth cell, below: the frequency, or when one to keep out of is in use. Empty: there is no fourth cell. Ink |
-| 788 | `airspaceRecord` | `u32` |  | The airspace told of, by its number in the panel's airspace store, which the phone has a copy of. Only with Airspace.Told; the phone checks it against `airspaceName` before it believes its own copy is the same store |
-| 792 | `airspaceGateLatitude` | `i32` | 1e-7 deg | Where the path goes into it. Only with Airspace.Gate |
-| 796 | `airspaceGateLongitude` | `i32` | 1e-7 deg |  |
-| 800 | `airspaceGateFt` | `f32` | ft | The path's indicated altitude there |
-| 804 | `positionLine` | `char[40]` |  | How the panel words its position, first line |
-| 844 | `positionDetail` | `char[40]` |  | Second line |
-| 884 | `mac` | `u8[8]` |  | Signature, under the session's key: the message is dropped without it |
+| 600 | `nearestIdent` | `char[8]` |  | The nearest aerodrome |
+| 608 | `nearestNm` | `f32` | NM |  |
+| 612 | `nearestBearing` | `f32` | deg true |  |
+| 616 | `nearestGlideFt` | `f32` | ft | Height to spare gliding there. Not a number when not judged |
+| 620 | `approachAirport` | `char[8]` |  |  |
+| 628 | `approachName` | `char[48]` |  |  |
+| 676 | `approachMinimums` | `char[28]` |  |  |
+| 704 | `approachCall` | `char[24]` |  | The callout showing now |
+| 728 | `approachToGoNm` | `f32` | NM |  |
+| 732 | `approachTargetFt` | `f32` | ft | The altitude to be at |
+| 736 | `approachPathFt` | `f32` | ft | The path's altitude here |
+| 740 | `approachPathFpm` | `f32` | ft/min |  |
+| 744 | `approachThresholdNm` | `f32` | NM |  |
+| 748 | `airspaceText` | `char[120]` |  | What is told of airspace, as one sentence: the map's profile, and anything with no room for the strip |
+| 868 | `airspaceTag` | `char[32]` |  | The strip, cell by cell, as the panel draws it (AirspaceMap.h). First cell, above: CLASS C, RESTRICTED, INSIDE · RESTRICTED. In the airspace's colour, amber with KeepOut |
+| 900 | `airspaceName` | `char[44]` |  | First cell, below: its name, or the ident of one to keep out of. Ink |
+| 944 | `airspaceWhenLabel` | `char[28]` |  | Second cell, above: AHEAD · 2.9 NM, CLIMBING · 0.8 NM, DESCENDING · 4.0 NM, NEAREST EDGE. Dim |
+| 972 | `airspaceWhen` | `char[20]` |  | Second cell, below: the time to it, 1:30, or the nearest edge, 1.2 NM 045°. Empty: there is no second cell. Ink, amber with KeepOut |
+| 992 | `airspaceTop` | `char[16]` |  | Third cell: its ceiling, over a rule. Ink |
+| 1008 | `airspaceFloor` | `char[16]` |  | Third cell: its floor, under the rule. Ink |
+| 1024 | `airspaceLastLabel` | `char[12]` |  | Fourth cell, above: TOWER, APPROACH, FREQUENCY, IN USE. Dim |
+| 1036 | `airspaceLast` | `char[40]` |  | Fourth cell, below: the frequency, or when one to keep out of is in use. Empty: there is no fourth cell. Ink |
+| 1076 | `airspaceRecord` | `u32` |  | The airspace told of, by its number in the panel's airspace store, which the phone has a copy of. Only with Airspace.Told; the phone checks it against `airspaceName` before it believes its own copy is the same store |
+| 1080 | `airspaceGateLatitude` | `i32` | 1e-7 deg | Where the path goes into it. Only with Airspace.Gate |
+| 1084 | `airspaceGateLongitude` | `i32` | 1e-7 deg |  |
+| 1088 | `airspaceGateFt` | `f32` | ft | The path's indicated altitude there |
+| 1092 | `positionLine` | `char[40]` |  | How the panel words its position, first line |
+| 1132 | `positionDetail` | `char[40]` |  | Second line |
+| 1172 | `mac` | `u8[8]` |  | Signature, under the session's key: the message is dropped without it |
 
 ### Path
 
@@ -701,7 +706,7 @@ Type 8, 824 bytes, 1 a second while an approach is flown. Signed. `count` is 0 w
 
 ### Words
 
-Type 11, 988 bytes, 2 a second, and at once when anything in it changes (at most 5 a second). Signed. What the panel writes on its flight display beyond the figures, composed by the panel as it draws them itself: the app writes the words in the tones given and composes none. A text is empty when the panel writes nothing there. The special characters are UTF-8: ° · ± and the en dash.
+Type 11, 1040 bytes, 2 a second, and at once when anything in it changes (at most 5 a second). Signed. What the panel writes on its flight display beyond the figures, composed by the panel as it draws them itself: the app writes the words in the tones given and composes none. A text is empty when the panel writes nothing there. The special characters are UTF-8: ° · ± and the en dash.
 
 | At | Field | Type | Unit | Meaning |
 | --- | --- | --- | --- | --- |
@@ -744,17 +749,51 @@ Type 11, 988 bytes, 2 a second, and at once when anything in it changes (at most
 | 644 | `bootChecks` | `u8[9]` | one of [CheckState](#checkstate) | One for each start-up check, in the Systems page's order |
 | 653 | `viewLine` | `char[20]` |  | With no attitude: ATTITUDE ALIGNING while the panel starts or while ViewAligning, else the caution ATTITUDE, which is empty while the ATTITUDE FAIL alert says it. Empty while there is an attitude |
 | 673 | `viewDetail` | `char[56]` |  | Under the line: No data from the cabin attitude sensor; aligning, Turning · fly the standby until the horizon returns |
-| 729 | `barNearCount` | `u8` |  | How many of `barNear` are set. 0 unless `barLeft` is Nearest |
-| 732 | `barNear` | `Nearby[4]` |  | The nearest aerodromes with a runway long enough, nearest first |
-| 876 | `gpsTone` | `u8` | one of [Tone](#tone) | The GPS chip's satellite and `gpsWords`: Ink for a fix, Amber when something is wrong, Dim while a receiver on the ground is still searching. Its edge is a faint white hairline for Ink, else this tone's |
-| 877 | `gpsFlags` | `u8` | bits of [GpsFlag](#gpsflag) |  |
-| 878 | `gpsCount` | `u8` |  | Satellites used, as the chip writes them |
-| 879 | `baroGpsTone` | `u8` | one of [Tone](#tone) | `baroGpsWord`'s |
-| 880 | `baroGps` | `u16` | 0.01 inHg | The altimeter card's GPS setting (SNS-166): the setting check's offer while it makes one (State.BaroAdvised, and then the figure is in ice), else the card's own, steadied. 0 with no GPS altitude |
-| 884 | `gpsWords` | `char[16]` |  | After the satellite: 2D, DR ±0.4 NM, SEARCHING, NO POSITION, NO RECEIVER, NO DATA, SPOOFING, JAMMING. Empty for a 3D fix: the satellite and the count say it |
-| 900 | `baroGpsWord` | `char[16]` |  | What qualifies `baroGps`, at its key's top right: DOUBTED or INTERFERENCE, SETTLING, ABOVE 18,000, or how far it may be out (±0.03). Empty while the check offers it |
-| 916 | `chipSince` | `u32[16]` | ms | For each bit of the Flight message's `chips`, by its number: the panel's clock when that row of the alert list came up, which the list counts its time from. 0 when it is not up, and for SIM, SIM PAUSED and DRIVING, which are not timed |
-| 980 | `mac` | `u8[8]` |  | Signature, under the session's key: the message is dropped without it |
+| 729 | `barDescent` | `char[32]` |  | Under a leg's progress when nothing comes after the waypoint, in place of `barThen`: DESCEND IN 4:10 TO 1,400. Since version 8 |
+| 761 | `barDescentTone` | `u8` | one of [Tone](#tone) |  |
+| 765 | `barNearCount` | `u8` |  | How many of `barNear` are set. 0 unless `barLeft` is Nearest |
+| 768 | `barNear` | `Nearby[4]` |  | The nearest aerodromes with a runway long enough, nearest first |
+| 912 | `gpsTone` | `u8` | one of [Tone](#tone) | The GPS chip's satellite and `gpsWords`: Ink for a fix, Amber when something is wrong, Dim while a receiver on the ground is still searching. Its edge is a faint white hairline for Ink, else this tone's |
+| 913 | `gpsFlags` | `u8` | bits of [GpsFlag](#gpsflag) |  |
+| 914 | `gpsCount` | `u8` |  | Satellites used, as the chip writes them |
+| 915 | `baroGpsTone` | `u8` | one of [Tone](#tone) | `baroGpsWord`'s |
+| 916 | `baroGps` | `u16` | 0.01 inHg | The altimeter card's GPS setting (SNS-166): the setting check's offer while it makes one (State.BaroAdvised, and then the figure is in ice), else the card's own, steadied. 0 with no GPS altitude |
+| 920 | `gpsWords` | `char[16]` |  | After the satellite: 2D, DR ±0.4 NM, SEARCHING, NO POSITION, NO RECEIVER, NO DATA, SPOOFING, JAMMING. Empty for a 3D fix: the satellite and the count say it |
+| 936 | `baroGpsWord` | `char[16]` |  | What qualifies `baroGps`, at its key's top right: DOUBTED or INTERFERENCE, SETTLING, ABOVE 18,000, or how far it may be out (±0.03). Empty while the check offers it |
+| 952 | `chipSince` | `u32[20]` | ms | For each bit of the Flight message's `chips`, by its number: the panel's clock when that row of the alert list came up, which the list counts its time from. 0 when it is not up, and for SIM, SIM PAUSED and DRIVING, which are not timed |
+| 1032 | `mac` | `u8[8]` |  | Signature, under the session's key: the message is dropped without it |
+
+### Traffic
+
+Type 14, 1332 bytes, 2 a second, and at once when TRAFFIC comes or goes. Signed. The panel judges which aircraft is near or too close; the app draws what it says.
+
+| At | Field | Type | Unit | Meaning |
+| --- | --- | --- | --- | --- |
+| 8 | `panelMs` | `u32` | ms |  |
+| 12 | `flags` | `u8` | bits of [TrafficFlag](#trafficflag) |  |
+| 13 | `count` | `u8` |  | How many of `craft` are set: the nearest 20 at most, those with no position last |
+| 14 | `heard` | `u8` |  | How many are heard in all, as the chip writes it |
+| 15 | `unplaced` | `u8` |  | Of those, how many send no position |
+| 16 | `chipTone` | `u8` | one of [Tone](#tone) | Amber with TRAFFIC, or a receiver that has stopped; Ink otherwise |
+| 20 | `alertIcao` | `u32` |  | The one TRAFFIC is up for. 0: none |
+| 24 | `nearIcao` | `u32` |  | The one NEARBY TRAFFIC is up for. 0: none |
+| 28 | `chipWords` | `char[16]` |  | After TRAFFIC on the chip, with no count: NO RECEIVER, NO DATA |
+| 44 | `craft` | `Craft[20]` |  |  |
+| 1324 | `mac` | `u8[8]` |  | Signature, under the session's key: the message is dropped without it |
+
+### Clock
+
+Type 15, 40 bytes, 2 a second, and at once when the timer is touched. Signed. The app runs the seconds on between messages by the panel's clock.
+
+| At | Field | Type | Unit | Meaning |
+| --- | --- | --- | --- | --- |
+| 8 | `panelMs` | `u32` | ms |  |
+| 12 | `flags` | `u8` | bits of [ClockFlag](#clockflag) |  |
+| 16 | `timerMs` | `u32` | ms | What the timer reads |
+| 20 | `utc` | `i32` | s | Into the day. -1 before the receiver has given it |
+| 24 | `flightMs` | `u32` | ms | Since the take-off, held once landed |
+| 28 | `toGoS` | `f32` | s | To the end of what is flown, at the groundspeed. Not a number when it is not known |
+| 32 | `mac` | `u8[8]` |  | Signature, under the session's key: the message is dropped without it |
 
 ### Pack
 
@@ -939,13 +978,47 @@ Type 132, 288 bytes, when the chunks last asked for have come, when what the pho
 
 #### PlanPoint
 
-16 bytes.
+40 bytes.
 
 | At | Field | Type | Unit | Meaning |
 | --- | --- | --- | --- | --- |
 | 0 | `ident` | `char[8]` |  | Identifier |
 | 8 | `latitude` | `i32` | 1e-7 deg |  |
 | 12 | `longitude` | `i32` | 1e-7 deg |  |
+| 16 | `kind` | `u8` |  | 0 point, 1 aerodrome, 2 navaid, 3 fix |
+| 18 | `legNm10` | `u16` | 0.1 NM | The leg that ends here. 0 for the first |
+| 20 | `name` | `char[20]` |  | Cut to fit |
+
+#### Craft
+
+64 bytes.
+
+| At | Field | Type | Unit | Meaning |
+| --- | --- | --- | --- | --- |
+| 0 | `icao` | `u32` |  | Its 24-bit address |
+| 4 | `latitude` | `i32` | 1e-7 deg | By now: carried on from its last report along its track |
+| 8 | `longitude` | `i32` | 1e-7 deg |  |
+| 12 | `altitudeFt` | `i32` | ft | Pressure altitude, as transponders send it. -2147483648 when it has sent none |
+| 16 | `relativeFt` | `f32` | ft | Its height less ours. Not a number when either is not known |
+| 20 | `nm` | `f32` | NM | From us. Not a number without a position of ours or its own |
+| 24 | `bearing` | `f32` | deg true | From us |
+| 28 | `track` | `i16` | deg true | -1 when it has not said |
+| 30 | `speedKt` | `i16` | kt | Over the ground. -1 when it has not said |
+| 32 | `rateFpm` | `i16` | ft/min | -32768 when it has not said |
+| 34 | `squawk` | `u16` |  | As the four octal digits' value. 65535 when it has not said |
+| 36 | `flags` | `u16` | bits of [CraftFlag](#craftflag) |  |
+| 38 | `category` | `u8` |  | The ADS-B emitter category, as the receiver numbers it |
+| 39 | `clock` | `u8` |  | Where to look: the hour from the nose, 1 to 12. 0 without a heading or a track |
+| 40 | `heardS` | `u16` | s | Since it was last heard |
+| 42 | `placedS` | `u16` | s | Since its position last moved |
+| 44 | `accuracyM` | `u16` | m | What it says of its position. 0 not given |
+| 46 | `signalDbm` | `i8` | dBm | 0 for none yet |
+| 47 | `frames` | `u8` |  | Good frames from it in the last second |
+| 48 | `passNm10` | `u16` | 0.1 NM | How near it will come, both going on as they are now: set while `passS` is 1 to 65532 |
+| 50 | `passS` | `u16` | s | Until then. 0 it is going away, 65533 not for 20 minutes, 65534 it keeps its distance, 65535 it cannot be said |
+| 52 | `gpsAltitude25` | `i16` | 25 ft | Its altitude by GPS. -32768 when it has sent none |
+| 54 | `version` | `u8` |  | Of ADS-B, 255 when it has not said |
+| 56 | `call` | `char[8]` |  | Its call sign. Empty: it has sent none, and it is named by its address |
 
 #### PathPoint
 
@@ -1038,6 +1111,8 @@ Type 132, 288 bytes, when the chunks last asked for have come, when what the pho
 | 11 | `Words` | Panel to app, 2 a second and on change: what the panel writes on its flight display, ready to draw |
 | 12 | `GroundPiece` | Panel to app, while the phone wants terrain: one piece of a chunk of the terrain store, packed (TerrainCodec.h) |
 | 13 | `GroundStore` | Panel to app, every 2 seconds: the terrain store on the card, and how the panel is serving it to the phone |
+| 14 | `Traffic` | Panel to app, 2 a second and on change: the aircraft its ADS-B receiver hears, the nearest first |
+| 15 | `Clock` | Panel to app, 2 a second and on change: the timer, the time, the take-off and the time to go |
 | 16 | `Ack` | Panel to app: the answer to one command |
 | 17 | `Pong` | Panel to app: the answer to a ping, for matching the two clocks |
 | 18 | `Welcome` | Panel to app: the answer to a hello |
@@ -1108,6 +1183,9 @@ Type 132, 288 bytes, when the chunks last asked for have come, when what the pho
 | 11 | `TerrainInhibit` | TERRAIN INHIBIT, in ice: the pilot's inhibit, a mode chosen |
 | 12 | `LandingHere` | LANDING HERE, in ice: the pilot's forced landing, a mode chosen |
 | 13 | `Driving` | DRIVING, in ice, at the top right with SIM: the panel is in a car (drivingMode), and shows no wind. Since version 7 |
+| 14 | `PanelAttitude` | PANEL ATT: the pod's attitude is out and the panel's own is drawn. Since version 8 |
+| 15 | `NoAttitudeBackup` | NO ATT BACKUP: the pod's attitude is drawn and the panel's own is out. Since version 8 |
+| 16 | `PanelCompass` | PANEL COMPASS: the pod's compass is out and the panel's own is used. Since version 8 |
 
 #### State
 
@@ -1438,6 +1516,7 @@ Type 132, 288 bytes, when the chunks last asked for have come, when what the pho
 | 5 | `Recorder` | The recorder has something to say: an amber dot on the Menu key |
 | 6 | `Gliding` | The engine is out: a tap on the altitude head opens the emergency page |
 | 7 | `ViewAligning` | The attitude is there and still being found, after a restart in a turn: no horizon, `viewLine` in its tone with the working mark, `viewDetail` under it in Dim. Not a failure: no caution |
+| 8 | `LandingOffer` | LANDING HERE is offered under the alert: a ground alert, low and going down. Since version 8 |
 
 #### GpsFlag
 
@@ -1482,6 +1561,13 @@ Type 132, 288 bytes, when the chunks last asked for have come, when what the pho
 | 8 | `Clear` | a: 0 the heading (the leg itself is kept), 1 the altitude, 2 the speed. That target is unset |
 | 10 | `DirectTo` | a: waypoint kind (0 point, 1 aerodrome, 2 navaid, 3 fix); text: identifier; latitude, longitude: where it is |
 | 11 | `EndRoute` | Stop flying the leg |
+| 12 | `PlanAdd` | A waypoint into the flight plan. a: waypoint kind; b: the place it goes in at, -1 at the end; text, latitude, longitude: which. Since version 8 |
+| 13 | `PlanMove` | a: which waypoint of the plan; b: -1 earlier, 1 later; text: its identifier, so that a plan changed meanwhile is not touched |
+| 14 | `PlanRemove` | a: which; text: its identifier |
+| 15 | `PlanClear` | The whole plan |
+| 16 | `PlanReverse` | The plan, last waypoint first |
+| 17 | `PlanFly` | Fly the plan from its top |
+| 18 | `PlanDirect` | Direct to a waypoint of the plan, and on along it. a: which; text: its identifier |
 | 20 | `FlyApproach` | text: aerodrome; a: approach number in its block; b: join choice, -1 for the usual one; x: the approach's final course, as a check |
 | 21 | `GoAround` |  |
 | 22 | `StopApproach` |  |
@@ -1499,8 +1585,46 @@ Type 132, 288 bytes, when the chunks last asked for have come, when what the pho
 | 52 | `ShowTelemetry` | a: 1 or 0 |
 | 53 | `ShowRibbon` | Retired: was the course ribbon's switch, gone on 12 December 2026. Ignored; not to be used again |
 | 60 | `MarkLog` | Put a mark in the blackbox |
+| 61 | `Timer` | The clock's timer. a: 0 start or stop, 1 back to nothing. Since version 8 |
+| 62 | `PutAway` | a: 0 the advisory on the banner, b: its Flight.alertSerial; 1 the airspace told of. Since version 8 |
+| 63 | `LandHere` | The forced landing is here: the ground alerts keep quiet. Only while it is offered (WordsFlag.LandingOffer). Since version 8 |
+| 64 | `EndMode` | a: the mode to end, by its Chip bit: TerrainInhibit, LandingHere or Driving. Since version 8 |
 | 70 | `PackOpen` | a: one of PackKind. b: a number of the phone's own choosing, new for each PackOpen, which the panel's signed Pack carries back in `opener`; its lowest bit set asks for the file to be read through again though its hash is known. Get that file of the card ready to fetch. Sent again for a pack that is open, it changes `opener` and nothing else. Refused while flying |
 | 71 | `PackClose` | a: one of PackKind. The fetch is over |
+
+#### TrafficFlag
+
+| Bit | Name | Meaning |
+| --- | --- | --- |
+| 0 | `Shown` | The traffic chip is drawn |
+| 1 | `Count` | `heard` is written on it |
+| 2 | `Answers` | A receiver answers |
+
+#### CraftFlag
+
+| Bit | Name | Meaning |
+| --- | --- | --- |
+| 0 | `Placed` | It has sent where it is: latitude, longitude, nm and bearing are set as far as they are known |
+| 1 | `Airborne` |  |
+| 2 | `Near` | Within 5 NM and 1,200 ft: its symbol is filled |
+| 3 | `Alerted` | It comes too close: TRAFFIC is for it, or could be |
+| 4 | `Level` | Within 2,700 ft of our height, or neither is known. The others are drawn fainter |
+| 5 | `Climbing` | Faster than 500 ft a minute |
+| 6 | `Descending` | Faster than 500 ft a minute |
+| 7 | `Resolution` | It says its TCAS is telling it to climb or descend |
+| 8 | `Ident` | It is squawking ident |
+| 9 | `Military` |  |
+| 10 | `Lost` | Heard no more |
+
+#### ClockFlag
+
+| Bit | Name | Meaning |
+| --- | --- | --- |
+| 0 | `TimerRunning` |  |
+| 1 | `Utc` | The receiver has given the time |
+| 2 | `Takeoff` | A take-off is known |
+| 3 | `Flying` | Not landed since: `flightMs` runs |
+| 4 | `Leg` | Something is flown, so an arrival is dashed and not N/A when it is not known |
 
 #### PackKind
 

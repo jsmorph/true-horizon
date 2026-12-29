@@ -12,7 +12,7 @@ PhoneCode phoneCode;
 
 // A code a camera can read from a seat: dark on a white card, with the clear border a reader
 // needs. `module` is one square of the code, in pixels.
-constexpr int phoneCodeModule = 7, phoneCodeSide = (qr::size + 2 * qr::quiet) * phoneCodeModule;
+constexpr int phoneCodeModule = dp(7), phoneCodeSide = (qr::size + 2 * qr::quiet) * phoneCodeModule;
 void drawPhoneCode(const qr::Code& code, int x, int y) {
   constexpr int m = phoneCodeModule;
   fill(x, y, phoneCodeSide, phoneCodeSide, white);
@@ -43,12 +43,12 @@ void phoneTab() {
   phonelink::LinkQuality q = phonelink::quality(frameNow);
 
   // The code at the left, square; the phone, what to type by hand and the link's state to its right.
-  constexpr int split = setX + 16 + phoneCodeSide + 16, codeX = setX + 16, codeY = railTop + 8, right = split + 17;
+  constexpr int split = setX + dp(16) + phoneCodeSide + dp(16), codeX = setX + dp(16), codeY = railTop + dp(8), right = split + dp(17);
   vline(split, railTop, H);
   if (!pairing.generation) {
     // No memory for the link at start-up: there is nothing to pair with.
-    text(b15, setL, railTop + 60, "The phone link did not start.", dim);
-    text(b13, setL, railTop + 82, "Switch the panel off and on.", dim);
+    text(b15, setL, railTop + dp(60), "The phone link did not start.", dim);
+    text(b13, setL, railTop + dp(82), "Switch the panel off and on.", dim);
   } else {
     if (phoneCode.generation != pairing.generation) {
       char words[qr::capacity + 1];
@@ -57,9 +57,9 @@ void phoneTab() {
     }
     if (phoneCode.generation) drawPhoneCode(phoneCode.code, codeX, codeY);
     constexpr int mid = codeX + phoneCodeSide / 2, under = codeY + phoneCodeSide;
-    text(b15s, mid, under + 28, "Scan with the True Horizon app", ink, Centre);
-    text(b13, mid, under + 50, "The code holds this network, its password", dim, Centre);
-    text(b13, mid, under + 68, "and the key that signs the phone's commands.", dim, Centre);
+    text(b15s, mid, under + dp(28), "Scan with the True Horizon app", ink, Centre);
+    text(b13, mid, under + dp(50), "The code holds this network, its password", dim, Centre);
+    text(b13, mid, under + dp(68), "and the key that signs the phone's commands.", dim, Centre);
   }
 
   // The phone, and whether it is connected now.
@@ -82,43 +82,43 @@ void phoneTab() {
   else
     state = "Network starting";
   constexpr int top = railTop;
-  iconPhone(right + 8, top + 36, q.connected ? ice : dim);
+  iconPhone(right + dp(8), top + dp(36), q.connected ? ice : dim);
   if (*pairing.phone)
-    textFit(k22, right + 30, top + 34, setR - right - 30, pairing.phone, ink);
+    textFit(k22, right + dp(30), top + dp(34), setR - right - dp(30), pairing.phone, ink);
   else
-    text(k22, right + 30, top + 34, "No phone yet", dim);
-  statusDot(right + 34, top + 51, colour);
-  text(b13s, right + 44, top + 56, state, colour);
-  hline(split + 1, W, top + 72);
+    text(k22, right + dp(30), top + dp(34), "No phone yet", dim);
+  statusDot(right + dp(34), top + dp(51), colour);
+  text(b13s, right + dp(44), top + dp(56), state, colour);
+  hline(split + 1, W, top + dp(72));
   char name[24];
   phonelink::network(name, sizeof(name));
   // For typing by hand, in the figures' face: its digits are evenly spaced, so none reads as a gap.
   auto typed = [&](int y, const char* title, const char* value) {
     text(b13, right, y, title, dim);
     text(k19, setR, y + 1, pairing.generation ? value : DASH DASH, ink, Right);
-    rule(right, setR, y + 12);
+    rule(right, setR, y + dp(12));
   };
-  typed(top + 102, "Network", name);
-  typed(top + 134, "Password", pairing.password);
+  typed(top + dp(102), "Network", name);
+  typed(top + dp(134), "Password", pairing.password);
   // The key that signs commands: 32 hex digits in fours, on two lines. Smaller than the two above,
   // which are all that joining the network needs; the app asks for this one after them.
-  text(b13, right, top + 166, "Pairing key", dim);
+  text(b13, right, top + dp(166), "Pairing key", dim);
   for (int line = 0; line < 2; line++) {
     char digits[20] = DASH DASH;
     if (pairing.generation) {
       const uint8_t* s = pairing.secret + line * 8;
       snprintf(digits, sizeof(digits), "%02x%02x %02x%02x %02x%02x %02x%02x", s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7]);
     }
-    if (pairing.generation || !line) text(k17, setR, top + 166 + line * 19, digits, ink, Right);
+    if (pairing.generation || !line) text(k17, setR, top + dp(166) + line * dp(19), digits, ink, Right);
   }
-  hline(split + 1, W, top + 202);
+  hline(split + 1, W, top + dp(202));
 
   // How the link is doing, and the way to end the pairing.
-  label(right, top + 228, "LINK");
-  int y = top + 258;
+  label(right, top + dp(228), "LINK");
+  int y = top + dp(258);
   auto row = [&](const char* title, const char* value) {
     dataRow(right, setR, y, title, value);
-    y += 32;
+    y += dp(32);
   };
   row("Messages a second", q.connected ? fmt("%lu out " DOT " %lu in", (unsigned long)q.flightsPerSecond, (unsigned long)q.pingsPerSecond) : DASH DASH);
   row("Longest gap, last 10 s", q.connected ? fmt("%lu ms", (unsigned long)q.longestGapMs) : DASH DASH);
@@ -126,8 +126,8 @@ void phoneTab() {
                                          : "None");
   // Forgetting it takes a second tap; a touch on anything else between forgets the first. It makes a new
   // password and key, so before any phone has joined it is a new code: for one seen by someone it should not be.
-  constexpr int keyY = H - 16 - 44, keyW = setR - right;
+  constexpr int keyY = H - dp(16) - finger(44), keyW = setR - right;
   bool phone = *pairing.phone;
-  key(right, keyY, keyW, 44, confirmForgetPhone ? (phone ? "Confirm forget" : "Confirm new code") : phone ? "Forget phone" : "New code", ForgetPhone, 0,
+  key(right, keyY, keyW, finger(44), confirmForgetPhone ? (phone ? "Confirm forget" : "Confirm new code") : phone ? "Forget phone" : "New code", ForgetPhone, 0,
       confirmForgetPhone ? Danger : pairing.generation ? Plain : Disabled);
 }

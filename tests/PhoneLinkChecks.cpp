@@ -189,6 +189,8 @@ struct Seen {
   AlertDetail alert{};
   Procedure procedure{};
   Words words{};
+  Traffic traffic{};
+  Clock clock{};
   Ack ack{};
   bool acked = false;
   Pack pack[4] = {};
@@ -221,6 +223,8 @@ static void drain(const phonelink::Pose* pose = nullptr) {
       case Type::AlertDetail: assert(n == sizeof(AlertDetail)), memcpy(&seen.alert, out, n); break;
       case Type::Procedure: assert(n == sizeof(Procedure)), memcpy(&seen.procedure, out, n); break;
       case Type::Words: assert(n == sizeof(Words)), memcpy(&seen.words, out, n); break;
+      case Type::Traffic: assert(n == sizeof(Traffic)), memcpy(&seen.traffic, out, n); break;
+      case Type::Clock: assert(n == sizeof(Clock)), memcpy(&seen.clock, out, n); break;
       case Type::Ack: assert(n == sizeof(Ack)), memcpy(&seen.ack, out, n), seen.acked = true; break;
       case Type::Pack: {
         Pack p;
@@ -1278,10 +1282,10 @@ int main(int argc, char** argv) {
       assert(seen.words.baroGps == gpsCardSetting());
       // Each row of the alert list timed under its chip's bit, from when it came up (here TERRAIN N/A: the simulated
       // panel has no terrain store); the simulator's chips not timed.
-      for (int i = 0; i < 16; i++) {
+      for (int i = 0; i < 20; i++) {
         const char* row = nullptr;
         const FlightChips c = flightChips(shown);
-        for (const char* r : {c.attitude, c.heading, c.position, c.terrain, c.inhibit, c.landing})
+        for (const char* r : {c.attitude, c.attitudeSource, c.heading, c.compassSource, c.position, c.terrain, c.inhibit, c.landing})
           if (r && seen.words.chipSince[i]) row = r;
         assert(!seen.words.chipSince[i] || ((seen.flight.chips >> i) & 1));
         assert(!seen.words.chipSince[i] || (row && alertLog.openOne(row, false)));
@@ -1570,6 +1574,135 @@ int main(int argc, char** argv) {
   assert(seen.flight.valid & Valid::Ias);
   assert(phonelink::quality(now).connected && phonelink::quality(now).flightsPerSecond >= 49 && phonelink::quality(now).pingsPerSecond >= 3);
 
+  // ---- Traffic: the simulator's four aircraft, as the panel has judged them -------------------
+  {
+    const Traffic& t = seen.traffic;
+    assert((t.flags & TrafficFlag::Shown) && (t.flags & TrafficFlag::Count) && t.heard == 4 && t.count == 4 && !t.unplaced);
+    for (int i = 0; i < t.count; i++) {
+      const Craft& k = t.craft[i];
+      const TrafficTarget* at = placedAircraft(k.icao);
+      assert(at && (k.flags & CraftFlag::Placed) && (k.flags & CraftFlag::Airborne) && !strncmp(k.call, at->call, 8));
+      assert(fabsf(k.nm - at->nm) < .2f && fabsf(k.relativeFt - at->relativeFt) < 100 && k.clock >= 1 && k.clock <= 12);
+      assert(!i || t.craft[i - 1].nm <= k.nm + .01f);  // The nearest first.
+      assert(k.passS == 65535 || k.passS <= 65534);
+      assert(!(k.flags & CraftFlag::Near) == !at->near && !(k.flags & CraftFlag::Alerted) == !at->alerted);
+    }
+    assert(t.alertIcao == (trafficAlert.on ? trafficAlert.icao : 0) && t.nearIcao == nearbyTraffic.icao);
+    // Twice a second.
+    int had = seen.count[Type::Traffic];
+    run(5000);
+    assert(seen.count[Type::Traffic] - had >= 9 && seen.count[Type::Traffic] - had <= 13);
+    // More than the message holds: the nearest 20, the whole number still told, and one with no position counted last.
+    const auto kept = simTraffic;
+    simTraffic.from = SimTraffic::Given, simTraffic.table = traffic::Table{};
+    for (int i = 0; i < 30; i++) {
+      traffic::Aircraft a;
+      a.icao = 100 + i, a.at = a.placedAt = now, a.airborne = a.placed = i != 0, a.hasAltitude = true, a.altitudeFt = 3000;
+      a.latitude = shown.placeLatitude + .02 * (30 - i), a.longitude = shown.placeLongitude;
+      snprintf(a.call, sizeof(a.call), "T%d", i);
+      simTraffic.table.keep(a);
+    }
+    run(600);
+    assert(t.heard == 30 && t.count == 20 && t.unplaced == 1 && !strcmp(t.craft[0].call, "T29") && t.craft[19].nm > t.craft[0].nm);
+    simTraffic = kept;
+    run(1200);
+    assert(t.heard == 4);
+  }
+  // Whose attitude is drawn, and whose compass: PANEL ATT, NO ATT BACKUP and PANEL COMPASS, each its own bit.
+  {
+    Flight f;
+    phonelink::Stamps at;
+    auto fill = [&] { phonelink::fillFlight(f, at, millis()); };
+    const auto keptShown = shown;
+    auto keptChain = attitudeChain;
+    attitudeChain = AttitudeChain{};  // Neither source seen since power-on, which is longer ago than either is given.
+    assert(millis() > AttitudeChain::firstSayMs);
+    attitudeChain.podExpected = attitudeChain.compassExpected = true, shown.hdg = true;
+    attitudeChain.source = attitudeChain.compass = AttitudeChain::Panel;
+    fill();
+    assert((f.chips & Chip::PanelAttitude) && (f.chips & Chip::PanelCompass) && !(f.chips & Chip::NoAttitudeBackup));
+    attitudeChain.source = attitudeChain.compass = AttitudeChain::Pod;
+    fill();
+    assert((f.chips & Chip::NoAttitudeBackup) && !(f.chips & (Chip::PanelAttitude | Chip::PanelCompass)));
+    attitudeChain = keptChain, shown = keptShown;
+    // The turn GPS still knows, for the indicator drawn with no attitude: its rate, 0 while none is worth a word.
+    const GpsTurn keptTurn = gpsTurn;
+    gpsTurn.reset();
+    fill();
+    assert(isnan(f.gpsTurnRate) && isnan(f.gpsTurnBank));
+    gpsTurn.rateDps = -3, gpsTurn.bankDeg = -17;
+    fill();
+    assert(f.gpsTurnRate == -3 && f.gpsTurnBank == -17);
+    gpsTurn.rateDps = .1f;
+    fill();
+    assert(f.gpsTurnRate == 0);
+    gpsTurn = keptTurn;
+    fill();
+  }
+  // ---- The clock and its timer ----------------------------------------------------------------
+  {
+    const Clock& k = seen.clock;
+    run(600);
+    assert(!(k.flags & ClockFlag::TimerRunning) && !k.timerMs && (k.flags & ClockFlag::Utc) && abs(k.utc - utcClock.at(millis())) <= 1);
+    assert(order(make(Cmd::Timer)).result == Result::Done);
+    assert(stopWatch.running && (k.flags & ClockFlag::TimerRunning));  // Told at once.
+    run(3000);
+    assert(k.timerMs > 2000 && k.timerMs < 3500);
+    assert(order(make(Cmd::Timer)).result == Result::Done);
+    assert(!stopWatch.running && !(k.flags & ClockFlag::TimerRunning) && k.timerMs > 2000);
+    c = make(Cmd::Timer);
+    c.a = 1;
+    assert(order(c).result == Result::Done && !stopWatch.ms(now) && !k.timerMs);
+  }
+  // ---- The flight plan, changed from the phone ------------------------------------------------
+  {
+    const uint8_t kept = plan.count;
+    c = make(Cmd::PlanClear);
+    assert(order(c).result == Result::Done && !plan.count);
+    assert(order(make(Cmd::PlanFly)).result == Result::Refused);
+    auto add = [&](const char* ident, double latitude, double longitude, int at) {
+      Command k = make(Cmd::PlanAdd);
+      k.a = AirportPoint, k.b = at;
+      snprintf(k.text, sizeof(k.text), "%s", ident);
+      k.latitude = latitude, k.longitude = longitude;
+      return order(k);
+    };
+    assert(add("KBFI", 47.53, -122.302, -1).result == Result::Done && add("KPAE", 47.906, -122.282, -1).result == Result::Done);
+    assert(add("KPAE", 47.906, -122.282, -1).result == Result::Refused);  // Beside itself.
+    assert(add("KZZZ", 47.9, -122.28, -1).result == Result::Refused && add("KSEA", 47.45, -122.31, 9).result == Result::Refused);
+    assert(add("KSEA", 47.45, -122.31, 1).result == Result::Done && plan.count == 3 && !strcmp(plan.points[1].ident, "KSEA"));
+    run(600);
+    assert(seen.nav.planCount == 3 && !strcmp(seen.nav.plan[1].ident, "KSEA") && seen.nav.plan[1].kind == AirportPoint && seen.nav.plan[1].name[0]);
+    assert(!seen.nav.plan[0].legNm10 && abs(int(seen.nav.plan[1].legNm10) - int(lroundf(plan.legNm(1) * 10))) <= 1);
+    auto edit = [&](uint16_t command, int which, int way, const char* ident) {
+      Command k = make(command);
+      k.a = which, k.b = way;
+      snprintf(k.text, sizeof(k.text), "%s", ident);
+      return order(k).result;
+    };
+    // One that is not where the phone thinks it is: nothing is touched.
+    assert(edit(Cmd::PlanRemove, 1, 0, "KBFI") == Result::Refused && edit(Cmd::PlanRemove, 7, 0, "KSEA") == Result::Refused && plan.count == 3);
+    assert(edit(Cmd::PlanMove, 1, 1, "KSEA") == Result::Done && !strcmp(plan.points[2].ident, "KSEA"));
+    assert(edit(Cmd::PlanReverse, 0, 0, "") == Result::Done && !strcmp(plan.points[0].ident, "KSEA"));
+    assert(edit(Cmd::PlanDirect, 1, 0, "KPAE") == Result::Done && leg.active && leg.planIndex == 1 && !strcmp(leg.to.ident, "KPAE"));
+    assert(edit(Cmd::PlanRemove, 0, 0, "KSEA") == Result::Done && plan.count == 2 && leg.planIndex == 0);
+    const auto was = page;
+    assert(order(make(Cmd::PlanFly)).result == Result::Done && leg.active && page == was);
+    assert(order(make(Cmd::EndRoute)).result == Result::Done);
+    assert(order(make(Cmd::PlanClear)).result == Result::Done && !kept);
+  }
+  // ---- What the panel's own touches do on its display -----------------------------------------
+  {
+    c = make(Cmd::EndMode);
+    c.a = int(Chip::TerrainInhibit);
+    terrainInhibit = true;
+    assert(order(c).result == Result::Done && !terrainInhibit);
+    c = make(Cmd::EndMode);
+    c.a = int(Chip::GpsInterference);  // A fault is not a mode: nothing ends it but its going.
+    assert(order(c).result == Result::Unknown);
+    assert(!offersLandingHere() && order(make(Cmd::LandHere)).result == Result::Refused && !landingHere.on);
+  }
+
   // ---- The example packets -------------------------------------------------------------------
   c = make(Cmd::Pick);  // An alert up, a leg flown, the director on: packets with something in every part.
   c.a = PickLevel;
@@ -1612,6 +1745,8 @@ int main(int argc, char** argv) {
   example("alert", knownSigned(seen.alert), write);
   example("procedure", knownSigned(seen.procedure), write);
   example("words", knownSigned(seen.words), write);
+  example("traffic", knownSigned(seen.traffic), write);
+  example("clock", knownSigned(seen.clock), write);
   example("ack", knownSigned(a), write);
   // What the app sends, under the same secret.
   Hello h{};

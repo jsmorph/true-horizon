@@ -6,8 +6,12 @@
 // (TerrainCard.h), and the flight display is lit long before. So a set found on the card is never
 // put in use where it lies: the panel copies it into the "navdata" partition (partitions.csv),
 // reads it back, and restarts, and the next start takes it from the flash before anything reads
-// it. On the ground only, in the first minutes after power-up, and only when it is not the set
+// it. As soon as the card is read, at a start on the ground (mayInstall), and only when it is not the set
 // installed already nor older than the one in use. The installed set then outlasts the card.
+//
+// The screen is dark while the flash is written. Each erase and write stops the caches, and with them the
+// interrupt that hands the glass its next picture: the picture is lost and found again many times a second,
+// a rapid flashing over the whole screen. So the page says what is coming, and the backlight is off for it.
 //
 // An install cut short leaves the partition without a whole set: the header is written last,
 // after the body, and is checked with the body's CRC at every start. Without a whole set there the
@@ -17,11 +21,11 @@
 #include <esp_heap_caps.h>
 #include <Preferences.h>
 #include <stdio.h>
+#include <string.h>
 #include "NavDataSet.h"
 
 namespace navinstall {
-constexpr uint32_t sector = 4096;
-constexpr uint32_t windowMs = 120000;  // A set found later than this after power-up waits for the next start.
+constexpr uint32_t sector = 4096, block = 65536;  // The least the flash erases, and the most: a block takes hardly longer.
 inline navdata::PackHeader installed{};
 inline bool installedValid = false;
 constexpr uint8_t mostTries = 2;  // A set whose install has ended the panel this often is not tried again.
@@ -86,12 +90,11 @@ inline void boot() {
           (unsigned long)(millis() - started));
 }
 
-// Positive signs of the ground: a speed that says stopped, and none that says moving. Nothing read
-// yet (after a reset in the air, say) is not the ground.
-inline bool stopped() {
-  bool slowAir = shown.ias && shown.iasKt < 30, fastAir = shown.ias && shown.iasKt >= 30;
-  bool slowGround = shown.gs && shown.gsKt < 20, fastGround = shown.gs && shown.gsKt >= 20;
-  return (slowAir || slowGround) && !fastAir && !fastGround;
+// Whether this start, and what speed is known, let a set go in.
+inline bool onGround() {
+  esp_reset_reason_t why = esp_reset_reason();
+  bool clean = why == ESP_RST_POWERON || why == ESP_RST_SW || why == ESP_RST_EXT || why == ESP_RST_USB;
+  return mayInstall(clean, endedAloft, shown.ias ? shown.iasKt : NAN, shown.gs ? shown.gsKt : NAN);
 }
 
 inline uint8_t* readCard(size_t size) {
@@ -112,15 +115,30 @@ inline bool write(const esp_partition_t* p, const uint8_t* data, size_t size) {
   size_t span = (size + sector - 1) / sector * sector;
   if (span > p->size) return false;
   toWrite = uint32_t(size), written = 0;
-  if (esp_partition_erase_range(p, 0, sector) != ESP_OK) return false;  // No header: no set, from here on.
-  for (size_t at = sector; at < span; at += sector) {
-    if (esp_partition_erase_range(p, at, sector) != ESP_OK) return false;
-    size_t n = size - at < sector ? size - at : sector;
-    if (esp_partition_write(p, at, data + at, n) != ESP_OK) return false;
-    written = uint32_t(at + n);
-    vTaskDelay(1);  // Each sector stalls the flash for tens of milliseconds: the display between them.
+  // From internal memory: given data in PSRAM the flash driver takes it a few bytes at a time, and the 1.7 MB took 35 s.
+  constexpr size_t piece = 8192;
+  uint8_t* inside = static_cast<uint8_t*>(heap_caps_malloc(piece, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+  if (!inside) return false;
+  struct Freed {
+    uint8_t* p;
+    ~Freed() { free(p); }
+  } freed{inside};
+  auto put = [&](size_t from, size_t to) {
+    for (size_t at = from; at < to; at += piece) {
+      size_t n = to - at < piece ? to - at : piece;
+      memcpy(inside, data + at, n);
+      if (esp_partition_write(p, at, inside, n) != ESP_OK) return false;
+    }
+    return true;
+  };
+  for (size_t at = 0; at < span; at += block) {  // With the first block goes the header: no set, from here on.
+    if (esp_partition_erase_range(p, at, span - at < block ? span - at : block) != ESP_OK) return false;
+    size_t from = at ? at : sector, to = size - at < block ? size : at + block;
+    if (to > from && !put(from, to)) return false;
+    written = uint32_t(to);
+    vTaskDelay(2);  // The other tasks between them.
   }
-  if (esp_partition_write(p, 0, data, size < sector ? size : sector) != ESP_OK) return false;
+  if (!put(0, size < sector ? size : sector)) return false;
   static uint8_t back[512];
   for (size_t at = 0; at < size; at += sizeof(back)) {
     size_t n = size - at < sizeof(back) ? size - at : sizeof(back);
@@ -133,44 +151,61 @@ inline bool write(const esp_partition_t* p, const uint8_t* data, size_t size) {
 // Everything that touches the flash, the settings (nvs) included, is done here, on a stack in
 // internal memory: the card's task has its stack in PSRAM.
 inline void installRun(void*) {
-  uint32_t bootAge = millis();
   if (triesAt(cardSet.crc, false) >= mostTries) {  // The panel died in it before.
     phase = Failed;
     logNote("PANEL NAVDATA card: not tried again, %u installs of it did not finish", unsigned(mostTries));
     vTaskDelete(nullptr);
   }
   size_t size = sizeof(navdata::PackHeader) + cardSet.bodyBytes;
-  while (!stopped()) {
-    if (millis() > windowMs) {
-      phase = Late;
-      logNote("PANEL NAVDATA card: not installed, the ground was not seen in %lu s", (unsigned long)(windowMs / 1000));
-      vTaskDelete(nullptr);
-    }
-    vTaskDelay(pdMS_TO_TICKS(500));
-  }
   const esp_partition_t* p = partition();
-  triesAt(cardSet.crc, true);
-  phase = Installing;  // The page from here: the card is read first, at about 2 MB/s.
+  uint32_t told = millis();
+  putOff = false;
   toWrite = uint32_t(size), written = 0;
+  phase = Telling;  // The page from here: the card is read under it, at about 2 MB/s.
   uint8_t* data = p ? readCard(size) : nullptr;
   if (!data) {
     phase = p ? BadFile : Failed;
     logNote(p ? "PANEL NAVDATA card: the set failed its checks as it was read" : "PANEL NAVDATA card: no navdata partition");
     vTaskDelete(nullptr);
   }
+  // Put off by the page's key, by a speed that says moving, or by a backlight that does not go out.
+  const char* why = nullptr;
+  while (!why && millis() - told < tellMs) {
+    vTaskDelay(pdMS_TO_TICKS(50));
+    if (putOff) why = "put off by the key";
+    else if (!onGround()) why = "moving";
+  }
+  if (!why) {
+    darkWanted = true;
+    for (uint32_t waited = 0; !dark && waited < 2000; waited += 10) vTaskDelay(pdMS_TO_TICKS(10));
+    if (!dark) why = "the backlight did not go out";
+  }
+  if (why) {
+    darkWanted = false;
+    free(data);
+    phase = Late;
+    logNote("PANEL NAVDATA card: not installed, %s; at the next start", why);
+    vTaskDelete(nullptr);
+  }
+  phase = Installing;
+  triesAt(cardSet.crc, true);
   uint32_t started = millis();
-  logNote("PANEL NAVDATA installing region=\"%s\" date=%s bytes=%u after %lu ms", cardSet.region, cardSet.airportsDate,
-          unsigned(size), (unsigned long)(started - bootAge));
+  logNote("PANEL NAVDATA installing region=\"%s\" date=%s bytes=%u, %lu ms after power-up", cardSet.region, cardSet.airportsDate,
+          unsigned(size), (unsigned long)started);
   bool ok = write(p, data, size);
   free(data);
   if (!ok) {
     phase = Failed;
+    vTaskDelay(pdMS_TO_TICKS(200));  // The flight display again, before the light.
+    darkWanted = false;
     logNote("PANEL NAVDATA install failed after %lu ms: the firmware's set until a start that installs it",
             (unsigned long)(millis() - started));
     vTaskDelete(nullptr);
   }
   triesClear();
   phase = Restarting;
+  vTaskDelay(pdMS_TO_TICKS(200));  // The page that says so, before the light.
+  darkWanted = false;
   logNote("PANEL NAVDATA installed in %lu ms: restarting", (unsigned long)(millis() - started));
   // The blackbox closes its session before the restart, as for USB disk.
   usbdisk::closing = true;
@@ -197,10 +232,10 @@ inline void fromCard() {
   }
   cardSet = h;
   Phase next = choose(h, installedValid ? &installed : nullptr);
-  if (next == Waiting && millis() > windowMs) next = Late;
+  if (next == Waiting && (millis() > windowMs || !onGround())) next = Late;
   logNote("PANEL NAVDATA card region=\"%s\" date=%s: %s", h.region, h.airportsDate,
           next == BadFile ? "not a whole set" : next == Same ? "installed" : next == Older ? "older than the set in use"
-          : next == Late ? "installs at the next start" : "to install on the ground");
+          : next == Late ? "installs at the next start" : "installing it now");
   phase = next;
   // Its stack in internal memory, not PSRAM: the flash's erase and write turn the caches off, and the
   // task that asks for them must still reach its stack then (an assert in cache_utils.c otherwise).

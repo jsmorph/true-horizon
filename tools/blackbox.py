@@ -268,6 +268,10 @@ def cmd_info(args):
     if times:
         print(f"  {stamp(min(times), offset)} to {stamp(max(times), offset)}, {(max(times) - min(times)) / 1e6:.1f} s")
     print("  " + ", ".join(f"{k} {v}" for k, v in sorted(reader.count.items())))
+    heard = {r["ICAO"] for n, r in records if n == "TRFC" and not r["Flg"] & 64}
+    if heard or any(n == "TRFS" for n, _ in records):
+        near = [r["Near"] for n, r in records if n == "TRFS" and r["Near"] == r["Near"]]
+        print(f"  {len(heard)} aircraft heard" + (f", the nearest {min(near):.1f} NM" if heard and near else ""))
     print()
     # Each event also has its line in the log, which tells it better; --all shows them too.
     # A long line was split into MSG records with the same time: put it back together.
@@ -561,7 +565,9 @@ def drive_report(path, trim, banners, span=None, carried=True):
             write_worst.append(r["WMax"])
         elif name == "ALRT":
             if r["Text"]:
-                if r["Text"] in banners:
+                if r["Text"] == "NEARBY TRAFFIC":
+                    pass  # Meant to come up on the road too, and no fault.
+                elif r["Text"] in banners:
                     alerts[r["Text"]] = alerts.get(r["Text"], 0) + 1
                 else:
                     other_alerts += 1
@@ -939,7 +945,7 @@ def cmd_crash(args):
 # type, then the fields in the order of the type's "#" line. And the log's own timeline as the flights
 # write theirs (tests/Flights.cpp note()), so tools/flightdiff.py sets what the panel did then beside
 # what it does now with the same inputs.
-REPLAYED = ("ATT", "IMU", "AIR", "GPS", "GPA", "ENV", "POD", "PANL", "EV", "ALRT", "MSG")
+REPLAYED = ("ATT", "IMU", "AIR", "GPS", "GPA", "ENV", "POD", "PANL", "EV", "ALRT", "MSG", "TRFC", "TRFN")
 
 
 def cmd_replay(args):

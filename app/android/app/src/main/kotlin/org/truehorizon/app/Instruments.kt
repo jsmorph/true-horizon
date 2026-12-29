@@ -40,6 +40,10 @@ import org.truehorizon.app.link.TurnFlag
 import org.truehorizon.app.link.TurnZone
 import org.truehorizon.app.link.Valid
 import org.truehorizon.app.link.Vertical
+import org.truehorizon.app.link.ClockFlag
+import org.truehorizon.app.link.Craft
+import org.truehorizon.app.link.CraftFlag
+import org.truehorizon.app.link.TrafficFlag
 import org.truehorizon.app.link.Words
 import org.truehorizon.app.link.WordsFlag
 import org.truehorizon.app.nat.Native
@@ -64,11 +68,11 @@ import kotlin.math.sqrt
 /** The panel's chips over the outside view (flightChips in its FlightScreen.h), as the Flight message's bits carry them. */
 internal object PanelChips {
     /** Top to bottom in the panel's order: the attitude's, the heading's, the position's, the terrain's, then the pilot's own choices. */
-    val BITS = intArrayOf(Chip.AttDisagree, Chip.HdgDisagree, Chip.HdgGps, Chip.HdgCompass, Chip.DeadReckoning, Chip.NoPosition,
+    val BITS = intArrayOf(Chip.AttDisagree, Chip.PanelAttitude, Chip.NoAttitudeBackup, Chip.HdgDisagree, Chip.HdgGps, Chip.HdgCompass, Chip.PanelCompass, Chip.DeadReckoning, Chip.NoPosition,
         Chip.GpsInterference, Chip.Driving, Chip.SimPaused, Chip.Sim, Chip.TerrainFail, Chip.TerrainNotAvailable, Chip.TerrainInhibit,
         Chip.LandingHere)
     /** The panel's words for each. */
-    val WORDS = arrayOf("ATT DISAGREE", "HDG DISAGREE", "HDG GPS", "HDG COMPASS", "DR", "NO POSITION",
+    val WORDS = arrayOf("ATT DISAGREE", "PANEL ATT", "NO ATT BACKUP", "HDG DISAGREE", "HDG GPS", "HDG COMPASS", "PANEL COMPASS", "DR", "NO POSITION",
         "GPS INTERFERENCE", "DRIVING", "SIM PAUSED", "SIM", "TERRAIN FAIL", "TERRAIN N/A", "TERRAIN INHIBIT", "LANDING HERE")
     /** In ice: a mode chosen, not a fault. The rest are amber. */
     const val CHOSEN = Chip.Driving or Chip.Sim or Chip.SimPaused or Chip.TerrainInhibit or Chip.LandingHere
@@ -77,6 +81,8 @@ internal object PanelChips {
      * list's, at the top left, each with how long it has been up (drawAlertList).
      */
     const val MODES = Chip.Driving or Chip.Sim or Chip.SimPaused
+    /** Those a tap ends, as on the panel. A fault goes only when it is put right. */
+    const val ENDED = Chip.Driving or Chip.TerrainInhibit or Chip.LandingHere
 }
 
 /**
@@ -105,6 +111,10 @@ class Instruments(private val stage: Stage, private val density: Float) {
         @Volatile var airspaceAskedFloor = ""
         /** When it was asked, on the system's running clock: a touch that found no map to answer it is let go. */
         @Volatile var airspaceAskedAt = 0L
+        /** The Traffic page was opened by a touch on this aircraft: it opens with that one chosen. 0: by the chip, and the nearest is. */
+        @Volatile var trafficAsked = 0L
+        /** One of the bar's nearest aerodromes was touched: Direct-to opens with it chosen. Empty: opened by its key. */
+        @Volatile var directAsked = ""
     }
     private val b get() = stage.batch
     private var d = 0f
@@ -144,8 +154,8 @@ class Instruments(private val stage: Stage, private val density: Float) {
     private var rollR = 0f
 
     // What a touch can do: boxes laid down as the frame is drawn, the last on top.
-    private val hitBox = FloatArray(4 * 48)
-    private val hitAct = IntArray(48)
+    private val hitBox = FloatArray(4 * 64)
+    private val hitAct = IntArray(64)
     private var hits = 0
     private var sheet = 0
     private var sheetAt = 0L          // Last touched: an open sheet closes after a few seconds untouched (SHEET_IDLE_MS).
@@ -379,6 +389,17 @@ class Instruments(private val stage: Stage, private val density: Float) {
         hit(x - reach, y - reach, w + 2 * reach, h + 2 * reach, action)
     }
 
+    /** The Menu key, as the panel's: three lines over the word. */
+    private fun menuKey() {
+        val x = 16 * d; val y = h - 58 * d; val kw = MENU_W * d; val kh = 48 * d
+        val down = pressed == A_MENU && Session.link.now() - pressedAt < 140
+        b.glass(x, y, kw, kh, 0f, if (down) KEY_DOWN else KEY, 4.5f)
+        edges(x, y, kw, kh, ALL)
+        for (i in -1..1) b.rect(x + kw / 2 - 11 * d, y + 18 * d + i * 6.5f * d - .8f * d, 22 * d, 1.6f * d, INK)
+        label("MENU", x + kw / 2, y + 38 * d, INK, Batch.CENTRE)
+        hit(x - 10 * d, y - 10 * d, kw + 20 * d, kh + 20 * d, A_MENU)
+    }
+
     // ---- The frame ---------------------------------------------------------------------------------
     fun draw(width: Float, own: Float, f: Flight, path: Path, eye: Eye, terrain: Terrain, have: Boolean, since: Int, attitude: Boolean, view: Boolean, placed: Boolean,
              bank: Float, pitch: Float, trueHeading: Float, night: Float) {
@@ -514,6 +535,9 @@ class Instruments(private val stage: Stage, private val density: Float) {
             b.clip(left, 54 * d, right - left, pathFoot - 54 * d)
             // Wherever the eye is placed, with ground drawn under it or not: the panel draws its path over a bare grid too.
             if (view || placed) pathAhead(f, path, eye, terrain)
+            // Other aircraft under the ladder and the box, as on the panel: what flies the aircraft is drawn over them.
+            b.clip(speedX + speedW + 6 * d, 54 * d, altX - speedX - speedW - 12 * d, navTop - 4 * d - 54 * d)
+            if (fresh && placed) traffic(f, eye)
             b.clip(cx - 168 * d, cy - rollR + 10 * d, 336 * d, rollR - 10 * d + 98 * d)
             ladder(eye, pitch, bank, trueHeading)
             b.unclip()
@@ -536,13 +560,16 @@ class Instruments(private val stage: Stage, private val density: Float) {
         headingStrip(f, fresh, nav.leg and Leg.Active != 0)
         heads(f, fresh)
         gpsChip(f, fresh)
+        trafficChip(fresh)
         shelf(f, fresh, attitude)
         modeChips(f, fresh)
         alertList(f, fresh)
         // The foot of the display is one bar of three cells: Menu, the nav bar, and Direct-to in the corner a
         // right thumb reaches. The flight director has no key and no switch: it shows whatever target is set.
+        clockW = FlightGeometry.clockWidth(fullW, d)
         navBar(f, fresh)
-        key(16 * d, h - 10 * d - 48 * d, MENU_W * d, 48 * d, "Menu", A_MENU, reach = 10 * d)
+        if (clockW > 0f) clock(fresh)
+        menuKey()
         directKey()
         mapInset(f, fresh, trueHeading, now, dt)
         // The panel's recorder has something to say: the same amber dot as on the panel's own Menu key.
@@ -652,7 +679,7 @@ class Instruments(private val stage: Stage, private val density: Float) {
             else -> "Loading the ground"
         }
         mid(word, words, mx, my + 36 * d, DIM, Batch.CENTRE)
-        key(16 * d, h - 10 * d - 48 * d, MENU_W * d, 48 * d, "Menu", A_MENU, reach = 10 * d)
+        menuKey()
         return true
     }
 
@@ -694,6 +721,11 @@ class Instruments(private val stage: Stage, private val density: Float) {
             if (have && !starting) attitudeFlag("ATTITUDE", "The panel has no attitude to show")
             return
         }
+        // GPS still knows the turn: its indicator stands where the caution would, and says that too (drawGpsTurn).
+        if (f.gpsTurnRate.isFinite() && f.gpsTurnBank.isFinite() && !starting && k.flags and (WordsFlag.ViewWaiting or WordsFlag.ViewAligning) == 0) {
+            gpsTurn(f)
+            return
+        }
         if (k.viewLine.isEmpty()) return
         val c = tone(k.viewTone, f)
         if (k.flags and (WordsFlag.ViewWaiting or WordsFlag.ViewAligning) != 0) {
@@ -720,6 +752,148 @@ class Instruments(private val stage: Stage, private val density: Float) {
         b.text(wordBig, line, cx, cy + wordBig.capHeight / 2, c, Batch.CENTRE, 2.6f * d)
         if (detail.isNotEmpty()) mid(word, detail, cx, cy + 43 * d, DIM, Batch.CENTRE)
     }
+
+    /**
+     * With no attitude, the turn GPS still knows, as the panel's (drawGpsTurn): a bar from the middle toward the turn,
+     * against marks at a standard-rate turn and at twice it, and in words which way and about what bank a coordinated turn
+     * like it has. It stands where the ATTITUDE caution would, so it says that there is no attitude too. No horizon and no
+     * pitch: GPS does not know them.
+     */
+    private fun gpsTurn(f: Flight) {
+        val tw = 330 * d; val th = 112 * d
+        val left = cx - tw / 2; val top = cy - 56 * d; val base = top + 64 * d
+        val per = 23 * d
+        b.rect(left, top, tw, th, SHEET_SOLID)
+        edges(left, top, tw, th, ALL, fade(WHITE, .38f))
+        label("NO ATTITUDE · GPS TURN", cx, top + 18 * d, AMBER, Batch.CENTRE)
+        for (r in GPS_TURN_MARKS) {
+            val std = abs(r) == 3
+            b.rect(cx + r * per - d, base - 12 * d, 2 * d, 24 * d, if (std) INK else DIM)
+            label(if (std) "STD" else "2x", cx + r * per, base - 20 * d, DIM, Batch.CENTRE)
+        }
+        val rate = f.gpsTurnRate.coerceIn(-6.8f, 6.8f)
+        val x = cx + rate * per
+        val way = if (rate < 0) -1f else 1f
+        if (abs(x - cx) > 6 * d) {
+            b.rect(min(cx, x - way * 8 * d), base - 6 * d, abs(x - way * 8 * d - cx), 12 * d, AMBER)
+            b.triangle(x + way * 3 * d, base, x - way * 9 * d, base - 11 * d, x - way * 9 * d, base + 11 * d, AMBER)
+        }
+        b.rect(cx - 1.5f * d, base - 18 * d, 3 * d, 36 * d, WHITE)
+        val bank = (abs(f.gpsTurnBank) / 5).roundToInt() * 5
+        val words = if (rate == 0f) "NOT TURNING" else (if (rate < 0) "TURNING LEFT" else "TURNING RIGHT") + if (bank > 0) " · ABOUT $bank° BANK" else ""
+        mid(word, words, cx, top + th - 16 * d, INK, Batch.CENTRE)
+    }
+
+    // ---- Other aircraft --------------------------------------------------------------------------------
+    /**
+     * The other aircraft on the outside view, where the eye would look for them, as the panel draws them
+     * (placeTrafficOnView, TrafficView.h): a diamond, for from here its way across the view is not its track; filled once it
+     * is near, amber when it comes too close, and fainter when it is far above or below. Beside the nearest few its call
+     * sign, then how far it is and its height against ours in hundreds of feet. The words stay to its right, so they do not
+     * jump about as the aircraft turns; only a nearer one's words put them out. A touch opens its card.
+     */
+    private fun traffic(f: Flight, eye: Eye) {
+        craftShown = 0
+        if (!Session.haveTraffic || f.placeSource != PlaceSource.Fix || f.valid and Valid.TrueHeading == 0) return
+        val t = Session.traffic
+        val age = AirTraffic.age(t)
+        val left = speedX + speedW + 6 * d; val right = altX - 6 * d
+        val lines = 8 * d; val off = 12 * d
+        val wide2 = word.width("19.9 NM  +99") + 9 * d
+        var named = 0
+        val count = min(t.count, t.craft.size)
+        // Those near our height first, then the rest, the nearest first in each, as the panel sends them.
+        for (pass in 0..1) for (i in 0 until count) {
+            if (craftShown == craftAt.size) break
+            val c = t.craft[i]
+            val level = AirTraffic.level(c)
+            if (level != (pass == 0) || !AirTraffic.has(c, CraftFlag.Placed) || !AirTraffic.has(c, CraftFlag.Airborne) || !c.relativeFt.isFinite()) continue
+            val north = (AirTraffic.latitude(c, age) - eye.latitude) * 60
+            val east = Geo.wrap180((AirTraffic.longitude(c, age) - eye.longitude).toFloat()) * 60 * cos(Math.toRadians(eye.latitude))
+            val nm = hypot(north, east).toFloat()
+            if (!(nm < 20f) || nm < .02f) continue
+            val bearing = Math.toDegrees(atan2(east, north)).toFloat()
+            if (!eye.direction(bearing, Math.toDegrees(atan(c.relativeFt / (nm * 6076.12f)).toDouble()).toFloat(), p, 0)) continue
+            val x = p[0]; val y = p[1]
+            if (x < left || x > right || y < 69 * d || y > navTop - 10 * d) continue
+            val at = craftShown++
+            craftAt[at] = i; craftX[at] = x; craftY[at] = y; craftLabel[at] = Float.NaN; craftIcao[at] = c.icao
+            craftSize[at] = if (AirTraffic.has(c, CraftFlag.Alerted)) 9 * d else (8 - 3 * nm / 20) * d
+            if (named >= if (level) 5 else 2) continue
+            val lx = x + off; val lw = max(word.width(craftName(c)), wide2)
+            var had = false
+            for (k in 0 until craftHad) had = had || craftWas[k] == c.icao
+            val margin = if (had) 0f else 6 * d
+            var clear = true
+            for (k in 0 until at) {
+                val ox = craftX[k]; val oy = craftY[k]; val ol = craftLabel[k]
+                if (ol.isFinite() && abs(lx - ol) < lw + margin && abs(y - oy) < 2 * lines + 13 * d + margin) clear = false
+                if (ox > lx - 6 * d - margin && ox < lx + lw + 6 * d + margin && abs(oy - y) < lines + 13 * d + margin) clear = false
+            }
+            if (clear) { craftLabel[at] = lx; named++ }
+        }
+        craftHad = 0
+        for (k in 0 until craftShown) if (craftLabel[k].isFinite()) craftWas[craftHad++] = craftIcao[k]
+        for (k in craftShown - 1 downTo 0) {  // The nearest last, over the rest.
+            val c = t.craft[craftAt[k]]
+            val x = craftX[k]; val y = craftY[k]
+            val level = AirTraffic.level(c)
+            val ink = AirTraffic.colour(c)
+            AirTraffic.symbol(b, x, y, craftSize[k], Float.NaN, AirTraffic.filled(c), ink, if (level) 1f else .56f, 1.5f * d)
+            hit(x - 24 * d, y - 24 * d, 48 * d, 48 * d, A_CRAFT + k)
+            val lx = craftLabel[k]
+            if (!lx.isFinite()) continue
+            val c1 = fade(ink, if (level) 1f else .69f)
+            haloed(craftName(c), lx, y - lines, c1)
+            // TRAFFIC's own line gives this one's distance and height: here they would lie across the wings as it is looked for.
+            if (c.icao == t.alertIcao) continue
+            val end = lx + haloed("${AirTraffic.miles(c.nm)} NM  ${AirTraffic.hundreds(c)}", lx, y + lines, c1)
+            AirTraffic.trendArrow(b, end + 5 * d, y + lines, AirTraffic.trend(c), c1, d)
+        }
+    }
+    private fun craftName(c: Craft) = c.call.ifEmpty { "Traffic" }
+    /** Words over the bare view, in a dark edge. */
+    private fun haloed(s: String, x: Float, y: Float, c: Int): Float {
+        // Eight copies round it: with four the edge had steps in its corners.
+        val edge = fade(NIGHT, .4f); val o = 1.1f * d; val q = .78f * d
+        mid(word, s, x - o, y, edge); mid(word, s, x + o, y, edge); mid(word, s, x, y - o, edge); mid(word, s, x, y + o, edge)
+        mid(word, s, x - q, y - q, edge); mid(word, s, x + q, y - q, edge); mid(word, s, x - q, y + q, edge); mid(word, s, x + q, y + q, edge)
+        return mid(word, s, x, y, c)
+    }
+    private var craftShown = 0
+    private val craftAt = IntArray(8); private val craftX = FloatArray(8); private val craftY = FloatArray(8)
+    private val craftSize = FloatArray(8); private val craftLabel = FloatArray(8); private val craftIcao = LongArray(8)
+    private var craftHad = 0; private val craftWas = LongArray(8)
+
+    /**
+     * How many aircraft are heard, at the foot of the view across from the GPS chip, as the panel's (drawTrafficChip):
+     * amber with TRAFFIC, and when a receiver that answered does no more. A touch opens the Traffic page.
+     */
+    private fun trafficChip(fresh: Boolean) {
+        trafficRight = Float.NaN
+        if (!fresh || !Session.haveTraffic) return
+        val t = Session.traffic
+        if (t.flags and TrafficFlag.Shown == 0 || (Session.haveWords && Session.words.flags and WordsFlag.Boot != 0)) return
+        val amber = t.chipTone == Tone.Amber
+        val count = t.flags and TrafficFlag.Count != 0
+        val nameW = labelWidth("TRAFFIC")
+        val countW = if (count) numSmall.width(chars, put(t.heard)) else 0f
+        var w = 8 * d + nameW + 9 * d
+        if (count) w += 6 * d + countW
+        if (t.chipWords.isNotEmpty()) w += 6 * d + labelWidth(t.chipWords)
+        val ch = 20 * d; val my = airY + 12 * d
+        val x = speedX + speedW + 8 * d; val y = my - ch / 2
+        trafficRight = x + w
+        b.rect(x, y, w, ch, fade(NIGHT, .75f))
+        edges(x, y, w, ch, ALL, if (amber) fade(AMBER, .62f) else fade(WHITE, .19f))
+        var at = x + 8 * d
+        label("TRAFFIC", at, my, if (amber) AMBER else DIM)
+        at += nameW
+        if (count) { midChars(numSmall, put(t.heard), at + 6 * d, my, INK); at += 6 * d + countW }
+        if (t.chipWords.isNotEmpty()) label(t.chipWords, at + 6 * d, my, if (amber) AMBER else DIM)
+        hit(x - 6 * d, y - 8 * d, w + 12 * d, ch + 12 * d, A_TRAFFIC)
+    }
+    private var trafficRight = Float.NaN   // Where the traffic chip ends this frame: the data line keeps right of it.
 
     // ---- Attitude --------------------------------------------------------------------------------------
     private fun ladder(eye: Eye, pitch: Float, bank: Float, heading: Float) {
@@ -857,14 +1031,15 @@ class Instruments(private val stage: Stage, private val density: Float) {
      * which is drawn later, over the path marker.
      */
     private fun aircraft() {
-        for (s in intArrayOf(-1, 1)) {
-            val x0 = cx + s * 26 * d; val x1 = cx + s * 74 * d
-            val left = min(x0, x1)
-            b.box(left - 4 * d, cy - 5.6f * d, 48 * d + 8 * d, 11.2f * d, 5 * d, fade(NIGHT, .42f), feather = 4 * d)
-            b.box(x0 - 5.6f * d, cy - 4 * d, 11.2f * d, 16 * d, 5 * d, fade(NIGHT, .42f), feather = 4 * d)
-            b.box(left, cy - 1.6f * d, 48 * d, 3.2f * d, 1.2f * d, INK)
-            b.box(x0 - 1.6f * d, cy - 1.6f * d, 3.2f * d, 10 * d, 1.2f * d, INK)
+        // The panel's (drawAircraftSymbol): two slim gold wings in a dark halo, each turning down toward the middle.
+        for (pass in 0..1) {
+            val lw = (if (pass == 0) 5f else 2.4f) * d; val c = if (pass == 0) fade(NIGHT, .6f) else GOLD
+            for (s in intArrayOf(-1, 1)) stroke3(cx + s * 74 * d, cy, cx + s * 33 * d, cy, cx + s * 26 * d, cy + 7 * d, lw, c)
         }
+    }
+    private fun stroke3(x0: Float, y0: Float, x1: Float, y1: Float, x2: Float, y2: Float, width: Float, c: Int) {
+        p[0] = x0; p[1] = y0; p[2] = x1; p[3] = y1; p[4] = x2; p[5] = y2
+        b.path(p, 3, width, c)
     }
 
     /**
@@ -875,7 +1050,7 @@ class Instruments(private val stage: Stage, private val density: Float) {
      */
     private fun noseDot() {
         b.circle(cx, cy, 4.3f * d, fade(NIGHT, .65f), feather = .8f * d)
-        b.circle(cx, cy, 2.4f * d, INK)
+        b.circle(cx, cy, 2.4f * d, GOLD)
     }
 
     private var heldShown = 0f; private var heldLast = 0f
@@ -1518,10 +1693,9 @@ class Instruments(private val stage: Stage, private val density: Float) {
      * view, a hairline round it and a faint light along its top edge. The view goes on behind it, out of focus.
      */
     private fun sheetGlass(x: Float, y: Float, sw: Float, sh: Float) {
-        val r = 10 * d
-        b.glass(x, y, sw, sh, r, SHEET, 4.5f)
-        b.box(x, y, sw, sh, r, SHEET_EDGE, hair())
-        b.rect(x + r, y, sw - 2 * r, hair(), SHEET_TOP)
+        // Square, as every sheet of the panel's is.
+        b.glass(x, y, sw, sh, 0f, SHEET, 4.5f)
+        edges(x, y, sw, sh, ALL, SHEET_EDGE)
     }
 
     /** Where the outside view ends at the foot: over the bar. */
@@ -1772,7 +1946,12 @@ class Instruments(private val stage: Stage, private val density: Float) {
         val numW = numSmall.width(chars, n); val w = numW + 3 * d + labelWidth("KT")
         val at = if (!pegged) px - numW / 2 else if (raw > px) px - 7 * d - w else px + 7 * d
         val half = numSmall.capHeight / 2 + d
-        val meets = FlightGeometry.touches(at - 2 * d, y - half, at + w + 2 * d, y + half, rateBox[0], rateBox[1], rateBox[2], rateBox[3])
+        // It gives way to the turn's rate, and to its bar when that reaches this far.
+        val rate = Session.flight.turnCueRate
+        val bar = if (rate.isFinite()) cx + turnReach(rate, stripPer, min(cx - x, x + sw - cx) * .91f) else cx
+        val meets = Session.flight.fdFlags and Fd.Escaping != 0 ||  // The escape's marker waits at the strip's end.
+            FlightGeometry.touches(at - 2 * d, y - half, at + w + 2 * d, y + half, rateBox[0], rateBox[1], rateBox[2], rateBox[3]) ||
+            (bar > cx && at < bar + 8 * d && at + w > cx) || (bar < cx && at + w > bar - 8 * d && at < cx)
         stripWindRoom = (stripWindRoom + (if (meets) -dtNow else dtNow) / .15f).coerceIn(0f, 1f)
         val a = ramp(windLit) * ((abs(px - cx) - 8 * d) / (12 * d)).coerceIn(0f, 1f) * stripWindRoom
         if (a <= 0f) return
@@ -2395,7 +2574,6 @@ class Instruments(private val stage: Stage, private val density: Float) {
         head(if (told) k.speedHead[0] else null, "SPD", speedX, speedW, y, hh, f, f.speedLit, A_SPEED, fresh)
         val hw = hdgHeadW()
         if (hw >= 30 * d) {
-            sheetGlass(stripLeft(), y, hw, hh)
             head(if (told) k.headingHead[0] else null, "HDG", stripLeft(), hw, y, hh, f, f.headingLit, A_HEADING, fresh)
         }
         head(if (told) k.altitudeHead[0] else null, "ALT", altX, altW, y, hh, f, f.altitudeLit, if (gliding()) A_GLIDE else A_ALT, fresh)
@@ -2404,7 +2582,6 @@ class Instruments(private val stage: Stage, private val density: Float) {
         // the heading box is itself the GPS track, nor before the panel has said. No tap.
         val t = if (told) k.trackHead[0] else null
         if (t != null && t.label.isNotEmpty() && trackHeadFits()) {
-            sheetGlass(stripRight() - hw, y, hw, hh)
             head(t, "TRK", stripRight() - hw, hw, y, hh, f, 0, 0, fresh, satellite = true)
         }
     }
@@ -2416,14 +2593,14 @@ class Instruments(private val stage: Stage, private val density: Float) {
         val open = action != 0 && sheet == action
         val down = action != 0 && pressed == action && now - pressedAt < 140
         // Under the finger it lightens; while its sheet is open, a line of ice light along its foot.
-        if (down) b.box(x + 2 * d, y + 2 * d, hw - 4 * d, hh - 4 * d, 8 * d, KEY_DOWN)
+        if (down) b.box(x + 2 * d, y + 2 * d, hw - 4 * d, hh - 4 * d, 0f, KEY_DOWN)
         // The panel's glow on a head whose target was just set there (drawHead): ice light that dies away.
         val glowing = when (action) { A_HEADING -> HeadGlow.Heading; A_SPEED -> HeadGlow.Speed; A_ALT, A_GLIDE -> HeadGlow.Altitude; else -> -1 }
         if (fresh && f.headGlow == glowing && f.headGlowAge != 65535) {
             val g = exp(-f.headGlowAge / 500f)
             if (g > .03f) {
-                b.box(x + 2 * d, y + 2 * d, hw - 4 * d, hh - 4 * d, 8 * d, fade(ICE, .22f * g))
-                b.box(x + 2 * d, y + 2 * d, hw - 4 * d, hh - 4 * d, 8 * d, fade(ICE, .7f * g), hair(), 3 * d * g)
+                b.box(x + 2 * d, y + 2 * d, hw - 4 * d, hh - 4 * d, 0f, fade(ICE, .22f * g))
+                b.box(x + 2 * d, y + 2 * d, hw - 4 * d, hh - 4 * d, 0f, fade(ICE, .7f * g), hair(), 3 * d * g)
             }
         }
         if (open) {
@@ -2472,10 +2649,12 @@ class Instruments(private val stage: Stage, private val density: Float) {
             return total
         }
         // Left of the GPS chip, which shares its row, as on the panel: the slip goes first when the line is full.
-        val room = (if (gpsLeft.isFinite()) gpsLeft - 8 * d else shelfX + shelfW) - shelfX
+        val from = if (trafficRight.isFinite()) trafficRight + 8 * d else shelfX
+        val room = (if (gpsLeft.isFinite()) gpsLeft - 8 * d else shelfX + shelfW) - from
         while (count > 1 && widthOf(count) > room - 32 * d) count--
         val width = widthOf(count)
-        var x = if (gpsLeft.isFinite()) shelfX + (room - width) / 2 else mx - width / 2
+        if (width > room - 28 * d) return
+        var x = if (gpsLeft.isFinite() || trafficRight.isFinite()) from + (room - width) / 2 else mx - width / 2
         b.box(x - 14 * d, my - 10 * d, width + 28 * d, 20 * d, 10 * d, fade(NIGHT, .62f), feather = 2 * d)
         for (i in 0 until count) {
             if (i > 0) { b.rect(x + 7 * d, my - d, 2 * d, 2 * d, FAINT); x += 16 * d }
@@ -2527,6 +2706,8 @@ class Instruments(private val stage: Stage, private val density: Float) {
             val tw = labelWidth(words) + 16 * d
             chipGlass(right - tw, y, tw, ICE)
             label(words, right - tw / 2, y + 10 * d, ICE, Batch.CENTRE)
+            // DRIVING ends with a tap, as on the panel: never left on in an aircraft unseen.
+            if (PanelChips.BITS[i] and PanelChips.ENDED != 0) hit(right - tw - 8 * d, y - 8 * d, tw + 16 * d, 36 * d, A_END_DRIVING)
             y += 24 * d
         }
     }
@@ -2537,8 +2718,8 @@ class Instruments(private val stage: Stage, private val density: Float) {
      * reckoning, a compass out) is read off. One flat panel, rows sharing hairlines, a bar of the row's colour at its
      * left: amber for a fault, ice for a mode the pilot chose. A row whose words are the banner's is left out while
      * the banner says them, and comes back, still timed from when it came, when the banner goes. A small key with a
-     * clock face at its head opens the log whatever is up, faint while nothing is. A tap on a row opens the log too:
-     * on the panel a mode's row ends the mode, which no command of the link does.
+     * clock face at its head opens the log whatever is up, faint while nothing is. A tap on a fault's row opens
+     * the log too; on a mode's it ends the mode, as on the panel.
      */
     private fun alertList(f: Flight, fresh: Boolean) {
         val x = stripLeft() + 8 * d; val y = LIST_Y * d
@@ -2584,10 +2765,11 @@ class Instruments(private val stage: Stage, private val density: Float) {
             if (e != null) midChars(numSmall, AlertLog.duration(now - e.onAt, chars, 0), lx + w - 10 * d, my, DIM, Batch.RIGHT)
             // Each row's touch is its height, and more above the first and below the last, as on the panel.
             val above = if (r == 0) 6 * d else 0f; val below = if (r == n - 1) 8 * d else 0f
-            hit(lx, ry - above, w + 8 * d, rowH + above + below, A_ALERT_LOG)
+            hit(lx, ry - above, w + 8 * d, rowH + above + below,
+                when (PanelChips.BITS[i]) { Chip.TerrainInhibit -> A_END_INHIBIT; Chip.LandingHere -> A_END_LANDING; else -> A_ALERT_LOG })
         }
     }
-    private val listRows = IntArray(16)
+    private val listRows = IntArray(20)
 
     /** A clock face with a hand turned back: the log. */
     private fun historyGlyph(x: Float, y: Float, c: Int) {
@@ -2776,20 +2958,31 @@ class Instruments(private val stage: Stage, private val density: Float) {
         val detail = if (Session.alert.serial == f.alertSerial) Session.alert.detail else ""
         val tw = max(wordBig.width(f.alertText), word.width(detail)) + 44 * d
         val bh = if (detail.isEmpty()) 40 * d else 54 * d
-        val y = min(cy + 104 * d, wordsFoot() - 6 * d - bh)
+        // Under it, what the panel offers there: the forced landing ahead, too low for the Emergency page; and in the
+        // simulator, flown into the ground, a new start.
+        val landing = Session.haveWords && Session.words.flags and WordsFlag.LandingOffer != 0
+        val crashed = f.state and State.Sim != 0 && Session.haveStatus && Session.status.settings and Setting.SimCrashed != 0
+        val offer = if (landing) "Landing here" else if (crashed) "Restart at 650 ft" else ""
+        val under = if (offer.isEmpty()) 0f else 44 * d
+        val y = min(cy + 104 * d, wordsFoot() - 6 * d - bh - under)
         val x = clearOfHeight(cx - tw / 2, tw, y, bh, f.alertSerial); val mx = x + tw / 2
         // A level above the ones this app knows is drawn as a warning: never as less than it is.
         val level = if (f.alertLevel > AlertLevel.Warning) AlertLevel.Warning else f.alertLevel
+        // Each level its own colour, as the panel's banners: red filled, an amber line, a line of ice.
         when (level) {
             AlertLevel.Warning -> { b.box(x - 10 * d, y - 10 * d, tw + 20 * d, bh + 20 * d, 16 * d, fade(RED, .35f), feather = 10 * d); b.box(x, y, tw, bh, 0f, RED) }
-            AlertLevel.Caution -> { b.box(x - 10 * d, y - 10 * d, tw + 20 * d, bh + 20 * d, 16 * d, fade(AMBER, .30f), feather = 10 * d); b.box(x, y, tw, bh, 0f, AMBER) }
-            else -> panel(x, y, tw, bh)
+            AlertLevel.Caution -> { b.box(x - 10 * d, y - 10 * d, tw + 20 * d, bh + 20 * d, 16 * d, fade(AMBER, .30f), feather = 10 * d); b.box(x, y, tw, bh, 0f, fade(NIGHT, .86f)); b.box(x, y, tw, bh, 0f, AMBER, 2 * d) }
+            else -> { b.box(x, y, tw, bh, 0f, fade(NIGHT, .86f)); b.box(x, y, tw, bh, 0f, ICE, hair()) }
         }
-        val ink = when (level) { AlertLevel.Warning -> WHITE; AlertLevel.Caution -> NIGHT; else -> INK }
+        val ink = when (level) { AlertLevel.Warning -> WHITE; AlertLevel.Caution -> AMBER; else -> ICE }
         val words = if (detail.isEmpty()) y + bh / 2 else y + 18 * d
         mid(wordBig, f.alertText, mx, words, ink, Batch.CENTRE)
-        if (detail.isNotEmpty()) mid(word, detail, mx, y + 39 * d, if (level == AlertLevel.Advisory) DIM else ink, Batch.CENTRE)
+        if (detail.isNotEmpty()) mid(word, detail, mx, y + 39 * d, if (level == AlertLevel.Caution) blend(AMBER, INK, .3f) else ink, Batch.CENTRE)
         cues(f, x, x + tw, words)
+        if (offer.isNotEmpty()) key(mx - 92 * d, y + bh + 6 * d, 184 * d, 38 * d, offer, if (landing) A_LAND_HERE else A_SIM_RESTART, INK, lit = true)
+        // Two taps put an advisory away, as on the panel; one on CHECK ALTIMETER opens the altimeter's card. A caution or a
+        // warning goes only when what it names is put right.
+        if (level == AlertLevel.Advisory) hit(x - 8 * d, y - 6 * d, tw + 16 * d, bh + 12 * d, A_ADVISORY)
     }
 
     private fun arrow(x: Float, y: Float, color: Int) {
@@ -2823,9 +3016,9 @@ class Instruments(private val stage: Stage, private val density: Float) {
     private fun navBar(f: Flight, fresh: Boolean) {
         val nav = Session.nav
         val k = Session.words
-        // Its own sheet, a gutter from the Menu key and from the Direct-to key. A touch in a gutter is the bar's.
-        val x = FlightGeometry.barLeft(d, MENU_W)
-        val bw = FlightGeometry.barWidth(fullW, d, MENU_W, DIRECT_W)
+        // Its own sheet, a gutter from the clock (the Menu key, without one) and from the Direct-to key. A touch in a gutter is the bar's.
+        val x = FlightGeometry.barLeft(d, MENU_W, clockW)
+        val bw = FlightGeometry.barWidth(fullW, d, MENU_W, DIRECT_W, clockW)
         val bh = 48 * d
         val y = h - 10 * d - bh
         panel(x, y, bw, bh)
@@ -2844,6 +3037,68 @@ class Instruments(private val stage: Stage, private val density: Float) {
             b.glass(cx - tw / 2, ly, tw, 26 * d, 5 * d, GLASS, 4.5f)
             mid(word, line, cx, ly + 13 * d, MAGENTA, Batch.CENTRE)
         } else if (fresh && Session.haveNav) airStrip(nav)
+    }
+
+    private var clockW = 0f
+    /**
+     * The clock beside the Menu key, as the panel's (drawClock): the pilot's timer, the time of day, the take-off with how
+     * long ago it was, and when what is flown ends with the time to go. The panel's four rows, on a phone's lower bar in
+     * two columns of two. The whole of it is the timer's key: a tap starts and stops it, two quick ones clear it. Between
+     * messages the seconds run on by the panel's clock. Dashes where there is nothing to give.
+     */
+    private fun clock(fresh: Boolean) {
+        val x = FlightGeometry.barLeft(d, MENU_W); val y = h - 58 * d; val cw = clockW * d; val bh = 48 * d
+        panel(x, y, cw, bh)
+        hit(x, h - 68 * d, cw, 68 * d, A_TIMER)
+        val k = Session.clock
+        val have = fresh && Session.haveClock
+        val gone = if (have && Session.link.clockKnown) (Session.link.panelNow() - k.panelMs).coerceIn(0L, 2000L) else 0L
+        val running = have && k.flags and ClockFlag.TimerRunning != 0
+        val flying = have && k.flags and ClockFlag.Flying != 0
+        val utc = if (have && k.flags and ClockFlag.Utc != 0) k.utc + (gone / 1000).toInt() else -1
+        // A narrow phone's has room for the timer and the time alone: when what is flown ends is in the bar beside it.
+        val narrow = clockW < FlightGeometry.CLOCK_W
+        val pad = 10 * d; val half = if (narrow) cw else cw / 2; val upper = y + 15 * d; val lower = y + 33.5f * d
+        if (!narrow) b.rect(x + half, y + 8 * d, max(1f, .8f * d), bh - 16 * d, RULE)
+        fun row(at: Int, my: Float, name: String) = label(name, x + at * half + pad, my)
+        fun right(at: Int) = x + (at + 1) * half - pad
+        fun none(at: Int, my: Float) = mid(numSmall, NONE, right(at), my, FAINT, Batch.RIGHT)
+        // A clock time, then a length of time at the column's right edge.
+        fun pair(at: Int, my: Float, seconds: Int, long: Long, tone: Int) {
+            val n = lengthOf((long / 1000).toInt())
+            val end = right(at) - max(numSmall.width(chars, n), numSmall.width("0:00")) - 7 * d
+            midChars(numSmall, n, right(at), my, tone, Batch.RIGHT)
+            if (utc >= 0) midChars(numSmall, hourMinute(seconds), end, my, INK, Batch.RIGHT) else mid(numSmall, NONE, end, my, FAINT, Batch.RIGHT)
+        }
+        val uc = if (narrow) 0 else 1; val uy = if (narrow) lower else upper
+        row(0, upper, "TIMER"); row(uc, uy, "UTC")
+        if (!narrow) { row(0, lower, "T/O"); row(1, lower, "ETA") }
+        if (!have) { none(0, upper); none(uc, uy); if (!narrow) { none(0, lower); none(1, lower) }; return }
+        val timer = k.timerMs + if (running) gone else 0L
+        midChars(numSmall, AlertLog.duration(timer, chars, 0), right(0), upper, if (running) ICE else if (timer > 0) INK else FAINT, Batch.RIGHT)
+        if (utc >= 0) midChars(numSmall, AlertLog.time(utc % 86400, 0L, chars, 0), right(uc), uy, INK, Batch.RIGHT) else none(uc, uy)
+        if (narrow) return
+        if (k.flags and ClockFlag.Takeoff != 0) {
+            val since = k.flightMs + if (flying) gone else 0L
+            pair(0, lower, utc - (since / 1000).toInt(), since, if (flying) INK else DIM)
+        } else none(0, lower)
+        if (k.toGoS.isFinite()) pair(1, lower, utc + k.toGoS.roundToInt(), (k.toGoS * 1000).toLong(), INK)
+        else if (k.flags and ClockFlag.Leg != 0) none(1, lower)
+        else label("N/A", right(1), lower, FAINT, Batch.RIGHT)
+    }
+    /** 3:48, or 1h02 from an hour on, as the panel writes a length of time beside a clock time; into `chars`; how many. */
+    private fun lengthOf(seconds: Int): Int {
+        if (seconds < 3600) return AlertLog.duration(seconds * 1000L, chars, 0)
+        val m = seconds / 60 % 60
+        var n = put(seconds / 3600, 0); chars[n++] = 'h'; chars[n++] = '0' + m / 10; chars[n++] = '0' + m % 10
+        return n
+    }
+    /** 14:56Z, into `chars`; how many. */
+    private fun hourMinute(seconds: Int): Int {
+        val s = ((seconds % 86400) + 86400) % 86400
+        val hh = s / 3600; val mm = s / 60 % 60
+        chars[0] = '0' + hh / 10; chars[1] = '0' + hh % 10; chars[2] = ':'; chars[3] = '0' + mm / 10; chars[4] = '0' + mm % 10; chars[5] = 'Z'
+        return 6
     }
 
     /** A label's width as [label] writes it. */
@@ -2936,8 +3191,9 @@ class Instruments(private val stage: Stage, private val density: Float) {
         val down = pressed == A_DIRECT && Session.link.now() - pressedAt < 140
         b.glass(x, y, kw, bh, 0f, if (down) KEY_DOWN else KEY, 4.5f)
         edges(x, y, kw, bh, ALL)
-        val mx = x + kw / 2 - d; val my = y + bh / 2
-        val k = 1.1f * d; val t = 1.7f * d
+        val mx = x + kw / 2 - d; val my = y + 18 * d
+        val k = d; val t = 1.6f * d
+        label("DIRECT", x + kw / 2, y + 38 * d, INK, Batch.CENTRE)
         b.line(mx - 8 * k, my - 9 * k, mx - 8 * k, my + 9 * k, t, MAGENTA)
         b.line(mx - 8 * k, my - 9 * k, mx - 3 * k, my - 9 * k, t, MAGENTA)
         b.line(mx - 8 * k, my + 9 * k, mx - 3 * k, my + 9 * k, t, MAGENTA)
@@ -2947,54 +3203,49 @@ class Instruments(private val stage: Stage, private val density: Float) {
         hit(x, y - 10 * d, kw + 16 * d, bh + 20 * d, A_DIRECT)
     }
 
-    // The nav bar is ruled in equal columns: five where the bar has the room, fewer on a narrow phone. (The panel's,
-    // narrower beside its clock, is in two halves with a leg and four columns without: FlightScreen.h, navSplit.) With nothing flown the nearest aerodromes take one each from the left and the GPS
-    // block the last (two when its words need them); a leg takes two fifths for the waypoint, the rest for its
-    // progress. Words keep BAR_PAD off a column's lines. Three baselines, 13 and 14 apart: a label's, the upper
-    // line's and the lower line's.
-    private val barLabel get() = 11.5f * d
-    private val barUpper get() = 24.5f * d
-    private val barLower get() = 38.5f * d
+    // The nav bar is ruled in equal columns with nothing flown, a nearest aerodrome to each (barColumns); a leg takes a
+    // little under half for the waypoint, as the panel's does, and the rest for its progress. Words keep BAR_PAD off a column's lines. Three baselines: a
+    // label's, the upper line's and the lower line's.
+    private val barLabel get() = 12f * d
+    private val barUpper get() = 27.5f * d
+    private val barLower get() = 42f * d
 
-    /** The figures' block of a nearest column, as wide as the widest it holds: 0.0 NM, or the arrow and 000°. */
-    private fun nearFiguresW(): Float = max(word.width("0.0") + 3 * d + tiny.width("NM") + 1.1f * d, 16 * d + prose.width("000°"))
-
-    /** How many columns the bar has: as many as hold a four-letter ident beside its figures, three to five. */
+    /** How many columns the bar has: as many as hold a nearest aerodrome's lower line, at most the four the panel sends. */
     private fun barColumns(bw: Float): Int {
-        val least = 2 * BAR_PAD * d + wordBig.width("CYYZ") + 8 * d + nearFiguresW()
-        return (bw / least).toInt().coerceIn(3, 5)
+        val least = 2 * BAR_PAD * d + 17 * d + word.width("00.0") + 3 * d + tiny.width("NM") + 9 * d + prose.width("000°")
+        return (bw / least).toInt().coerceIn(2, 4)
     }
 
     /**
      * The nearest aerodromes the panel sends, nearest first, one to a column, as on the panel (drawNearby): the ident
-     * large on the lower line at the column's left; flush to its right, the miles over the arrow turned to it and its
-     * bearing. NEAREST heads the first column, in the label's tone; GLIDE in green stands over the figures of any the
-     * glide model reaches.
+     * after the chart's mark on the upper line, with GLIDE in green at its right when the glide model reaches it; under
+     * it an arrow turned to it, the miles and its bearing. NEAREST heads the first column, in the label's tone. A touch on
+     * one opens Direct-to with it chosen.
      */
     private fun nearby(k: Words, f: Flight, x: Float, y: Float, column: Float, columns: Int) {
-        val figuresW = nearFiguresW()
         val pad = BAR_PAD * d
-        var labelEnd = x + pad
-        if (k.barLabel.isNotEmpty()) labelEnd += b.text(tiny, k.barLabel, labelEnd, y + barLabel, tone(k.barLabelTone, f), Batch.LEFT, 1.1f * d) + 8 * d
+        if (k.barLabel.isNotEmpty()) b.text(tiny, k.barLabel, x + pad, y + barLabel, tone(k.barLabelTone, f), Batch.LEFT, 1.1f * d)
         val glideW = tiny.width("GLIDE") + 4 * 1.1f * d
-        val nmW = tiny.width("NM") + 1.1f * d
         for (i in 0 until min(min(k.barNearCount, 4), columns)) {
             val a = k.barNear[i]
-            val left = x + i * column; val right = left + column - pad; val figures = right - figuresW
+            val left = x + i * column; val right = left + column - pad; val x0 = left + pad
+            hit(left, h - 68 * d, column, 68 * d, A_NEAR + i)
             if (i > 0) b.rect(left, y + barUpper - 10 * d, max(1f, .8f * d), barLower - barUpper + 11 * d, RULE)
-            if (a.glide != 0) {
-                val gx = max(right - glideW, labelEnd)
-                labelEnd = gx + b.text(tiny, "GLIDE", gx, y + barLabel, GREEN, Batch.LEFT, 1.1f * d) + 8 * d
-            }
-            // The ident in the bar's large face; a wide one steps down rather than run into its figures.
-            val ix = left + pad; val room = figures - 8 * d - ix
+            val glides = a.glide != 0
+            // The chart's mark for an aerodrome: a ring with a runway through it.
+            val my = y + barUpper - 5 * d
+            b.circle(x0 + 5 * d, my, 4.2f * d, DIM, 1.2f * d)
+            b.line(x0 + 5 * d, my - 6.5f * d, x0 + 5 * d, my + 6.5f * d, 1.4f * d, DIM)
+            // The ident in the bar's large face; a wide one steps down rather than run out of its column.
+            val ix = x0 + 17 * d; val room = right - ix - if (glides) glideW + 6 * d else 0f
             val face = if (wordBig.width(a.ident) <= room) wordBig else if (word.width(a.ident) <= room) word else tiny
             b.clip(ix, y, room, 48 * d)
-            b.text(face, a.ident, ix, y + barLower, if (i == 0) tone(k.barTitleTone, f) else INK)
+            b.text(face, a.ident, ix, y + barUpper, if (i == 0) tone(k.barTitleTone, f) else INK)
             b.unclip()
-            b.text(tiny, "NM", right, y + barUpper, DIM, Batch.RIGHT, 1.1f * d)
-            b.text(word, a.miles, right - nmW - 3 * d, y + barUpper, INK, Batch.RIGHT)
-            pointer(figures + 6 * d, y + barLower - prose.capHeight / 2, a.relative, INK)
+            if (glides) b.text(tiny, "GLIDE", right, y + barUpper, GREEN, Batch.RIGHT, 1.1f * d)
+            pointer(x0 + 5 * d, y + barLower - word.capHeight / 2, a.relative, INK)
+            val at = ix + b.text(word, a.miles, ix, y + barLower, INK)
+            b.text(tiny, "NM", at + 3 * d, y + barLower, DIM, Batch.LEFT, 1.1f * d)
             b.text(prose, a.bearing, right, y + barLower, DIM, Batch.RIGHT)
         }
     }
@@ -3014,7 +3265,7 @@ class Instruments(private val stage: Stage, private val density: Float) {
         val x0 = x + pad; val right = x + bw - pad
         val top = y + 14 * d; val foot = y + 33 * d
         val columns = barColumns(bw); val column = bw / columns
-        val split = x + bw * 2 / 5
+        val split = floor(x + bw * .48f)
         val title = tone(k.barTitleTone, f)
         when (k.barLeft) {
             BarLeft.MissedText -> { arrow(x0, top, title); wrapped(k.barText, x0 + 26 * d, right, top, foot); return }
@@ -3074,6 +3325,12 @@ class Instruments(private val stage: Stage, private val density: Float) {
                 b.text(tiny, k.barSideHead, to, y + barLabel, DIM, Batch.CENTRE, 1.1f * d)
                 b.text(word, k.barSide, to, y + barLower, side, Batch.CENTRE)
                 if (k.barThen.isNotEmpty()) b.text(prose, k.barThen, from, y + barLower, DIM)
+                else if (k.barDescent.isNotEmpty()) {
+                    // The descent to the aerodrome this leg ends at: when to begin it, or that it is late.
+                    b.clip(from, y + barLower - 14 * d, to - word.width(k.barSide) / 2 - 8 * d - from, 20 * d)
+                    b.text(prose, k.barDescent, from, y + barLower, tone(k.barDescentTone, f))
+                    b.unclip()
+                }
             }
             else -> {
                 // An approach: its head over its line, in the panel's tones (MINIMUMS in ice, as its banner).
@@ -3201,7 +3458,7 @@ class Instruments(private val stage: Stage, private val density: Float) {
         val mx = w - 8 * d
         if (map.shown > .002f)
             map.draw(b, d, mx, 8 * d, side, f, Session.nav, if (Session.haveWords) Session.words else null, fresh, heading,
-                word, tiny, prose, now) { x, y, ww, hh, a -> hit(x, y, ww, hh, a) }
+                word, tiny, prose, now, if (Session.haveTraffic) Session.traffic else null) { x, y, ww, hh, a -> hit(x, y, ww, hh, a) }
         val hx = w - 8 * d; val hy = 8 * d + side * .5f
         val tw = 16 * d; val th = 66 * d
         b.glass(hx - tw / 2, hy - th / 2, tw, th, tw / 2, if (held) KEY_DOWN else SHEET, 4f)
@@ -3977,9 +4234,40 @@ class Instruments(private val stage: Stage, private val density: Float) {
         when (action) {
             A_CLOSE -> { sheet = 0; return }
             A_MENU -> { sheet = 0; Session.open(Page.Menu) }
-            A_DIRECT -> { sheet = 0; Session.open(Page.DirectTo) }
+            A_DIRECT -> { sheet = 0; Gutters.directAsked = ""; Session.open(Page.DirectTo) }
+            in A_NEAR until A_NEAR + 4 -> { sheet = 0; Gutters.directAsked = Session.words.barNear[action - A_NEAR].ident; Session.open(Page.DirectTo) }
             A_GLIDE -> { sheet = 0; Session.open(Page.Emergency) }
             A_GPS -> { sheet = 0; Gutters.gpsAsked = true; Session.open(Page.Settings) }
+            A_TRAFFIC -> { sheet = 0; Gutters.trafficAsked = 0L; Session.open(Page.Traffic) }
+            in A_CRAFT until A_CRAFT + 8 -> {
+                sheet = 0
+                Gutters.trafficAsked = if (action - A_CRAFT < craftShown) craftIcao[action - A_CRAFT] else 0L
+                Session.open(Page.Traffic)
+            }
+            in MapInset.CRAFT until MapInset.CRAFT + MapInset.CRAFT_MOST -> { sheet = 0; Gutters.trafficAsked = map.craftIcao[action - MapInset.CRAFT]; Session.open(Page.Traffic) }
+            A_TIMER -> {
+                // The second of two quick taps clears it; the first has already started or stopped it, as on the panel.
+                val again = now - timerTapAt < DOUBLE_TAP_MS
+                timerTapAt = if (again) 0L else now
+                Session.send(Cmd.Timer, a = if (again) 1 else 0)
+                return
+            }
+            A_ADVISORY -> {
+                if (now - advisoryTapAt < DOUBLE_TAP_MS && advisoryTapped == f.alertSerial) {
+                    advisoryTapAt = 0L
+                    Session.send(Cmd.PutAway, a = 0, b = f.alertSerial)
+                    if (sheet == A_BARO) sheet = 0
+                } else {
+                    advisoryTapAt = now; advisoryTapped = f.alertSerial
+                    if (f.alertText == "CHECK ALTIMETER") openSheet(A_BARO, now)
+                }
+                return
+            }
+            A_LAND_HERE -> { Session.send(Cmd.LandHere); return }
+            A_SIM_RESTART -> { Session.send(Cmd.SimReset, a = 0); return }
+            A_END_INHIBIT -> { Session.send(Cmd.EndMode, a = Chip.TerrainInhibit); return }
+            A_END_LANDING -> { Session.send(Cmd.EndMode, a = Chip.LandingHere); return }
+            A_END_DRIVING -> { Session.send(Cmd.EndMode, a = Chip.Driving); return }
             A_AIRSPACE -> {
                 sheet = 0
                 Gutters.airspaceAskedName = Session.nav.airspaceName
@@ -4055,6 +4343,9 @@ class Instruments(private val stage: Stage, private val density: Float) {
         }
         Session.buzz()
     }
+
+    private var timerTapAt = 0L
+    private var advisoryTapAt = 0L; private var advisoryTapped = 0
 
     private companion object {
         /** Older than this, nothing from the message is shown as a reading. */
@@ -4145,6 +4436,23 @@ class Instruments(private val stage: Stage, private val density: Float) {
         const val A_LOG_NEWER = 34
         const val A_LOG_OLDER = 35
         const val A_LOG_CLOSE = 36
+        /** The traffic chip, and the aircraft on the view, by their place in craftIcao: the Traffic page. */
+        const val A_TRAFFIC = 37
+        const val A_CRAFT = 40
+        /** The clock: its timer. An advisory on the banner. What the banner offers, and the modes a tap ends. */
+        const val A_TIMER = 48
+        /** The bar's nearest aerodromes: Direct-to, on that one. */
+        const val A_NEAR = 70
+        const val A_ADVISORY = 49
+        const val A_LAND_HERE = 50
+        const val A_SIM_RESTART = 51
+        const val A_END_INHIBIT = 52
+        const val A_END_LANDING = 53
+        const val A_END_DRIVING = 54
+        /** Two taps this close are one double tap (doubleTapMs, PanelActions.h). */
+        const val DOUBLE_TAP_MS = 400L
+        const val NONE = "– –"
+        val GPS_TURN_MARKS = intArrayOf(-6, -3, 3, 6)
         /** The alert list's top, and its rows' height, in dp. */
         const val LIST_Y = 60f
         const val LIST_ROW = 22f

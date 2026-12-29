@@ -32,7 +32,7 @@ for log in "${logs[@]}"; do
   python3 tools/blackbox.py replay "$log" "$out/feeds" --name "$n" > /dev/null
   feeds+=("$out/feeds/$n.feed")
 done
-g++ -std=c++17 -O1 -w -I tests/host -I firmware/libraries/PodLink/src -o .build/Flights tests/Flights.cpp
+g++ -std=c++17 -O1 -w -I tests/host -I firmware/libraries/PodLink/src -I firmware/libraries/CabinV2/src -o .build/Flights tests/Flights.cpp
 status=0
 list="$(IFS=,; echo "${feeds[*]}")"
 .build/Flights "$terrain" "$out" - replay="$list" > "$out/replay.log" 2>&1 || status=$?

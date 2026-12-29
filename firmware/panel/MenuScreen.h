@@ -18,7 +18,7 @@ constexpr uint32_t menuMs = 8000;  // Untouched this long, it shuts.
 // touch that opened it, landing again, and taken as a new one it shut the menu at once.
 constexpr uint32_t menuGuardMs = 250;
 // The rows: what is flown, then the five cells. The cells, left to right.
-constexpr int menuFlyingY = 264, menuTileY = 336, menuTileW = W / 5, menuTileH = H - menuTileY;
+constexpr int menuFlyingY = dp(264), menuTileY = dp(336), menuTileW = W / 5, menuTileH = H - menuTileY;
 constexpr int menuMap = 0, menuApproach = 1, menuEmergency = 2, menuSimulator = 3, menuSettings = 4, menuTiles = 5;
 // The flying row's keys, from the right: the simulator's pause, End route. A cell's width, so their
 // edges stand on the cells' below.
@@ -61,7 +61,7 @@ void menuWords(int x, int y, int w, const char* s, uint16_t c) {
     return;
   }
   text(b13, x, y, first, c);
-  textFit(b13, x, y + 17, w, s + n + 1, c);
+  textFit(b13, x, y + dp(17), w, s + n + 1, c);
 }
 // One cell: its drawing, its name and what is behind it now. `flown` is what is being flown: in
 // magenta, with a line of it along the foot.
@@ -72,37 +72,37 @@ void menuTile(int i, Action action, const char* name, const char* words, uint16_
   if (!rowsVisible(y, y + menuTileH)) return;
   if (i) vline(x, y + 1, H);
   if (flown) fill(x + (i ? 1 : 0), H - 2, menuTileW - (i ? 1 : 0), 2, navInk);
-  icon(x + 32, y + 36, flown ? navInk : ink);
-  text(b20, x + 16, y + 90, name, ink);
-  menuWords(x + 16, y + 111, menuTileW - 28, words, wordsColour);
+  icon(x + dp(32), y + dp(36), flown ? navInk : ink);
+  text(b20, x + dp(16), y + dp(90), name, ink);
+  menuWords(x + dp(16), y + dp(111), menuTileW - dp(28), words, wordsColour);
 }
 // What is being flown, in the director's magenta: where to, how far, which way, how long.
 void menuFlying(const Shown& s) {
-  constexpr int y = menuFlyingY, x = 16;
+  constexpr int y = menuFlyingY, x = dp(16);
   const glide::Panel& g = *glide::panel;
   const NavNow& n = navNow;
   bool approach = approachFlown(), plan = leg.active && leg.planIndex >= 0;
   const char* head = g.active ? "GLIDING" : approach ? "FLYING THE APPROACH" : plan ? "FLYING THE PLAN" : leg.active ? "FLYING DIRECT" : "ROUTE";
-  int end = label(x, y + 23, head, leg.active ? navInk : dim);
-  if (approach) label(end + 10, y + 23, fmt("%s %s", flown.flyer.procedure.airport, flown.flyer.procedure.name), dim);
+  int end = label(x, y + dp(23), head, leg.active ? navInk : dim);
+  if (approach) label(end + dp(10), y + dp(23), fmt("%s %s", flown.flyer.procedure.airport, flown.flyer.procedure.name), dim);
   if (!leg.active) {
-    text(b15, x, y + 52, "No route", dim);
+    text(b15, x, y + dp(52), "No route", dim);
     return;
   }
-  end = text(k22, x, y + 54, leg.to.ident, navInk);
+  end = text(k22, x, y + dp(54), leg.to.ident, navInk);
   if (!n.valid || !isfinite(n.nm)) {
-    text(b13s, end + 14, y + 53, "WAITING FOR A POSITION", amber);
+    text(b13s, end + dp(14), y + dp(53), "WAITING FOR A POSITION", amber);
     return;
   }
-  end = text(k19, end + 16, y + 54, fmt("%.1f NM", n.nm), navInk);
-  if (isfinite(n.bearing)) end = text(k19, end + 14, y + 54, fmt("%s" DEG "%s", heading3(north.shown(n.bearing)), north.suffix()), navInk);
+  end = text(k19, end + dp(16), y + dp(54), fmt("%.1f NM", n.nm), navInk);
+  if (isfinite(n.bearing)) end = text(k19, end + dp(14), y + dp(54), fmt("%s" DEG "%s", heading3(north.shown(n.bearing)), north.suffix()), navInk);
   if (g.active && isfinite(g.spareFt)) {
     bool reaches = g.spareFt >= 0;
-    text(k19, end + 14, y + 54, fmt("%s FT %s", thousands(labs(lroundf(g.spareFt))), reaches ? "TO SPARE" : "SHORT"), reaches ? good : amber);
+    text(k19, end + dp(14), y + dp(54), fmt("%s FT %s", thousands(labs(lroundf(g.spareFt))), reaches ? "TO SPARE" : "SHORT"), reaches ? good : amber);
   } else if (isfinite(n.eteMin) && !n.passed) {
     char duration[12];
     formatDuration(duration, sizeof(duration), n.eteMin);
-    text(k19, end + 14, y + 54, fmt("ETE %s", duration), navInk);
+    text(k19, end + dp(14), y + dp(54), fmt("ETE %s", duration), navInk);
   }
 }
 void drawMenu() {
@@ -115,13 +115,15 @@ void drawMenu() {
   // The flight goes on between the head and the rows, dimmed: still there, plainly not what the
   // finger is on. The head and the rows are plates of the night: nothing reads through them.
   veil(0, headH, W, menuFlyingY - headH, night);
+  // Opened under a warning (giveWayToWarning, PanelActions.h): it stands over the dimmed flight, whole.
+  if (alerts.text && alerts.level == PanelAlerts::Warning) drawAlerts(headH + dp(16));
   if (rowsVisible(0, headH)) {
     fill(0, 0, W, headH, menuPlate);
     PositionWords p = positionWords(s);
     pageHead("MENU", live ? p.line : fmt("%s " DOT " SIMULATOR%s", p.line, paused ? " PAUSED" : ""), CloseMenu, closeX,
              p.lineColour);
   } else
-    target(closeX - 2, 0, closeW + 2, headH + 6, CloseMenu);
+    target(closeX - 2, 0, closeW + 2, headH + dp(6), CloseMenu);
 
   bool rows = rowsVisible(menuFlyingY, H);
   if (rows) {
@@ -141,8 +143,8 @@ void drawMenu() {
       }
       vline(x, y + 1, menuTileY);
       uint16_t c = style == Danger ? night : style == Selected ? ice : ink;
-      textMid(b15s, x + menuKeyW / 2, y + (under ? 30 : 36), name, c, Centre);
-      if (under) label(x + menuKeyW / 2, y + 54, under, style == Danger ? night : dim, Centre, 1);
+      textMid(b15s, x + menuKeyW / 2, y + (under ? dp(30) : dp(36)), name, c, Centre);
+      if (under) label(x + menuKeyW / 2, y + dp(54), under, style == Danger ? night : dim, Centre, 1);
     }
     target(x, y, menuKeyW, menuTileY - y, action);
     right = x;
@@ -172,7 +174,7 @@ void drawMenu() {
   }
   // The simulator: what it is doing while it flies the display.
   menuTile(menuSimulator, OpenSimulator, "Simulator", live ? "Fly the panel on the bench" : simStateWords(), live ? dim : simStateColour(), false,
-           [](int x, int y, uint16_t c) { iconPlay(x + 4, y, c, 1.9f); });
+           [](int x, int y, uint16_t c) { iconPlay(x + dp(4), y, c, 1.9f); });
   // The recorder has something to say, as the amber dot on the Menu key said.
   menuTile(menuSettings, OpenSettings, "Settings", blackbox::attention ? "The recorder needs a look" : "Aircraft, systems, recorder",
            blackbox::attention ? amber : dim, false, [](int x, int y, uint16_t c) { iconGear(x, y, c, 1.5f); });

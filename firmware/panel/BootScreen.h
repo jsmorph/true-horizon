@@ -179,25 +179,25 @@ void evaluateStartup(uint32_t now) {
 // segment for each of the nine systems.
 void drawBootStatus() {
   constexpr int x0 = navLeft + navPad, right = navLeft + navWidth - navPad;
-  constexpr int segment = 14, gap = 4, total = checkCount * segment + (checkCount - 1) * gap;
+  constexpr int segment = dp(14), gap = dp(4), total = checkCount * segment + (checkCount - 1) * gap;
   int done = 0;
   for (const Check& c : checks) done += c.state >= Passed;
   bool trouble = bootReadyAt && bootColour != good;
   if (!bootReadyAt)
-    iconWorking(x0 + 7, barUpperBase + 1, ice, frameNow);
+    iconWorking(x0 + dp(7), barUpperBase + 1, ice, frameNow);
   else if (trouble)
-    iconCaution(x0 + 7, barUpperBase + 1, amber);
+    iconCaution(x0 + dp(7), barUpperBase + 1, amber);
   else
-    iconCheck(x0 + 7, barUpperBase + 1, good);
-  text(b15s, x0 + 26, barUpperBase, bootHeadline, bootColour, Left, 1.5f);
+    iconCheck(x0 + dp(7), barUpperBase + 1, good);
+  text(b15s, x0 + dp(26), barUpperBase, bootHeadline, bootColour, Left, 1.5f);
   // The hint in the room left of the checks: a size down when it is longer, then cut with three dots, never sliced
   // through a letter (the nav panel beside the clock is 480 px).
   {
-    int room = right - total - 16 - (x0 + 26);
+    int room = right - total - dp(16) - (x0 + dp(26));
     if (textWidth(b13, bootHint) <= room)
-      text(b13, x0 + 26, barLowerBase, bootHint, dim);
+      text(b13, x0 + dp(26), barLowerBase, bootHint, dim);
     else
-      textFit(b12, x0 + 26, barLowerBase, room, bootHint, dim);
+      textFit(b12, x0 + dp(26), barLowerBase, room, bootHint, dim);
   }
   int sx = right - total;
   label(sx, barUpperBase, trouble ? "TAP FOR DETAILS" : "SYSTEMS", trouble ? amber : dim);
@@ -205,17 +205,17 @@ void drawBootStatus() {
   for (int i = 0; i < checkCount; i++) {
     int x = sx + i * (segment + gap);
     switch (checks[i].state) {
-      case Pending: rounded(x, barLowerBase - 7, segment, 4, 2, white, 4); break;
+      case Pending: rounded(x, barLowerBase - dp(7), segment, dp(4), 2, white, 4); break;
       case Working:
       case Acquiring: {
         // A slow pulse: this one is being worked on.
         unsigned phase = (frameNow / 40 + i * 5) % 32;
-        rounded(x, barLowerBase - 7, segment, 4, 2, ice, 10 + (phase < 16 ? phase : 31 - phase));
+        rounded(x, barLowerBase - dp(7), segment, dp(4), 2, ice, 10 + (phase < 16 ? phase : 31 - phase));
         break;
       }
-      case Passed: rounded(x, barLowerBase - 7, segment, 4, 2, ink, 26); break;
-      case Attention: rounded(x, barLowerBase - 7, segment, 4, 2, amber); break;
-      case Failed: rounded(x, barLowerBase - 7, segment, 4, 2, danger); break;
+      case Passed: rounded(x, barLowerBase - dp(7), segment, dp(4), 2, ink, 26); break;
+      case Attention: rounded(x, barLowerBase - dp(7), segment, dp(4), 2, amber); break;
+      case Failed: rounded(x, barLowerBase - dp(7), segment, dp(4), 2, danger); break;
     }
   }
 }

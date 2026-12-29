@@ -243,6 +243,14 @@ int main() {
   const uint8_t busy[8] = {3, 0, 0, 0, 0, 0, 0x61, 0xde};
   assert(!setup.take(busy, 0x61, 0xdc));
 
+  // Proves SNS-201.
+  // A barometer that repeats itself is no barometer, until its reading moves again.
+  PressureRepeat repeat;
+  for (unsigned i = 0; i < 400; i++) assert(!repeat.add(6400000 + i / 5));  // Five times running is only quiet.
+  for (unsigned i = 0; i < PressureRepeat::stuck; i++) assert(!repeat.add(6500000));
+  for (unsigned i = 0; i < 100; i++) assert(repeat.add(6500000));
+  assert(!repeat.add(6500001));
+
   // Proves SNS-081.
   PoseHistory poses;
   poses.add(0xfffffff0u, {});
@@ -951,13 +959,14 @@ int main() {
       // The level follows from the kind: a warning acts, a caution warns, an advisory tells.
       using L = PanelAlerts::Level;
       assert(a.level == (a.kind == AlertSpec::Instruction || a.kind == AlertSpec::Urgent ? L::Warning
-                         : a.kind == AlertSpec::Call                                     ? L::Advisory
+                         : a.kind == AlertSpec::Call || a.kind == AlertSpec::Silent      ? L::Advisory
                                                                                          : L::Caution));
       // Proves ALR-016.
       // Proves part of ALR-020.
       // Told once, a notice leaves a mark that lasts; an advisory is said once.
       assert(a.kind != AlertSpec::Notice || (a.once && a.after));
       assert(a.kind != AlertSpec::Call || a.once);
+      bool silent = a.kind == AlertSpec::Silent;
       // Proves ALR-054, ALR-055, ALR-070, ALR-076, ALR-079, ALR-084, ALR-089, ALR-097.
       // Proves ALR-153.
       // Proves ALR-011, ALR-030, ALR-032, ALR-178, ALR-034, ALR-036, ALR-038, ALR-040.
@@ -968,8 +977,10 @@ int main() {
       // A phrase, between a fifth of a second and three; saying each word of the banner, its abbreviations
       // in full. A height is said as its number.
       const voice::Clip* clip = voice::find(a.text);
-      assert(clip && clip->samples > voice::rate / 5 && clip->samples < voice::rate * 3);
-      if (!strstr(a.text, " FT")) {
+      // Proves ALR-220.
+      // One that is only shown has no phrase to say.
+      assert(silent ? !clip : clip && clip->samples > voice::rate / 5 && clip->samples < voice::rate * 3);
+      if (!silent && !strstr(a.text, " FT")) {
         std::string spoken = clip->spoken;
         for (char& c : spoken) c = char(tolower((unsigned char)c));
         std::string words = a.text;
@@ -1007,12 +1018,13 @@ int main() {
                           : a.kind == AlertSpec::Urgent    ? "Warning"
                           : a.kind == AlertSpec::Notice    ? "Caution, notice"
                           : a.kind == AlertSpec::Call      ? "Advisory"
+                          : silent                         ? "Advisory"
                                                            : "Caution";
       if (cell(row, 1) != level) printf("FAIL %s: the page gives its level as %s\n", a.text, cell(row, 1).c_str());
       assert(cell(row, 1) == level);
       // The row's Said is the phrase as the voice says it, a height's number and a phrase said twice
       // included, and ", once" where the code says it once.
-      std::string said = std::string("\"") + clip->spoken + "\"" + (a.once ? ", once" : "");
+      std::string said = silent ? "Not said" : std::string("\"") + clip->spoken + "\"" + (a.once ? ", once" : "");
       if (!strcmp(a.text, "PULL UP")) {
         // One banner, the phrase of its cause (PanelAlerts::spoken): the row gives each, as the voice says it.
         for (const char* key : {"PULL UP", "TERRAIN PULL UP", "OBSTACLE PULL UP"}) {
@@ -1033,6 +1045,7 @@ int main() {
     // once in its phrase and repeated.
     int saidTwice = 0;
     for (const AlertSpec& a : alertSpecs) {
+      if (a.kind == AlertSpec::Silent) continue;
       std::string spoken = voice::find(a.text)->spoken, word = a.text;
       for (char& c : spoken) c = char(tolower((unsigned char)c));
       for (char& c : word) c = char(tolower((unsigned char)c));
@@ -1081,7 +1094,9 @@ int main() {
   // The phrases a banner is said in that are not its own text (PanelAlerts::spoken): each has a clip, under
   // 3 s like the rest. And the clips are the ones the header's checksum was taken of, which the panel checks
   // itself against (the terrain alerting's self-test).
-  for (const char* key : {"TERRAIN PULL UP", "OBSTACLE PULL UP"}) {
+  for (const char* key : {"TERRAIN PULL UP", "OBSTACLE PULL UP", "CLOCK 1", "CLOCK 2", "CLOCK 3", "CLOCK 4", "CLOCK 5", "CLOCK 6", "CLOCK 7",
+                          "CLOCK 8", "CLOCK 9", "CLOCK 10", "CLOCK 11", "CLOCK 12", "TRAFFIC HIGH", "TRAFFIC LOW", "TRAFFIC LEVEL",
+                          "MILES 0", "MILES 1", "MILES 2", "MILES 3", "MILES 4", "MILES 5", "MILES 6"}) {
     const voice::Clip* clip = voice::find(key);
     assert(clip && clip->samples > voice::rate / 5 && clip->samples < voice::rate * 3);
     assert(!alertSpec(key));  // Never a banner.
@@ -1190,6 +1205,20 @@ int main() {
     said = step("PULL UP", L::Warning);
     assert(said && !strcmp(said, "PULL UP") && cut);
     playing = false;
+    // Proves ALR-212.
+    // Another aircraft under the same TRAFFIC: said once the phrase playing is over, however soon after the last.
+    t += 20000;
+    assert(!step(nullptr, L::None));
+    assert(v.update("TRAFFIC", L::Caution, false, t, cut, false, false, 1));
+    playing = true;
+    t += 500;
+    assert(!v.update("TRAFFIC", L::Caution, true, t, cut, false, false, 1));
+    assert(!v.update("TRAFFIC", L::Caution, true, t, cut, false, false, 2) && !cut);
+    playing = false;
+    t += 1000;
+    assert(v.update("TRAFFIC", L::Caution, false, t, cut, false, false, 2));
+    t += 1000;
+    assert(!v.update("TRAFFIC", L::Caution, false, t, cut, false, false, 2));
     // Proves ALR-105, ALR-106.
     // Height calls are said once each, and a new call takes over from the one before.
     t += 20000;
@@ -1283,6 +1312,21 @@ int main() {
     f.take(block(4310, 2).data(), t += 2000);
     f.take(block(4310, 2).data(), t += 2000);
     assert(f.state(t) == BoardPower::Charged);
+    // Proves part of ALR-208.
+    // Nearly down: three readings in a row on the cell under 3.65 V, 10 s apart as the cabin unit v2 takes them.
+    BoardPower d;
+    uint32_t at = t;
+    auto low = [&](uint16_t mv, uint8_t charger) {
+      d.take(block(mv, charger).data(), at += 10000);
+      return d.runningLow;
+    };
+    assert(!low(3640, 3) && !low(3640, 3) && !low(3660, 3));  // A reading back over the line starts it afresh.
+    assert(!low(3640, 3) && !low(3640, 3) && low(3640, 3));
+    assert(low(3700, 3) && low(3790, 3) && low(3810, 3) && low(3790, 3));  // Not over for one good reading.
+    assert(low(3810, 3) && !low(3810, 3));
+    assert(!low(3500, 1) && !low(3500, 1) && !low(3500, 1));  // Flat, but charging.
+    assert(!low(3600, 3) && !low(3600, 3) && low(3600, 3));
+    assert(low(3600, 1) && !low(3620, 1));  // USB plugged in.
     // A gap in the readings: the next block is taken at once.
     f.take(block(4000, 1).data(), t += BoardPower::staleMs);
     assert(f.state(t) == BoardPower::Charging);

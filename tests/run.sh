@@ -30,9 +30,9 @@ elif command -v clang++ >/dev/null; then cxx=(clang++)
 else cxx=(python3 -m ziglang c++)
 fi
 flags=(-std=c++17 -O1 -UNDEBUG -Wall -Wno-unused-function
-       -I "$root/tests/host" -I "$root/firmware/libraries/PodLink/src" ${coverage[@]+"${coverage[@]}"})
+       -I "$root/tests/host" -I "$root/firmware/libraries/PodLink/src" -I "$root/firmware/libraries/CabinV2/src" ${coverage[@]+"${coverage[@]}"})
 cd "$root"
-for name in InstrumentChecks AhrsChecks MagChecks CompassChecks HeadingChecks NavDataChecks GuidanceChecks TawsConformance SimValidation ApproachChecks AirspaceChecks RenderScreens PhoneLinkChecks QrChecks GroundChecks PodChecks; do
+for name in InstrumentChecks AhrsChecks MagChecks CompassChecks HeadingChecks NavDataChecks GuidanceChecks TawsConformance SimValidation ApproachChecks AirspaceChecks RenderScreens PhoneLinkChecks QrChecks GroundChecks PodChecks CabinV2Checks; do
   "${cxx[@]}" "${flags[@]}" -o "$out/$name" "tests/$name.cpp"
   if [ "$name" = AirspaceChecks ]; then
     # Relative paths: the store reader, like the panel's, takes a path of under 128 characters.
@@ -47,6 +47,10 @@ for name in InstrumentChecks AhrsChecks MagChecks CompassChecks HeadingChecks Na
     "$out/$name"
   fi
 done
+# The same screens and presses as the bench build has them, a bare panel with no sensors, in a folder of its own for its recording.
+mkdir -p "$out/bench"
+"${cxx[@]}" "${flags[@]}" -DTH_CABIN2=0 -o "$out/bench/RenderScreens" tests/RenderScreens.cpp
+"$out/bench/RenderScreens"
 # The terrain store's checksums, between the tool that writes them and the reader the panel has: a small
 # store written as before the sums and read; sealed by tools/terrain.py and read again, every sum checked and
 # every kind of damage found; and the damage that leaves, which the tool's own `verify` must refuse.
@@ -84,11 +88,11 @@ done
 flights=(dep-bfi dep-goaround dep-mode3 dep-slow dep-engine dep-baro pae-touch-go bfi-rnav-14r pae-low-slow
          pae-sink-rate pae-go-around pae-high-fast class-b direct-past map-turn abn-gps-final abn-pitot-climb
          abn-static-desc abn-link-final abn-laser-final abn-baro-300 abn-baro-cold abn-baro-hot abn-baro-drift
-         abn-baro-gps abn-engine-flat sys-baro sys-glide sys-map sys-mute sys-jump ups-director ups-stall-off ups-spiral ups-inverted ups-secondary std- pattern-kawo
+         abn-baro-gps abn-engine-flat sys-warnend sys-baro sys-glide sys-map sys-mute sys-jump ups-director ups-stall-off ups-spiral ups-inverted ups-secondary std- pattern-kawo
          xwind-kawo xwind-hdg pae-step-early wind-shear pae-circle cov-sea-rnp-arcs cov-pae-dme-arc cov-inverted cov-vertical
          cov-att-disagree cov-terrain-fail cov-fd-revert ups-nose-high ups-knife-edge abn-att-climb abn-jam-final flt-)
 "${cxx[@]}" -std=c++17 -O1 -UNDEBUG -w -I "$root/tests/host" -I "$root/firmware/libraries/PodLink/src" \
-  ${coverage[@]+"${coverage[@]}"} -o "$out/Flights" tests/Flights.cpp
+  -I "$root/firmware/libraries/CabinV2/src" ${coverage[@]+"${coverage[@]}"} -o "$out/Flights" tests/Flights.cpp
 rm -rf "$out/ci-timeline" "$out/ci-timeline-alone"
 "$out/Flights" web/data/terrain.bin - - "only=$(IFS=,; echo "${flights[*]}")" timeline="$out/ci-timeline" \
   > "$out/flights-ci.log" 2>&1 || {

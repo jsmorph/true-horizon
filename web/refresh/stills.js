@@ -1,5 +1,5 @@
 // The showcase page's stills: the panel's WebAssembly build flown without a browser, each
-// picture saved as an 800 x 480 PNG. The scenes are the page's tour (index.html), so a picture
+// picture saved as an 1024 x 600 PNG. The scenes are the page's tour (index.html), so a picture
 // shows what a visitor sees. web/build.py --refresh runs it.
 //   node web/refresh/stills.js <panel.wasm> <region (region.py)> <airspace.bin or -> <out folder> <shot,shot,...> [approaches.bin]
 // Shots: display director towers airspace engine valley pullup approach (the Seattle region);
@@ -7,7 +7,7 @@
 const fs = require("fs"), zlib = require("zlib"), path = require("path");
 const TrueHorizon = require("../site/runtime.js");
 const [wasmFile, regionFile, airspaceFile, outDir, wanted, approachFile] = process.argv.slice(2);
-const W = 800, H = 480;
+const W = 1024, H = 600;
 const ID = { live: 100, page: 101, tab: 102, booting: 103, director: 106, alertLevel: 112, bank: 113, pitch: 114,
   list: 115, profile: 116, menu: 117, gliding: 118, approach: 119, approachFeet: 120, missed: 122, lat: 130, lon: 131, feet: 132, heading: 133, speed: 134,
   power: 135, ground: 136, impact: 137, leg: 139, legLat: 140, legLon: 141 };
@@ -118,6 +118,7 @@ async function boot() {
     console.log("saved", name, "page", p.get(ID.page), "alert", JSON.stringify(sim.text(0)), "feet", Math.round(p.get(ID.feet)),
       "kt", Math.round(p.get(ID.speed)), "hdg", Math.round(p.get(ID.heading)));
   };
+  sim.cmd('o', 0);  // No other aircraft, but where a scene asks for one.
   sim.fly(7);  // Power-on.
   return sim;
 }
@@ -147,9 +148,9 @@ const shots = {
     s.hold = { to: KBFI, alt: 1400 };
     s.cmd("T", 1);
     s.fly(.5, s.hold);
-    s.tap(160, 22);  // The heading set, at the strip's left: its sheet.
+    s.tap(205, 28);  // The heading set, at the strip's left: its sheet.
     s.fly(.5, s.hold);
-    s.tap(632, 140);  // Follow leg.
+    s.tap(804, 469);  // Follow leg.
     s.fly(5, s.hold);
     s.save("director");
   },
@@ -159,6 +160,25 @@ const shots = {
     s.cmd("F");
     s.fly(9, { heading: 88, alt: 700 });
     s.save("obstacle");
+  },
+  // One aircraft coming nearly head on, 300 ft above: the box that tells of it, then the caution as it closes.
+  async traffic() {
+    const s = await boot();
+    s.at(47.60, -122.50, 3500, 350);
+    s.cmd("F");
+    s.hold = { heading: 350, alt: 3500 };
+    s.fly(12, s.hold);
+    s.cmd("o", 2);
+    s.fly(12, s.hold);
+    s.save("traffic-near");
+    s.fly(90, s.hold, () => s.text(0) === "TRAFFIC");
+    s.fly(8, s.hold);
+    s.save("traffic");
+    s.cmd("o", 1);
+    s.fly(3, s.hold);
+    s.cmd("N");
+    s.fly(4, s.hold);
+    s.save("traffic-map");
   },
   async airspace() {
     const s = await boot();
@@ -181,7 +201,7 @@ const shots = {
     s.cmd("E");
     s.fly(4, s.hold);
     s.save("emergency");
-    s.tap(540, 156);  // The first field.
+    s.tap(691, 195);  // The first field.
     const glide = () => s.p.get(ID.leg) ? { to: [s.p.get(ID.legLat), s.p.get(ID.legLon)], speed: 88, power: 0 } : s.hold;
     s.fly(9, glide);
     s.save("gliding");
@@ -227,7 +247,7 @@ const shots = {
     s.cmd("R", 12);
     s.fly(2.5, s.hold);
     s.save("descent");
-    s.tap(78, 446);  // Fly, at the foot of the rail.
+    s.tap(100, 558);  // Fly, at the foot of the rail.
     let said = "", clock = 0;
     const flown = () => {
       const to = s.p.get(ID.leg) ? [s.p.get(ID.legLat), s.p.get(ID.legLon)] : null, alt = s.p.get(ID.approachFeet);
@@ -271,36 +291,36 @@ const shots = {
     s.cmd("F");
     s.hold = { heading, alt: feet };
     s.fly(12, s.hold);
-    s.tap(50, 42);  // SPD, at the head of its tape.
+    s.tap(64, 52);  // SPD, at the head of its tape.
     s.fly(.6, s.hold);
-    s.tap(275, 89);  // Current: the speed flown now.
+    s.tap(352, 111);  // Current: the speed flown now.
     s.fly(.6, s.hold);
-    s.tap(50, 42);
+    s.tap(64, 52);
     s.fly(.6, s.hold);
-    for (let i = 0; i < 12; i++) { s.tap(157, 255); s.fly(.1, s.hold); }  // -, a knot each.
+    for (let i = 0; i < 12; i++) { s.tap(181, 357); s.fly(.1, s.hold); }  // -, a knot each.
     s.fly(.5, s.hold);
     s.save("set-speed");
-    s.tap(50, 42);
+    s.tap(64, 52);
     s.fly(.4, s.hold);
-    s.tap(160, 22);  // HDG, at the strip's left.
+    s.tap(205, 28);  // HDG, at the strip's left.
     s.fly(.6, s.hold);
-    s.tap(540, 140);  // Hold: the heading flown now.
+    s.tap(658, 469);  // Direct: the bearing of the waypoint.
     s.fly(.6, s.hold);
-    s.tap(160, 22);
+    s.tap(205, 28);
     s.fly(.6, s.hold);
-    for (let i = 0; i < 10; i++) { s.tap(560, 88); s.fly(.1, s.hold); }  // +, a degree each.
+    for (let i = 0; i < 10; i++) { s.tap(730, 405); s.fly(.1, s.hold); }  // +, a degree each.
     s.fly(.5, s.hold);
     s.save("set-heading");
-    s.tap(160, 22);
+    s.tap(205, 28);
     s.fly(.4, s.hold);
-    s.tap(745, 42);  // ALT, at the head of its tape.
+    s.tap(954, 52);  // ALT, at the head of its tape.
     s.fly(.6, s.hold);
-    s.tap(525, 87);  // +1,000: set, and the sheet shuts.
+    s.tap(747, 120);  // +1,000: set, and the sheet shuts.
     s.fly(.6, s.hold);
-    s.tap(745, 42);
+    s.tap(954, 52);
     s.fly(.8, s.hold);
     s.save("set-altitude");
-    s.tap(745, 42);
+    s.tap(954, 52);
     // The climb at the sheet's 500 ft/min, then the turn to the heading set.
     const climb = turn => () => ({ heading: heading + turn, alt: s.p.get(ID.feet) + 200 });
     s.fly(+(process.env.CLIMB || 12), climb(0));

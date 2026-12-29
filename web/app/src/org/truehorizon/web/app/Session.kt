@@ -4,6 +4,7 @@
 package org.truehorizon.app
 
 import org.truehorizon.app.link.AlertDetail
+import org.truehorizon.app.link.Clock
 import org.truehorizon.app.link.Flight
 import org.truehorizon.app.link.Glide
 import org.truehorizon.app.link.LinkState
@@ -11,11 +12,12 @@ import org.truehorizon.app.link.Nav
 import org.truehorizon.app.link.PanelLink
 import org.truehorizon.app.link.Procedure
 import org.truehorizon.app.link.Status
+import org.truehorizon.app.link.Traffic
 import org.truehorizon.app.link.Words
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-enum class Page { Flight, Menu, DirectTo, Map, Approaches, Emergency, Settings, Pair }
+enum class Page { Flight, Menu, DirectTo, Map, Approaches, Emergency, Traffic, Settings, Pair }
 
 enum class Source { None, Panel }
 
@@ -34,6 +36,10 @@ object Session {
     val procedure = Procedure()
     val words = Words()
     var haveWords = false; private set
+    val traffic = Traffic()
+    var haveTraffic = false; private set
+    val clock = Clock()
+    var haveClock = false; private set
     var haveFlight = false; private set
     var haveNav = false; private set
     var haveGlide = false; private set
@@ -61,13 +67,14 @@ object Session {
     /** Told when a key would open one of the app's own pages, which are Android's and not on the page. */
     var onAppPage: ((Page) -> Unit)? = null
 
-    private val scratch = ByteBuffer.allocate(1024).order(ByteOrder.LITTLE_ENDIAN)
+    private val scratch = ByteBuffer.allocate(1500).order(ByteOrder.LITTLE_ENDIAN)
     private var seenFlight = 0; private var seenNav = 0; private var seenGlide = 0
     private var seenStatus = 0; private var seenAlert = 0; private var seenProcedure = 0; private var seenWords = 0
+    private var seenTraffic = 0; private var seenClock = 0
 
     /** Talks to the panel beside it, paired with `secret` (the panel's pairing code). */
     fun connect(secret: ByteArray) {
-        haveFlight = false; haveNav = false; haveStatus = false; haveWords = false; haveGlide = false
+        haveFlight = false; haveNav = false; haveStatus = false; haveWords = false; haveGlide = false; haveTraffic = false; haveClock = false
         starts++
         source = Source.Panel
         link.start(secret)
@@ -106,5 +113,7 @@ object Session {
         seenAlert = take(link.alert, seenAlert) { alert.read(it, 0) }
         seenProcedure = take(link.procedure, seenProcedure) { procedure.read(it, 0) }
         seenWords = take(link.words, seenWords) { words.read(it, 0); haveWords = true }
+        seenTraffic = take(link.traffic, seenTraffic) { traffic.read(it, 0); haveTraffic = true }
+        seenClock = take(link.times, seenClock) { clock.read(it, 0); haveClock = true }
     }
 }

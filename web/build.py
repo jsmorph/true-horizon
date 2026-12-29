@@ -47,6 +47,9 @@ APP_WEB = os.path.join(WEB, "app")
 FILAMENT = "1.81.1"
 FILAMENT_URL = f"https://github.com/google/filament/releases/download/v{FILAMENT}/filament-v{FILAMENT}-web.tgz"
 FILAMENT_SHA256 = "84509ea546c22deac239efd0af929db9c9881dc00923890a8efdd02c9044813d"
+# Which panel the pages show (firmware/panel/Board.h): the cabin unit v2, 1024 x 600. site/runtime.js, both pages and
+# refresh/stills.js hold the same size.
+PANEL = ["-I", os.path.join(ROOT, "firmware", "libraries", "CabinV2", "src")]
 SECRET = os.path.join(ROOT, "firmware", "libraries", "PodLink", "src", "PodLinkSecret.h")
 PAGES_PROJECT = "true-horizon"
 SITE_URL = "https://true.aero"  # The Pages project's custom domain; https://true-horizon.pages.dev serves the same.
@@ -86,7 +89,7 @@ def zig(flags):
 def compile_program(check):
     os.makedirs(BUILD, exist_ok=True)
     source = os.path.join(WEB, "WebPanel.cpp")
-    common = ["-std=c++17", "-Wall", "-Wno-unused-function",
+    common = ["-std=c++17", "-Wall", "-Wno-unused-function", *PANEL,
               "-I", os.path.join(ROOT, "tests", "host"), "-I", os.path.join(ROOT, "firmware", "libraries", "PodLink", "src")]
     if check:
         exe = os.path.join(BUILD, "WebPanelCheck" + (".exe" if os.name == "nt" else ""))

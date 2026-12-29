@@ -109,6 +109,7 @@ jobs:
             python3 tools/version.py --stamp
             arduino-cli compile --profile "$board" --build-path ".build/$board" "firmware/$board"
           done
+          arduino-cli compile --profile check --build-path .build/cabin-v2-check firmware/cabin-v2-check
 
   android:
     needs: verify
