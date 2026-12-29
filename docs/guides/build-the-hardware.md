@@ -6,7 +6,7 @@ The system has two units: the **cabin unit**, a 5-inch touch panel with its own 
 
 **MK0** is the breadboard pod below. **MK1** puts the same modules in a printed test box. [MK1-B](../../hardware/pod-mk1b/README.md) is the removable window prototype. The [MK2 Camera flight pod](../../hardware/pod-mk2/README.md) adds a camera to MK1-B’s separate sensor boards and keeps the same LiPo. The [MK3 Final flight pod](../../hardware/pod-mk3/README.md) is a wireframe pending MK2 tests. Both flight pods are unbuilt.
 
-The cabin unit goes by version. **v0** was the bare panel, **v1** is the printed open tray this guide uses, and **v2** is a closed case with every cabin sensor inside, designed and not yet printed. [Hardware designs](../../hardware/README.md)
+The cabin unit goes by version. **v0** was the bare panel, **v1** is the printed open tray this guide uses, and **v2** is a 7-inch panel in a closed case with every cabin sensor and its power bank inside, with [a build guide of its own](../../hardware/cabin-unit-v2/BUILD.md). [Hardware designs](../../hardware/README.md)
 
 ## Parts
 

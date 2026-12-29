@@ -5,14 +5,14 @@
 //
 //   const run = await TrueHorizon.start(bytes, { files, log });
 //   run.panel       the program's exports (start, tick, touch, set, get, ...)
-//   run.pixels()    the frame, 800 x 480 RGBA, as a view into the program's memory
+//   run.pixels()    the frame, 1024 x 600 RGBA, as a view into the program's memory
 //   run.hand(bytes, panel.regionBuffer, panel.regionReady)   copy a file into the program and announce it
 //   run.text(n)     a string the program holds (panel.text)
 //   run.files       the panel's SD card: { "approach/approaches.bin": Uint8Array, ... }, read through WASI
 //   run.missing     WASI calls the program imports that this file does not provide (each answers ENOSYS)
 (function (root) {
   "use strict";
-  const W = 800, H = 480;
+  const W = 1024, H = 600;
   const EBADF = 8, ENOENT = 44, ENOSYS = 52, ESPIPE = 70;
 
   // The panel's card: files under /sdcard (preopened as descriptor 3), read as the firmware reads them.

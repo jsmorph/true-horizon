@@ -22,7 +22,7 @@ A touch is answered in the frame after it. The glass is read between the bands o
 
 ## The 7-inch build
 
-The cabin unit v2's display, 1024 × 600, 1.6 times the pixels (`TH_PANEL7=2`, `firmware/panel/Panel7.h`). Measured on an Elecrow CrowPanel Advanced 7-inch in the simulator over Toronto on 2026-12-24, with nothing paired and no cabin sensors, card or sound. Only this flat region was measured. It has not flown. The cabin unit v2 is this panel: its own build has run on the bare board, not yet with its sensors.
+The cabin unit v2's display, 1024 × 600, 1.6 times the pixels (`TH_PANEL7=2`, `firmware/panel/Panel7.h`). Measured on an Elecrow CrowPanel Advanced 7-inch in the simulator over Toronto on 2026-12-24, with nothing paired and no cabin sensors, card or sound. Only this flat region was measured. It has not flown. The cabin unit v2 is this panel. Built, with its sensors, receivers, card and sound, and standing still on a desk, it drew the flight display about 32 times a second on 2026-12-29. That is a lighter picture than flight over terrain, so it does not replace the figures below.
 
 | Page | One core drawing, as the 5-inch does | Both cores | Both, with the pod's and phone's radios on |
 | --- | --- | --- | --- |

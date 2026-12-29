@@ -3,12 +3,12 @@
 <h1 align="center">True Horizon</h1>
 
 <p align="center"><b>An open-source standby flight display for light aircraft.</b><br>
-A five-inch panel, a wireless sensor pod and an Android companion.</p>
+A seven-inch panel, a wireless sensor pod and an Android companion.</p>
 
 <h3 align="center"><a href="https://true.aero/#fly">Fly the simulator at true.aero</a></h3>
 
 <p align="center">The browser runs the panel firmware through WebAssembly.<br>
-Explore seven scenarios around Seattle, from an engine failure to an approach at Boeing Field.</p>
+Explore eight scenarios around Seattle, from an engine failure to an approach at Boeing Field.</p>
 
 <p align="center">
 <a href="#get-started">Get started</a> ·
@@ -107,13 +107,14 @@ A pilot directs the work and uses artificial intelligence to write software. [Ho
 
 | Part | State |
 | --- | --- |
-| Panel firmware (ESP32-P4, 5-inch CrowPanel) | Runs on the bench and on the road with live cabin and pod sensors. |
+| Panel firmware (ESP32-P4, 7-inch and 5-inch CrowPanel) | Runs on the bench and on the road. The 5-inch build has run with live cabin and pod sensors, the 7-inch build with its cabin sensors only: no pod is paired with it yet. |
 | Sensor pod MK0 (breadboard) and MK1 (printed box) | Built. Static pressure, airspeed and laser height over Wi-Fi. |
 | [MK1-B window pod](hardware/pod-mk1b/README.md) and [breakout build](hardware/breakout-build/README.md) | Revised full-length slide fits. [Bench firmware](firmware/pod-mk1b/README.md) tested on the bare controller. Sensors still unwired. |
 | [MK2 Camera flight pod](hardware/pod-mk2/README.md) | Wing tie-down concept using MK1-B’s separate boards and 3000 mAh battery, plus a forward camera. CAD fit checked. Unbuilt. |
 | [MK3 Final flight pod](hardware/pod-mk3/README.md) | Wireframe only. The circuit board and body will follow MK2 testing. |
-| Cabin case v1 (open tray) | Printed and in use. |
-| Cabin case v2 (closed) | Fit checked in a computer-aided design model. Not printed. |
+| [Cabin unit v2](hardware/cabin-unit-v2/README.md) (7-inch, closed case, slide-in power bank) | Built and in use on the bench and on the road. |
+| Cabin case v1 (5-inch, open tray) | Built, replaced by v2. |
+| Traffic from other aircraft’s ADS-B | On trial in the v2 unit. The caution has been flown only in the simulator. |
 | Android app ([app/android](app/android/README.md)) | Builds and runs. A real phone paired with a panel and took its stream on the bench. Everything else is measured on emulators. |
 | Radio navigation and landing aids | Not built. [radio navigation](docs/systems/navigation/radio-navigation.md) |
 | In the air | **Not flown.** |
@@ -141,7 +142,7 @@ The [customization guide](docs/guides/make-it-yours.md) covers three kinds of ch
 
 Two units, built from parts you can buy, in printed cases.
 
-- **Cabin unit:** the 5-inch touchscreen and its ESP32-P4, with the attitude sensor, cabin barometer, GPS, light sensor and speaker.
+- **Cabin unit:** the 7-inch touchscreen and its ESP32-P4, with a gyro and accelerometer, compass, cabin barometer, GPS, ADS-B receiver, speaker and a slide-in power bank.
 - **Sensor pod:** an ESP32 with a static-pressure sensor, a pitot airspeed sensor and a laser rangefinder, linked to the panel by radio and powered on its own.
 
 [Hardware](hardware/README.md) lists every pod mark and cabin version with its state. [Parts](hardware/parts.md) lists working components and candidates. [Build the hardware](docs/guides/build-the-hardware.md) is the wiring and assembly. The showcase has [the photographs and renders](https://true.aero/#hardware).
