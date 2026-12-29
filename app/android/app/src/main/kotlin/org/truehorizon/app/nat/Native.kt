@@ -74,6 +74,10 @@ object Native {
 
     external fun search(query: String, havePosition: Boolean, latitude: Double, longitude: Double): String
     external fun nearest(latitude: Double, longitude: Double, most: Int): String
+    /** The panel's Nearest list: the kinds are bits, 1 shl the kind of place. */
+    external fun nearestOf(latitude: Double, longitude: Double, kinds: Int, most: Int): String
+    /** What the panel's card says of a place: lines of a name, a tab and a value. The first has no name: it stands under the ident. */
+    external fun placeFacts(kind: Int, ident: String, name: String, latitude: Double, longitude: Double, elevationFt: Int): String
     external fun airportsIn(south: Double, west: Double, north: Double, east: Double, minRunway: Int, most: Int): String
     external fun navdataDate(): String
     external fun approaches(ident: String): String

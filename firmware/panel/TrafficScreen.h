@@ -149,20 +149,27 @@ void trafficPlot(int cx, int cy, int radius, const TrafficTarget& t) {
   trafficSymbol(x, y, dp(7.f), way, t.near || t.alerted, trafficColour(t));
   label(cx, cy + radius + dp(13), fmt("%d NM", rings[ring]), faint, Centre);
 }
-// How near it will come, both going on as they are now. "" when that cannot be said.
-const char* passWords(const traffic::Aircraft& a, const TrafficTarget& t, uint16_t& colour) {
+// How near it will come, both going on as they are now. The phone is sent the same (PhoneLink.h).
+enum class Pass : uint8_t { Unknown, Keeping, Away, Late, Coming };
+Pass passOf(const traffic::Aircraft& a, const TrafficTarget& t, float& nm, float& seconds) {
   const Shown& s = shown;
-  colour = dim;
-  if (!a.airborne || !a.hasTrack || !a.hasSpeed || !isfinite(t.nm) || !s.gs || (!s.trk && s.gsKt >= 5)) return "";
+  if (!a.airborne || !a.hasTrack || !a.hasSpeed || !isfinite(t.nm) || !s.gs || (!s.trk && s.gsKt >= 5)) return Pass::Unknown;
   const float rad = .0174532925f, ourKt = s.trk ? s.gsKt : 0, ourWay = s.trk ? s.track * rad : 0;
   traffic::Encounter e{t.nm * cosf(t.bearing * rad), t.nm * sinf(t.bearing * rad), a.speedKt * cosf(a.trackDeg * rad) - ourKt * cosf(ourWay),
                        a.speedKt * sinf(a.trackDeg * rad) - ourKt * sinf(ourWay)};
+  if (!traffic::closest(e, nm, seconds)) return Pass::Keeping;
+  return seconds <= 0 ? Pass::Away : seconds > 1200 ? Pass::Late : Pass::Coming;
+}
+const char* passWords(const traffic::Aircraft& a, const TrafficTarget& t, uint16_t& colour) {
   float nm, seconds;
-  if (!traffic::closest(e, nm, seconds)) return "Keeping its distance";
-  if (seconds <= 0) return "Going away";
-  if (seconds > 1200) return "Passes in over 20 min";
-  colour = ink;
-  return fmt("Passes %s NM away, in %s", milesText(nm), durationText(uint32_t(seconds) * 1000));
+  colour = dim;
+  switch (passOf(a, t, nm, seconds)) {
+    case Pass::Keeping: return "Keeping its distance";
+    case Pass::Away: return "Going away";
+    case Pass::Late: return "Passes in over 20 min";
+    case Pass::Coming: colour = ink; return fmt("Passes %s NM away, in %s", milesText(nm), durationText(uint32_t(seconds) * 1000));
+    default: return "";
+  }
 }
 void trafficCard() {
   constexpr int l = directInk0, r = directInk1, top = headH, keysY = H - dp(52), split = directSplit + dp(136);

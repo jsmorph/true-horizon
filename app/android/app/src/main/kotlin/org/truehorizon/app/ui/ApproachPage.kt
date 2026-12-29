@@ -215,7 +215,7 @@ private fun Brief(state: ApproachState, airport: ApproachList, modifier: Modifie
             // The fix has the panel's own name for it, whole; its cell is the wider for it, and the runway's stays under the path's.
             FactRow {
                 FactCell("Final approach fix", c.finalFix, Modifier.weight(1.5f), c.finalFixFt?.let { feet(it.toFloat()) } ?: "", first = true)
-                FactCell("Touchdown zone", c.tdzeFt?.let { feet(it.toFloat()) } ?: "", Modifier.weight(1.1f))
+                FactCell("Touchdown", c.tdzeFt?.let { feet(it.toFloat()) } ?: "", Modifier.weight(1.1f))
                 FactCell("Runway", c.runway, Modifier.weight(1f), c.runwayFt?.let { feet(it.toFloat()) } ?: "")
             }
             if (c.joins.isNotEmpty()) Row(Modifier.fillMaxWidth().lines(bottom = true), verticalAlignment = Alignment.CenterVertically) {

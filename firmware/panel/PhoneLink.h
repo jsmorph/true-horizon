@@ -162,6 +162,8 @@ struct Messages {
   wire::AlertDetail alert;
   wire::Procedure procedure;
   wire::Words words;
+  wire::Traffic traffic;
+  wire::Clock clock;
   Stamps stamps;
   uint32_t capturedAt;
   bool sim;  // The simulator's attitude is the frame's: there is no sensor to read between frames.
@@ -306,7 +308,9 @@ inline void fillFlight(wire::Flight& f, Stamps& at, uint32_t now) {
             (is(chips.terrain, "TERRAIN FAIL") ? Chip::TerrainFail : 0) | (is(chips.terrain, "TERRAIN N/A") ? Chip::TerrainNotAvailable : 0) |
             (is(chips.heading, "HDG DISAGREE") ? Chip::HdgDisagree : 0) | (is(chips.heading, "HDG GPS") ? Chip::HdgGps : 0) |
             (is(chips.heading, "HDG COMPASS") ? Chip::HdgCompass : 0) | (chips.inhibit ? Chip::TerrainInhibit : 0) |
-            (chips.landing ? Chip::LandingHere : 0) | (chips.driving ? Chip::Driving : 0);
+            (chips.landing ? Chip::LandingHere : 0) | (chips.driving ? Chip::Driving : 0) |
+            (is(chips.attitudeSource, "PANEL ATT") ? Chip::PanelAttitude : 0) |
+            (is(chips.attitudeSource, "NO ATT BACKUP") ? Chip::NoAttitudeBackup : 0) | (chips.compassSource ? Chip::PanelCompass : 0);
   bool advised = gpsAltitudeCheck.advising() && gpsAltitudeCheck.suggested;
   f.state = (s.sim ? State::Sim : 0) | (s.sim && paused ? State::Paused : 0) | (booting ? State::Booting | State::WaitingAltitude : 0) |
             (k.flying ? State::Flying : 0) | (terrain::warning ? State::TerrainWarning : 0) | (s.laserExpected ? State::LaserExpected : 0) |
@@ -466,6 +470,8 @@ inline void fillFlight(wire::Flight& f, Stamps& at, uint32_t now) {
   f.boxUpset = unit(boxCue.upset);
   f.boxLit = unit(boxCue.lock.lit);
   f.boxNear = unit(boxCue.nearness());
+  f.gpsTurnRate = !gpsTurn.known() ? NAN : gpsTurn.turning() ? gpsTurn.rateDps : 0;
+  f.gpsTurnBank = gpsTurn.known() ? gpsTurn.bankDeg : NAN;
   f.tunnelRightM = tunnel.latM;
   f.tunnelAboveM = tunnel.vertM;
 
@@ -554,6 +560,9 @@ inline void fillNav(wire::Nav& n, uint32_t now) {
     put(n.plan[i].ident, plan.points[i].ident);
     n.plan[i].latitude = e7(plan.points[i].latitude);
     n.plan[i].longitude = e7(plan.points[i].longitude);
+    n.plan[i].kind = plan.points[i].kind;
+    n.plan[i].legNm10 = uint16_t(lroundf(fminf(6553, plan.legNm(i)) * 10));
+    put(n.plan[i].name, plan.points[i].name);
   }
   n.nearestNm = n.nearestBearing = n.nearestGlideFt = NAN;
   if (nearest.known) {
@@ -820,13 +829,14 @@ inline void putHead(wire::Head& out, const HeadWords& h) {
 inline void putChipSince(wire::Words& w, const FlightChips& c) {
   using namespace wire;
   static const struct {
-    uint16_t bit;
+    uint32_t bit;
     const char* words;
   } named[] = {{Chip::AttDisagree, "ATT DISAGREE"}, {Chip::DeadReckoning, "DR"}, {Chip::NoPosition, "NO POSITION"},
                {Chip::GpsInterference, "GPS INTERFERENCE"}, {Chip::TerrainFail, "TERRAIN FAIL"},
                {Chip::TerrainNotAvailable, "TERRAIN N/A"}, {Chip::HdgDisagree, "HDG DISAGREE"}, {Chip::HdgGps, "HDG GPS"},
-               {Chip::HdgCompass, "HDG COMPASS"}, {Chip::TerrainInhibit, "TERRAIN INHIBIT"}, {Chip::LandingHere, "LANDING HERE"}};
-  for (const char* row : {c.attitude, c.heading, c.position, c.terrain, c.inhibit, c.landing}) {
+               {Chip::HdgCompass, "HDG COMPASS"}, {Chip::TerrainInhibit, "TERRAIN INHIBIT"}, {Chip::LandingHere, "LANDING HERE"},
+               {Chip::PanelAttitude, "PANEL ATT"}, {Chip::NoAttitudeBackup, "NO ATT BACKUP"}, {Chip::PanelCompass, "PANEL COMPASS"}};
+  for (const char* row : {c.attitude, c.attitudeSource, c.heading, c.compassSource, c.position, c.terrain, c.inhibit, c.landing}) {
     if (!row) continue;
     const AlertEvent* e = alertLog.openOne(row, false);
     for (const auto& n : named)
@@ -868,6 +878,8 @@ inline void fillWords(wire::Words& w, uint32_t now) {
     put(w.barSideHead, b.sideHead);
     put(w.barSide, b.side);
     put(w.barThen, b.then);
+    put(w.barDescent, b.descent);
+    w.barDescentTone = b.descentTint.tone;
     w.barLabelTone = b.labelTint.tone;
     w.barTitleTone = b.titleTint.tone;
     w.barWhereTone = b.whereTint.tone;
@@ -917,6 +929,7 @@ inline void fillWords(wire::Words& w, uint32_t now) {
     w.baroGps = uint16_t(gpsCardSetting());
   }
   putChipSince(w, flightChips(s));
+  if (offersLandingHere()) flags |= WordsFlag::LandingOffer;
   // With no attitude the view waits while the panel starts, and is the ATTITUDE caution after.
   if (!s.att) {
     ViewWords v = viewWords(s);
@@ -935,6 +948,99 @@ inline void fillWords(wire::Words& w, uint32_t now) {
   w.panelMs = now;
 }
 
+// The aircraft the receiver hears, as the panel's own list, map and outside view have them (TrafficView.h,
+// TrafficScreen.h): judged there, and only copied here. Those that have a position first, the nearest first, then the rest.
+inline void fillTraffic(wire::Traffic& t, uint32_t now) {
+  using namespace wire;
+  memset(&t, 0, sizeof(t));
+  header(t, Type::Traffic);
+  t.panelMs = now;
+  const Shown& s = shown;
+  const TrafficChip chip = trafficChip(s);
+  t.flags = (chip.shown ? TrafficFlag::Shown : 0) | (chip.count ? TrafficFlag::Count | TrafficFlag::Answers : 0);
+  t.heard = uint8_t(chip.heard > 255 ? 255 : chip.heard);
+  t.chipTone = chip.colour == amber ? Tone::Amber : chip.count ? Tone::Ink : Tone::Dim;
+  put(t.chipWords, chip.words);
+  t.alertIcao = trafficAlert.on ? trafficAlert.icao : 0;
+  t.nearIcao = nearbyTraffic.icao;
+  if (!chip.shown) return;
+  const traffic::Table& table = trafficTable(s);
+  const float nose = trafficNose(s);
+  auto add = [&](const traffic::Aircraft& a, const TrafficTarget* at) {
+    if (t.count >= sizeof(t.craft) / sizeof(t.craft[0])) return;
+    Craft& c = t.craft[t.count++];
+    c.icao = a.icao;
+    c.altitudeFt = a.hasAltitude ? a.altitudeFt : INT32_MIN;
+    c.relativeFt = c.nm = c.bearing = NAN;
+    c.track = a.hasTrack ? int16_t(a.trackDeg) : -1;
+    c.speedKt = a.hasSpeed ? int16_t(a.speedKt) : -1;
+    c.rateFpm = a.hasRate ? int16_t(constrain(a.rateFpm, -32767, 32767)) : INT16_MIN;
+    c.squawk = a.hasSquawk ? a.squawk : 65535;
+    c.category = a.category;
+    c.heardS = uint16_t(fminf(65535, since(now, a.at) * .001f));
+    c.placedS = a.placed ? uint16_t(fminf(65535, since(now, a.placedAt) * .001f)) : 65535;
+    c.accuracyM = uint16_t(a.placed ? a.accuracyM() : 0);
+    c.signalDbm = a.signalDbm;
+    c.frames = a.frames;
+    memcpy(c.call, a.call, sizeof(c.call));
+    c.gpsAltitude25 = a.hasGpsAltitude ? int16_t(constrain(lroundf(a.gpsAltitudeFt / 25.f), -32767, 32767)) : INT16_MIN;
+    c.version = a.placed ? a.version : 255;
+    c.passS = 65535;
+    c.flags = (a.airborne ? CraftFlag::Airborne : 0) | (a.flags & traffic::Aircraft::Resolution ? CraftFlag::Resolution : 0) |
+              (a.flags & traffic::Aircraft::Ident ? CraftFlag::Ident : 0) | (a.flags & traffic::Aircraft::Military ? CraftFlag::Military : 0);
+    const float ourFt = ourPressureFt(s);
+    if (a.hasAltitude && isfinite(ourFt)) c.relativeFt = a.altitudeFt - ourFt;
+    const int trend = at ? at->trend : trendOf(a);
+    c.flags |= trend > 0 ? CraftFlag::Climbing : trend < 0 ? CraftFlag::Descending : 0;
+    if (!at) {
+      c.flags |= CraftFlag::Level;
+      return;
+    }
+    c.latitude = e7(at->latitude);
+    c.longitude = e7(at->longitude);
+    c.nm = at->nm;
+    c.bearing = at->bearing;
+    if (isfinite(nose) && isfinite(at->bearing)) c.clock = uint8_t(trafficClock(at->bearing - nose));
+    float passNm, passS;
+    switch (passOf(a, *at, passNm, passS)) {
+      case Pass::Unknown: break;
+      case Pass::Keeping: c.passS = 65534; break;
+      case Pass::Away: c.passS = 0; break;
+      case Pass::Late: c.passS = 65533; break;
+      case Pass::Coming:
+        c.passS = uint16_t(fmaxf(1, passS));
+        c.passNm10 = uint16_t(lroundf(fminf(6553, passNm) * 10));
+        break;
+    }
+    c.flags |= CraftFlag::Placed | (at->near ? CraftFlag::Near : 0) | (at->alerted ? CraftFlag::Alerted : 0) | (at->level ? CraftFlag::Level : 0);
+  };
+  for (int i = 0; i < trafficTargetCount; i++)
+    if (const traffic::Aircraft* a = heardAircraft(trafficTargets[i].icao))
+      if (table.live(*a, now)) add(*a, &trafficTargets[i]);
+  for (const traffic::Aircraft& a : table.list) {
+    if (!table.live(a, now) || placedAircraft(a.icao) || (!s.sim && a.icao == ownShip.icao)) continue;
+    if (t.unplaced < 255) t.unplaced++;
+    add(a, nullptr);
+  }
+}
+
+// The clock beside the Menu key (drawClock, FlightScreen.h): the figures, which the app runs on between two messages.
+inline void fillClock(wire::Clock& c, uint32_t now) {
+  using namespace wire;
+  memset(&c, 0, sizeof(c));
+  header(c, Type::Clock);
+  c.panelMs = now;
+  c.timerMs = stopWatch.ms(now);
+  c.utc = utcClock.at(now);
+  const TakeoffWatch& t = takeoffWatch;
+  c.flightMs = t.known() ? t.elapsedMs(now) : 0;
+  const bool glides = glide::panel && glide::panel->active;  // The bar has the glide's own time.
+  const float toGo = navNow.active && !glides ? minutesToEnd(shown, navNow) : NAN;
+  c.toGoS = isfinite(toGo) ? toGo * 60 : NAN;
+  c.flags = (stopWatch.running ? ClockFlag::TimerRunning : 0) | (c.utc >= 0 ? ClockFlag::Utc : 0) | (t.known() ? ClockFlag::Takeoff : 0) |
+            (t.known() && t.flying ? ClockFlag::Flying : 0) | (navNow.active ? ClockFlag::Leg : 0);
+}
+
 // Once a frame, after prepareFrame: everything the phone is told, as the screens read it now.
 // Only while a phone is listening, so a panel with no phone spends nothing on it.
 inline void capture(uint32_t now) {
@@ -947,6 +1053,8 @@ inline void capture(uint32_t now) {
   fillStatus(m.status, now);
   fillAlert(m.alert, now);
   fillProcedure(m.procedure, now);
+  fillTraffic(m.traffic, now);
+  fillClock(m.clock, now);
   if (!wordsAt || since(now, wordsAt) >= wordsEveryMs || !m.words.header.magic) {
     fillWords(m.words, now);
     wordsAt = now ? now : 1;
@@ -1736,6 +1844,12 @@ inline bool resolve(const wire::Command& c, int kind, Waypoint& out) {
   }
   return false;
 }
+// The plan changed from the phone: what the panel's own plan page had chosen or was about to do is let go.
+inline void planChangedByPhone() {
+  planSelected = planInsertAt = -1;
+  confirmPlanClear = false;
+  planEdited();
+}
 // One command, done as the panel's own key would do it. Returns a Result, and why when refused.
 inline uint8_t execute(const wire::Command& c, char* note, size_t size, uint32_t now) {
   using namespace wire;
@@ -1792,6 +1906,49 @@ inline uint8_t execute(const wire::Command& c, char* note, size_t size, uint32_t
     case Cmd::EndRoute:
       leg = ActiveLeg{};
       return Result::Done;
+    case Cmd::PlanAdd: {
+      Waypoint w;
+      if (!resolve(c, c.a, w)) return no("Not in the panel's database");
+      if (plan.count >= planCapacity) return no("The plan is full");
+      if (c.b > plan.count) return no("The plan has changed");
+      if (!(c.b < 0 ? plan.add(w) : plan.insert(unsigned(c.b), w))) return no("It is beside itself in the plan");
+      planChangedByPhone();
+      recentCount = rememberWaypoint(recents, recentCount, recentCapacity, w);
+      storeRecents();
+      return Result::Done;
+    }
+    case Cmd::PlanMove:
+    case Cmd::PlanRemove:
+    case Cmd::PlanDirect: {
+      // Named as well as numbered: the plan may have been changed on the panel since the phone last heard of it.
+      char ident[sizeof(c.text) + 1];
+      snprintf(ident, sizeof(ident), "%.*s", int(sizeof(c.text)), c.text);
+      if (c.a < 0 || c.a >= plan.count || strncmp(plan.points[c.a].ident, ident, sizeof(PlanPoint::ident))) return no("The plan has changed");
+      if (c.command == Cmd::PlanDirect) {
+        Waypoint w = plan.points[c.a];
+        flyDirect(w, c.a);
+        return Result::Done;
+      }
+      if (c.command == Cmd::PlanMove) plan.move(unsigned(c.a), c.b < 0 ? -1 : 1);
+      else plan.remove(unsigned(c.a));
+      planChangedByPhone();
+      return Result::Done;
+    }
+    case Cmd::PlanClear:
+      plan.count = 0;
+      planChangedByPhone();
+      return Result::Done;
+    case Cmd::PlanReverse:
+      plan.reverse();
+      planChangedByPhone();
+      return Result::Done;
+    case Cmd::PlanFly: {
+      if (!plan.count) return no("The plan is empty");
+      const auto was = page;  // The panel's own page stays: it is the phone's pilot who asked.
+      flyPlan();
+      page = was;
+      return Result::Done;
+    }
     case Cmd::FlyApproach: {
       char ident[sizeof(c.text) + 1];
       snprintf(ident, sizeof(ident), "%.*s", int(sizeof(c.text)), c.text);
@@ -1878,6 +2035,24 @@ inline uint8_t execute(const wire::Command& c, char* note, size_t size, uint32_t
       return Result::Unknown;
     case Cmd::MarkLog:
       blackbox::mark();
+      return Result::Done;
+    case Cmd::Timer:
+      if (c.a == 1) stopWatch = StopWatch{};
+      else stopWatch.tap(now, 0);
+      return Result::Done;
+    case Cmd::PutAway:
+      if (c.a == 1) dismissAirspace();
+      else if (c.b == alertSerial) putAdvisoryAway();  // Another alert has come since: that one was not read.
+      return Result::Done;
+    case Cmd::LandHere:
+      if (!offersLandingHere()) return no("Not offered now");
+      act(::LandHere, 0);
+      return Result::Done;
+    case Cmd::EndMode:
+      if (c.a == int(Chip::TerrainInhibit)) act(EndTerrainInhibit, 0);
+      else if (c.a == int(Chip::LandingHere)) act(NotLandingHere, 0);
+      else if (c.a == int(Chip::Driving)) act(EndDriving, 0);
+      else return Result::Unknown;
       return Result::Done;
     case Cmd::PackOpen:
       return packs::openPack(c.a, uint32_t(c.b), now, note, size);
@@ -2186,13 +2361,15 @@ inline size_t receive(const uint8_t* in, size_t n, uint32_t now, uint8_t* reply,
 
 // When each message is next due.
 struct Schedule {
-  uint32_t flight = 0, nav = 0, path = 0, glide = 0, status = 0, alert = 0, procedure = 0, words = 0, store = 0, pack[packKinds] = {};
+  uint32_t flight = 0, nav = 0, path = 0, glide = 0, status = 0, alert = 0, procedure = 0, words = 0, store = 0, traffic = 0, clock = 0, pack[packKinds] = {};
   uint32_t pathBorn = 0;
   uint8_t alertSerial = 0, wordsSerial = 0;
+  uint32_t trafficIcao = 0, timerMs = 0;
+  bool timerRan = false;
   uint32_t alertDetailSum = 0;  // Of the alert's second line as last sent: a new line goes at once.
   bool groundTurn = false;  // Pieces of a pack and of the ground take turns.
   // Each type's own count: Flight 0, AlertDetail 1, Path 2, Nav 3, Glide 4, Status 5, Procedure 6,
-  // Words 9, Chunk 10, Pack 11 to 14, Ground 15, Store 16.
+  // Words 9, Chunk 10, Pack 11 to 14, Ground 15, Store 16, Traffic 17, Clock 18.
   uint16_t sequence[20] = {};
   // For the rates between two messages.
   bool had = false;
@@ -2321,6 +2498,18 @@ inline size_t next(uint8_t* out, size_t capacity, uint32_t now, const Pose* pose
     d.wordsSerial = s.m.words.serial;
     d.words = now + 500;
     return send(&s.m.words, sizeof(Words), 9);
+  }
+  if (s.m.traffic.alertIcao != d.trafficIcao || due(d.traffic, 500)) {
+    d.trafficIcao = s.m.traffic.alertIcao;
+    d.traffic = now + 500;
+    return send(&s.m.traffic, sizeof(Traffic), 17);
+  }
+  const bool timerRuns = s.m.clock.flags & ClockFlag::TimerRunning;
+  if (timerRuns != d.timerRan || s.m.clock.timerMs < d.timerMs || due(d.clock, 500)) {
+    d.timerRan = timerRuns;
+    d.timerMs = s.m.clock.timerMs;
+    d.clock = now + 500;
+    return send(&s.m.clock, sizeof(Clock), 18);
   }
   if (due(d.nav, 500)) return send(&s.m.nav, sizeof(Nav), 3);
   if (due(d.glide, 1000)) return send(&s.m.glide, sizeof(Glide), 4);

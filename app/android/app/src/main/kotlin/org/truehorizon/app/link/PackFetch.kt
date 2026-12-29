@@ -166,7 +166,8 @@ class PackFetch(private val part: File, private val notes: File) {
                 s.write(hash)
                 s.write(written.toByteArray().copyOf((pieces + 7) / 8))
             }
-            if (!next.renameTo(notes)) next.delete()
+            // Not File.renameTo, which Windows refuses over a file that is there: the tests run on one.
+            java.nio.file.Files.move(next.toPath(), notes.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
             unsaved = 0
         } catch (_: Exception) {
         }

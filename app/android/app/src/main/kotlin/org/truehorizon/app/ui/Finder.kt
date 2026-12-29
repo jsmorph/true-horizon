@@ -64,11 +64,14 @@ class FinderState {
 
     // Each reads the query as it is now, not as a page last drew it, so two quick taps are two letters.
     fun type(c: Char) {
+        if (used) { used = false; query = "" }
         if (query.length >= MOST_LETTERS || (c == ' ' && (query.isEmpty() || query.endsWith(' ')))) return
         query += c
     }
     fun delete() { if (query.isNotEmpty()) query = query.dropLast(1) }
-    fun clear() { query = "" }
+    fun clear() { query = ""; used = false }
+    /** What was typed has done its work (its place is in the plan): the next letter starts a new search. */
+    var used = false
 }
 
 private const val MOST_LETTERS = 12
@@ -152,7 +155,7 @@ fun RowScope.TypeKey(c: Char, height: Dp, onType: (Char) -> Unit, modifier: Modi
  * the next one goes, how many places match, and Clear as the cell at its right.
  */
 @Composable
-private fun SearchLine(state: FinderState, count: Int?, modifier: Modifier = Modifier) {
+internal fun SearchLine(state: FinderState, count: Int?, modifier: Modifier = Modifier, mark: Boolean = true, hint: String = "Ident or name") {
     val query = state.query
     // A long entry shows its end, where the typing is: it kept its first letters and cut the last ("CFCOQW2...").
     val along = rememberScrollState()
@@ -166,8 +169,8 @@ private fun SearchLine(state: FinderState, count: Int?, modifier: Modifier = Mod
                 Say(query, 24, Ink.ink, Numbers, track = 1.5f)
             }
             // Where the next letter goes: the entry is the pilot's, so its mark is ice blue.
-            Box(Modifier.padding(start = 2.dp).width(2.dp).height(24.dp).glow(Ink.ice.copy(alpha = .5f), 5.dp).background(Ink.ice))
-            if (query.isEmpty()) Say("Ident or name", 16, Ink.dim, Running, Modifier.padding(start = 8.dp))
+            if (mark) Box(Modifier.padding(start = 2.dp).width(2.dp).height(24.dp).glow(Ink.ice.copy(alpha = .5f), 5.dp).background(Ink.ice))
+            if (query.isEmpty()) Say(hint, 16, Ink.dim, Running, Modifier.padding(start = 8.dp))
         }
         if (query.isNotEmpty()) {
             if (count != null) Say(if (count == 0) "None" else "$count", 15, Ink.dim, Numbers, Modifier.padding(horizontal = 10.dp))

@@ -28,6 +28,8 @@ A tap on the traffic chip, or **Settings → Systems → Traffic → Open**, ope
 - **Show on map.** The map with that aircraft ringed, its range the least that holds it. <sup>TFC-018</sup>
 - **One with no position** is on no picture, and **TRAFFIC** cannot come for it. Its card says so. Eight of the 20 aircraft heard on 25 December 2026 never sent one while they were heard, most of them low. <!-- not numbered: a limit, not a rule -->
 
+The [Android app](../../app/android/README.md) shows the same: the aircraft on its outside view and maps, the chip, the caution and a Traffic page. The panel decides which is near or too close and works out how near each will pass; the app draws what it is told, and only moves each along its track between two messages, half a second apart. <!-- not numbered: the app's, checked by its own tests -->
+
 How near one will pass is worked out from straight paths and is no advice. The panel reads the receiver's 1090 MHz reports; its 978 MHz ones, used in the United States, are not read yet. <!-- not numbered: limits -->
 
 ## Nearby traffic

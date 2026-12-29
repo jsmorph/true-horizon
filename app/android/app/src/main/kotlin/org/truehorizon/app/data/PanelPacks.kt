@@ -154,7 +154,7 @@ object PanelPacks {
         return true
     }
 
-    /** The panel's pack in plain words: "1 MB, from 26 November 2026" (the day it takes effect), "13 MB, cycle 2612". */
+    /** The panel's pack in plain words: "1 MB, from 26 Nov 2026" (the day it takes effect), "13 MB, cycle 2612". */
     fun describe(m: PackMessage): String? {
         if (m.state == PackState.Absent || m.bytes == 0L) return null
         val size = PackFormat.amount(m.bytes)
@@ -176,7 +176,7 @@ object PanelPacks {
         if (yyyymmdd < 19000101) return null
         return try {
             val parsed = SimpleDateFormat("yyyyMMdd", Locale.US).apply { isLenient = false }.parse(yyyymmdd.toString()) ?: return null
-            SimpleDateFormat("d MMMM yyyy", Locale.US).format(parsed)
+            SimpleDateFormat("d MMM yyyy", Locale.US).format(parsed)
         } catch (_: Exception) {
             null
         }

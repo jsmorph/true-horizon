@@ -33,13 +33,13 @@ class PanelParityTest {
         val b = packet("flight")
         // Offsets from the start of the datagram, the 8-byte header first (phone-link.md, Flight).
         b.putInt(16, b.getInt(16) or Valid.SpeedTrend)
-        b.putShort(20, (Chip.HdgGps or Chip.TerrainInhibit or Chip.LandingHere).toShort())
-        b.put(74, HeadingSource.Gps.toByte())
-        b.put(327, 128.toByte())     // boxUpset
-        b.putFloat(328, -7.5f)       // speedTrendKt
-        b.put(332, Tone.Amber.toByte())
-        b.put(333, 64.toByte())      // boxLit
-        b.put(334, 255.toByte())     // boxNear
+        b.putInt(20, Chip.HdgGps or Chip.TerrainInhibit or Chip.PanelCompass)  // 32 bits since version 8.
+        b.put(78, HeadingSource.Gps.toByte())
+        b.put(331, 128.toByte())     // boxUpset
+        b.putFloat(332, -7.5f)       // speedTrendKt
+        b.put(336, Tone.Amber.toByte())
+        b.put(337, 64.toByte())      // boxLit
+        b.put(338, 255.toByte())     // boxNear
         val f = Flight().apply { read(b, 0) }
         assertTrue(f.valid and Valid.SpeedTrend != 0)
         assertEquals(-7.5f, f.speedTrendKt)
@@ -48,7 +48,7 @@ class PanelParityTest {
         assertEquals(64, f.boxLit)
         assertEquals(255, f.boxNear)
         assertEquals(HeadingSource.Gps, f.headingSource)
-        assertEquals(Chip.HdgGps or Chip.TerrainInhibit or Chip.LandingHere, f.chips)
+        assertEquals(Chip.HdgGps or Chip.TerrainInhibit or Chip.PanelCompass, f.chips)
     }
 
     @Test
@@ -57,7 +57,7 @@ class PanelParityTest {
         val f = Flight().apply { read(packet("flight"), 0) }
         assertEquals(0, f.valid and Valid.SpeedTrend)
         assertEquals(0, f.boxUpset)
-        assertEquals(356, Flight.SIZE)
+        assertEquals(368, Flight.SIZE)  // 12 bytes more in version 8: the chips past 16 and the turn from GPS.
     }
 
     @Test
@@ -125,7 +125,7 @@ class PanelParityTest {
         assertEquals(1 shl 13, Chip.Driving)
         val list = PanelChips.BITS.filter { it and PanelChips.MODES == 0 }.map { PanelChips.WORDS[PanelChips.BITS.indexOf(it)] }
         // The panel's order (alertListRows): the attitude's, the heading's, the position's, the terrain's, then the modes.
-        assertEquals(listOf("ATT DISAGREE", "HDG DISAGREE", "HDG GPS", "HDG COMPASS", "DR", "NO POSITION", "GPS INTERFERENCE",
+        assertEquals(listOf("ATT DISAGREE", "PANEL ATT", "NO ATT BACKUP", "HDG DISAGREE", "HDG GPS", "HDG COMPASS", "PANEL COMPASS", "DR", "NO POSITION", "GPS INTERFERENCE",
             "TERRAIN FAIL", "TERRAIN N/A", "TERRAIN INHIBIT", "LANDING HERE"), list)
     }
 }

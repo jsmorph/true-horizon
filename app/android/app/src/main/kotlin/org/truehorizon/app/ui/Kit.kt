@@ -136,6 +136,8 @@ object Ink {
     val amber = Color(0xFFFFB224)
     /** Warning. */
     val red = Color(0xFFE5484D)
+    /** Other aircraft. */
+    val traffic = Color(0xFF7DEBFF)
     /** Selected by the pilot. */
     val ice = Color(0xFF9BE3FF)
     /** The dark of the display, where something must be solid: the letters on an amber or a magenta key. */

@@ -3,6 +3,7 @@ package org.truehorizon.app.ui
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -134,11 +135,11 @@ fun bearing(trueDegrees: Float): String {
     return String.format(Locale.US, if (magnetic) "%03d°" else "%03d° T", whole)
 }
 
-/** Time to go in hours and minutes, "0:08", "1:12": as the flight display writes it, so the two never disagree. */
+/** Time to go in minutes and seconds, "8:05", and from an hour on "1h12": the panel's own way of writing it (formatDuration, Navigation.h), so the two never disagree. */
 fun duration(minutes: Float): String {
     if (!minutes.isFinite() || minutes < 0 || minutes >= 6000) return DASH
-    val m = minutes.roundToInt()
-    return String.format(Locale.US, "%d:%02d", m / 60, m % 60)
+    val s = (minutes * 60).roundToInt()
+    return if (s < 3600) String.format(Locale.US, "%d:%02d", s / 60, s % 60) else String.format(Locale.US, "%dh%02d", s / 3600, s / 60 % 60)
 }
 
 fun inHg(hundredths: Int): String = String.format(Locale.US, "%d.%02d", hundredths / 100, hundredths % 100)
@@ -194,7 +195,9 @@ fun bearingTrue(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Float {
 }
 
 /** A place in the panel's database, as its readers list it (see th_jni.cpp). */
-class Place(val kind: Int, val ident: String, val name: String, val latitude: Double, val longitude: Double, val elevationFt: Int) {
+class Place(val kind: Int, val ident: String, val name: String, val latitude: Double, val longitude: Double, val elevationFt: Int,
+            /** The figure of its kind and a word for it, as the panel's lists have them: 11,100 ft and Paved, 112.15 MHz and VOR-DME. */
+            val figure: String = "", val figureWord: String = "") {
     /** What to call it under its identifier. */
     val words: String get() = if (name.isNotBlank()) name else when (kind) { 1 -> "Airport"; 2 -> "Navaid"; 3 -> "Waypoint"; else -> "Point" }
 
@@ -207,7 +210,7 @@ class Place(val kind: Int, val ident: String, val name: String, val latitude: Do
             if (f.size < 6) null else {
                 val latitude = f[3].toDoubleOrNull(); val longitude = f[4].toDoubleOrNull()
                 if (latitude == null || longitude == null) null
-                else Place(f[0].toIntOrNull() ?: 0, f[1], f[2].trim(), latitude, longitude, f[5].toIntOrNull() ?: 0)
+                else Place(f[0].toIntOrNull() ?: 0, f[1], f[2].trim(), latitude, longitude, f[5].toIntOrNull() ?: 0, f.getOrElse(7) { "" }, f.getOrElse(8) { "" })
             }
         }.toList()
     }
@@ -412,8 +415,9 @@ fun PageAlert(modifier: Modifier = Modifier) {
     if (!alertNow()) return
     val warning = f.alertLevel == AlertLevel.Warning
     val detail = if (Session.alert.serial == f.alertSerial) Session.alert.detail else ""
-    val ink = if (warning) Ink.onRed else Ink.night
-    Row(modifier.padding(end = 12.dp).height(40.dp).background(if (warning) Ink.red else Ink.amber).padding(horizontal = 14.dp),
+    // Red filled, or an amber line: the flight display's banner.
+    val ink = if (warning) Ink.onRed else Ink.amber
+    Row(modifier.padding(end = 12.dp).height(40.dp).then(if (warning) Modifier.background(Ink.red) else Modifier.background(Ink.night).border(2.dp, Ink.amber)).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Say(f.alertText, 18, ink)
         if (detail.isNotEmpty()) {

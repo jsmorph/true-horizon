@@ -47,6 +47,32 @@ class FlightGeometryTest {
     }
 
     @Test
+    fun theClockStandsBesideMenuWhereTheBarHasRoom() {
+        // A smaller display has room for the timer and the time, a larger one for the start and the arrival too. Whatever is
+        // shown, the bar keeps its least, and it still ends a gutter before the Direct-to key.
+        for ((screen, d) in listOf(2340f to unit(1080f, 2.625f), 2560f to unit(1600f, 2f), 1536f to unit(1600f, 2f), 1280f to unit(720f, 2f))) {
+            val clock = FlightGeometry.clockWidth(screen, d)
+            assertTrue(clock == 0f || clock == FlightGeometry.CLOCK_NARROW_W || clock == FlightGeometry.CLOCK_W)
+            val bw = FlightGeometry.barWidth(screen, d, menuW, directW, clock)
+            if (clock > 0f) assertTrue("$screen", bw >= FlightGeometry.BAR_LEAST * d)
+            assertEquals(FlightGeometry.directKeyLeft(screen, d, directW), FlightGeometry.barLeft(d, menuW, clock) + bw + FlightGeometry.BAR_GAP * d, .01f)
+        }
+        // The same phone at the larger display size Android offers (density 3) has room for the short one only.
+        assertEquals(FlightGeometry.CLOCK_NARROW_W, FlightGeometry.clockWidth(2340f, unit(1080f, 3f)), 0f)
+        assertEquals(FlightGeometry.CLOCK_W, FlightGeometry.clockWidth(2340f, unit(1080f, 2.625f)), 0f)
+        assertEquals(FlightGeometry.CLOCK_W, FlightGeometry.clockWidth(2560f, unit(1600f, 2f)), 0f)
+    }
+
+    /** A time of flight reads the same in the pages as in the panel's own (formatDuration, Navigation.h). */
+    @Test
+    fun aTimeToGoIsWrittenAsThePanelWritesIt() {
+        assertEquals("1:11", org.truehorizon.app.ui.duration(1.18f))
+        assertEquals("59:59", org.truehorizon.app.ui.duration(59.98f))
+        assertEquals("1h12", org.truehorizon.app.ui.duration(72.4f))
+        assertEquals(org.truehorizon.app.ui.duration(Float.NaN), org.truehorizon.app.ui.duration(-1f))
+    }
+
+    @Test
     fun aPullUpBoxOnATabletStaysBetweenTheTapes() {
         // The tablet's own part, 1536 px wide; the speed column's right edge and the altitude column's left, as drawn.
         val h = 1600f; val d = unit(h, 2f); val w = 1536f; val k = k(h)

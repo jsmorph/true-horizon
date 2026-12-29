@@ -47,6 +47,8 @@ class PanelLink(private val phoneName: String) {
     val alert = Latest(AlertDetail.SIZE)
     val procedure = Latest(Procedure.SIZE)
     val words = Latest(Words.SIZE)
+    val traffic = Latest(Traffic.SIZE)
+    val times = Latest(Clock.SIZE)
 
     var state = LinkState.Off; private set
     var panelId = ""; private set
@@ -243,6 +245,8 @@ class PanelLink(private val phoneName: String) {
             Type.AlertDetail -> if (n == AlertDetail.SIZE) alert.put(bytes, n, t)
             Type.Procedure -> if (n == Procedure.SIZE) procedure.put(bytes, n, t)
             Type.Words -> if (n == Words.SIZE) words.put(bytes, n, t)
+            Type.Traffic -> if (n == Traffic.SIZE) traffic.put(bytes, n, t)
+            Type.Clock -> if (n == Clock.SIZE) times.put(bytes, n, t)
             Type.Welcome -> if (n == Welcome.SIZE) {
                 welcome.read(buffer, 0)
                 // The answer to the hello last said, signed with the pairing secret. A refusal cannot be

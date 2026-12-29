@@ -1441,9 +1441,9 @@ input[type="range"]:disabled { opacity: .35; cursor: default; }
             <figure data-kind="photo"><img src="img/cabin-v1.webp" width="1200" height="1024" alt="The v1 cabin unit: the panel in a printed grey tray, three sensor boards along its top, a black ADS-B antenna standing up behind"><figcaption><b>v1 on the bench.</b> The panel on four seats, the sensors along the top edge, the ADS-B antenna behind.</figcaption></figure>
           </div>
           <div class="stage-copy">
-            <p class="tag built"><i class="dot"></i>Built · replaced by v2</p>
+            <p class="tag built"><i class="dot"></i>Built · end of life</p>
             <h4>v1 <span>Printed tray</span></h4>
-            <p>The panel on four corner seats in an open printed tray, the cabin sensors on a deck behind it. The first unit driven on the road. Its GPS receiver, antenna and card went into v2.</p>
+            <p>The panel on four corner seats in an open printed tray, the cabin sensors on a deck behind it. The first unit driven on the road. Its GPS receiver, antenna and card went into v2, and the firmware is no longer built for its 5-inch panel.</p>
             <dl class="specs">
               <div><dt>Power</dt><dd>USB-C power bank, outside the tray</dd></div>
             </dl>
@@ -2311,7 +2311,7 @@ const SEATTLE_AFTERNOON = Math.round((13.6 + 8) * 3600);
 const APP_WIDTH_DP = 873;  // A 6.1-inch phone on its side, in the app's units.
 const APP_FONTS = ["Barlow-SemiBold", "Barlow-Medium", "BarlowSemiCondensed-SemiBold", "BarlowSemiCondensed-Medium"];
 const APP_MATERIALS = ["ui", "sky", "terrain", "solid"];
-const APP_PAGES = { Menu: "Menu", DirectTo: "Direct-to", Map: "the map", Approaches: "Approaches", Emergency: "Emergency", Settings: "Settings" };
+const APP_PAGES = { Menu: "Menu", DirectTo: "Direct-to", Traffic: "Traffic", Map: "the map", Approaches: "Approaches", Emergency: "Emergency", Settings: "Settings" };
 let app = null;
 function appVeil(title, text) {
   $("app-veil").hidden = !title;

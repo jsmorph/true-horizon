@@ -9,6 +9,8 @@ import org.truehorizon.app.link.Nav
 import org.truehorizon.app.link.State
 import org.truehorizon.app.link.Valid
 import org.truehorizon.app.link.Vertical
+import org.truehorizon.app.link.CraftFlag
+import org.truehorizon.app.link.Traffic
 import org.truehorizon.app.link.Words
 import org.truehorizon.app.nat.Native
 import org.truehorizon.app.ui.AirKind
@@ -56,6 +58,9 @@ class MapInset {
         const val BODY = 26
         const val ZOOM_IN = 27
         const val ZOOM_OUT = 28
+        /** The other aircraft on it, each its own action from here on. */
+        const val CRAFT = 80
+        const val CRAFT_MOST = 12
         val RANGES = floatArrayOf(2.5f, 5f, 10f, 20f, 40f)
     }
 
@@ -355,6 +360,9 @@ class MapInset {
     }
 
     // ---- Drawing -------------------------------------------------------------------------------------------
+    /** The aircraft drawn last, by their action less CRAFT. */
+    val craftIcao = LongArray(CRAFT_MOST)
+    private val craftX = FloatArray(CRAFT_MOST); private val craftY = FloatArray(CRAFT_MOST)
     private val point = FloatArray(2)
     private val labels = ArrayList<Label>()
     private class Label(val text: String, val x: Float, val y: Float, val colour: Int, val big: Boolean)
@@ -364,7 +372,7 @@ class MapInset {
      * view's place (f.viewLatitude), turned by its track, or its heading without one.
      */
     fun draw(b: Batch, d: Float, x: Float, y: Float, s: Float, f: Flight, nav: Nav, words: Words?, fresh: Boolean,
-             heading: Float, word: Glyphs.Face, tiny: Glyphs.Face, prose: Glyphs.Face, now: Long,
+             heading: Float, word: Glyphs.Face, tiny: Glyphs.Face, prose: Glyphs.Face, now: Long, traffic: Traffic?,
              hit: (Float, Float, Float, Float, Int) -> Unit) {
         b.glass(x, y, s, s, 12 * d, P.BACK, 6f)
         hit(x, y, s, s, BODY)
@@ -499,6 +507,46 @@ class MapInset {
             b.text(face, l.text, lx, ly + face.capHeight / 2, l.colour, Batch.LEFT, .8f * d)
         }
 
+        // Other aircraft, as on the panel's map (drawMapTraffic): an arrowhead the way each goes with a line to where it will
+        // be in a minute, its call sign and its height against ours beside it. One far above or below is fainter, and only its
+        // height is written. A touch opens its card.
+        var marks = 0
+        if (traffic != null) {
+            val age = AirTraffic.age(traffic)
+            for (i in 0 until min(traffic.count, traffic.craft.size)) {
+                val c = traffic.craft[i]
+                if (marks == CRAFT_MOST || !AirTraffic.has(c, CraftFlag.Placed)) continue
+                val airborne = AirTraffic.has(c, CraftFlag.Airborne)
+                if (!airborne && r > 5f) continue
+                place(AirTraffic.latitude(c, age), AirTraffic.longitude(c, age)); turned()
+                val px = point[0]; val py = point[1]
+                if (px < x + 6 * d || px > x + s - 6 * d || py < y + 6 * d || py > y + s - 6 * d) continue
+                val ink = AirTraffic.colour(c); val level = AirTraffic.level(c)
+                val angle = if (c.track >= 0) c.track - up else Float.NaN
+                val ahead = if (c.speedKt > 0) c.speedKt / 60f * ppn else 0f
+                if (angle.isFinite() && airborne && ahead > 14 * d) {
+                    val a = Math.toRadians(angle.toDouble()); val sn = sin(a).toFloat(); val cs = cos(a).toFloat()
+                    b.line(px + sn * 9 * d, py - cs * 9 * d, px + sn * ahead, py - cs * ahead, 1.2f * d, AirTraffic.with(ink, .5f))
+                }
+                AirTraffic.symbol(b, px, py, 6.5f * d, angle, AirTraffic.filled(c), ink, if (airborne && level) 1f else .56f, 1.4f * d)
+                craftIcao[marks] = c.icao; craftX[marks] = px; craftY[marks] = py
+                hit(px - 18 * d, py - 18 * d, 36 * d, 36 * d, CRAFT + marks)
+                var clear = true
+                for (k in 0 until marks) if (abs(craftX[k] - px) < 58 * d && abs(craftY[k] - py) < 26 * d) clear = false
+                marks++
+                if (!clear) continue
+                val lx = px + 11 * d
+                fun words(face: Glyphs.Face, t: String, my: Float): Float {
+                    b.text(face, t, lx + d, my + face.capHeight / 2 + d, P.OUTLINE)
+                    return b.text(face, t, lx, my + face.capHeight / 2, AirTraffic.with(ink, if (level) 1f else .7f))
+                }
+                if (level) words(tiny, c.call, py - 6 * d)
+                val hy = if (level) py + 6 * d else py
+                val end = lx + words(prose, AirTraffic.hundreds(c), hy)
+                AirTraffic.trendArrow(b, end + 5 * d, hy, AirTraffic.trend(c), ink, .9f * d)
+            }
+        }
+
         // The airspace in play, named as the panel's map names it: the class letter or the ident, and the ceiling over the
         // floor in hundreds of feet, here on one line (C 25/SFC). At the point well inside each, out to the 20 NM range,
         // and only where that is in the square and on no other word: a small map has no room to look for another place.
@@ -524,6 +572,8 @@ class MapInset {
                     val ox = if (ours) l.x - ow / 2 else l.x + 9 * d; val oy = if (ours) l.y else l.y - 9 * d
                     clear = clear && !(lx < ox + ow + 6 * d && lx + tw + 6 * d > ox && abs(ly - oy) < tall)
                 }
+                // Nor on another aircraft or its words, which are what the eye is to find.
+                for (k in 0 until marks) clear = clear && !(lx < craftX[k] + 58 * d && lx + tw > craftX[k] - 12 * d && abs(ly - craftY[k]) < 26 * d)
                 if (!clear) continue
                 b.box(lx - 3 * d, ly - tall / 2, tw + 6 * d, tall, 3 * d, P.LABEL_BACK)
                 b.text(tiny, text, lx, ly + tiny.capHeight / 2, P.AIR_WORD, Batch.LEFT, .8f * d)

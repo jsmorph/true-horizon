@@ -153,7 +153,7 @@ object PackFormat {
         else -> "$part"
     }
 
-    fun day(ms: Long): String = SimpleDateFormat("d MMMM yyyy", Locale.US).format(Date(ms))
+    fun day(ms: Long): String = SimpleDateFormat("d MMM yyyy", Locale.US).format(Date(ms))
 
     /** "terrain", "terrain and airspace", "terrain, airspace and approaches". */
     fun listed(words: List<String>): String = when (words.size) {

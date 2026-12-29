@@ -45,6 +45,8 @@ class WireTest {
         "fetch" to Example(Fetch.TYPE, Fetch.SIZE) { b -> Fetch().let { m -> m.read(b, 0); text { m.dump(it) } } },
         "ground" to Example(GroundPiece.TYPE, GroundPiece.SIZE) { b -> GroundPiece().let { m -> m.read(b, 0); text { m.dump(it) } } },
         "store" to Example(GroundStore.TYPE, GroundStore.SIZE) { b -> GroundStore().let { m -> m.read(b, 0); text { m.dump(it) } } },
+        "traffic" to Example(Traffic.TYPE, Traffic.SIZE) { b -> Traffic().let { m -> m.read(b, 0); text { m.dump(it) } } },
+        "clock" to Example(Clock.TYPE, Clock.SIZE) { b -> Clock().let { m -> m.read(b, 0); text { m.dump(it) } } },
         "want" to Example(Want.TYPE, Want.SIZE) { b -> Want().let { m -> m.read(b, 0); text { m.dump(it) } } },
     )
 

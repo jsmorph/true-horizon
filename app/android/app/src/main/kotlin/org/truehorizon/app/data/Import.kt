@@ -80,7 +80,7 @@ object Import {
 
     fun present(context: Context, pack: Pack): Boolean = file(context, pack).isFile
 
-    /** A pack's size and date in plain words ("310 MB, dated 3 December 2026"), or null when there is none. */
+    /** A pack's size and date in plain words ("310 MB, dated 3 Dec 2026"), or null when there is none. */
     fun describe(context: Context, pack: Pack): String? {
         val f = file(context, pack)
         if (!f.isFile) return null
