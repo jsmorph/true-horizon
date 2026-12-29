@@ -6,8 +6,27 @@
 
 using namespace glass;
 
+// A length of the 5-inch glass's layout, on this one. The 7-inch's 1024 x 600 takes a quarter more pixels for the
+// same place on the page, and its faces are a fifth larger (tools/fonts.py), so one description of a page is right
+// on both and its words have room on either. Hairlines stay a pixel. What the larger glass has space for beyond
+// that (more rows, a wider map) follows from W and H where each page works out its own.
+constexpr int dp(int v) { return !wide ? v : v < 0 ? -((-v * 5 + 2) / 4) : (v * 5 + 2) / 4; }
+constexpr float dp(float v) { return wide ? v * 1.25f : v; }
+// The least a key or a row is across: 9 mm on the 7-inch glass. The 5-inch's are as they were drawn, `v`.
+constexpr int finger(int v) { return wide && dp(v) < 60 ? 60 : dp(v); }
+
+// What is read in flight at arm's length, figures and words: on the 7-inch glass in faces whose capitals stand 2.4 mm,
+// 12 minutes of arc from 70 cm, where the 5-inch has no room for them.
+inline constexpr const Font &flightFigures = wide ? k17 : k14, &flightWords = wide ? b17 : b13, &flightWordsS = wide ? b17 : b13s;
+// The scales' figures, tapes, strip and the wind's; the pitch ladder's; and words of which several share a line.
+inline constexpr const Font &tapeFigures = wide ? b17 : b15, &ladderFigures = wide ? b15s : b12, &ladderFigures13 = wide ? b15s : b13,
+                            &listWords = wide ? b15s : b12, &barWords = wide ? b15 : b13, &barWordsS = wide ? b15s : b13s, &rowFigures = wide ? b17 : b15s, &mapNames = wide ? b15s : b12,
+                            &clockFigures = wide ? k16 : k14;
 // One meaning per colour: magenta is navigation, gold is this aircraft, green/amber/red are status.
-constexpr uint16_t ink = rgb(0xF2F6FA), dim = rgb(0x93A5B8), faint = rgb(0x5B6B7C), navInk = rgb(0xFF5CD2),
+// The 7-inch glass is read from the same seat in the same light: there the two quiet inks are a step lighter, so the
+// faintest words are 4.5 to 1 or better on every ground they stand on. A key that cannot be used stays under that.
+constexpr uint16_t off = rgb(0x5B6B7C);
+constexpr uint16_t ink = rgb(0xF2F6FA), dim = rgb(wide ? 0xA0B2C5 : 0x93A5B8), faint = wide ? rgb(0x788B9F) : off, navInk = rgb(0xFF5CD2),
                    gold = rgb(0xFFC53D), good = rgb(0x4ADE9B), amber = rgb(0xFFB224), danger = rgb(0xFF5A5A),
                    ice = rgb(0x9BE3FF), night = rgb(0x04070C), glassTint = rgb(0x0A121D), white = 0xffff,
                    cardFill = rgb(0x0B1119), rail = rgb(0x070B12), keyFill = rgb(0x141B25);
@@ -35,12 +54,12 @@ constexpr Tint Ink{ink, phonewire::Tone::Ink}, Dim{dim, phonewire::Tone::Dim}, F
 // Short-lived formatted text. Sixteen buffers rotate, so one draw call can use several, and the
 // words of a whole card or of the navigation bar can be composed before any of them is drawn.
 inline const char* fmt(const char* format, ...) {
-  static char buffers[16][56];
-  static unsigned next = 0;
-  char* out = buffers[next++ % 16];
+  static char buffers[2][16][56];  // Each drawer's own.
+  static unsigned nexts[2] = {};
+  char* out = buffers[drawer][nexts[drawer]++ % 16];
   va_list args;
   va_start(args, format);
-  vsnprintf(out, sizeof(buffers[0]), format, args);
+  vsnprintf(out, sizeof(buffers[0][0]), format, args);
   va_end(args);
   return out;
 }
@@ -226,6 +245,15 @@ enum Action : uint8_t {
   PlanReverse,           // The plan, last waypoint first.
   PlanInsert,            // The next waypoint chosen goes in before the selected one.
   FaultGroup,            // arg: the sensor whose faults the Simulator page shows (SimFaultGroup).
+  AircraftSpeedsPage,    // arg: 0 the faster page of the Aircraft page's speeds, 1 the slower.
+  OpenTraffic,           // The aircraft list (TrafficScreen.h): the traffic chip, or Settings, Systems, Traffic.
+  TrafficTap,            // An aircraft on the outside view. arg: which (trafficTouched). The list with it chosen, as the finger lifts.
+  CloseTraffic,
+  TrafficRow,            // arg: row on the page.
+  TrafficPageStep,       // arg: 0 previous, 1 next.
+  TrafficDetail,         // The chosen aircraft's card: how it flies, or everything else it sends.
+  TrafficOnMap,          // The map, ranged to hold the chosen aircraft, and it ringed.
+  NavInstallLater,       // The nav data's page: not now, at the next start.
 };
 struct Target {
   int16_t x, y, w, h;
@@ -234,8 +262,10 @@ struct Target {
 };
 constexpr unsigned targetCapacity = 80;
 Target targets[targetCapacity];
-unsigned targetCount = 0;
+// Registered by every band alike: the main loop's are the ones a touch is looked up in, the helper's go nowhere.
+thread_local unsigned targetCount = 0;
 inline void target(int x, int y, int w, int h, Action action, int arg = 0, bool repeat = false) {
+  if (drawer) return;
   if (targetCount < targetCapacity)
     targets[targetCount++] = {int16_t(x), int16_t(y), int16_t(w), int16_t(h), uint8_t(action), uint8_t(arg), repeat};
 }
@@ -301,7 +331,7 @@ inline void key(int x, int y, int w, int h, const char* name, Action action, int
   fill(x, y, w, h, fillColour, style == Disabled ? 14 : opaque);
   if (style != Primary && style != Danger) edge(x, y, w, h, white, style == Disabled ? 2 : hair);
   if (style == Selected) fill(x + 1, y + h - 3, w - 2, 2, ice);
-  uint16_t c = style == Primary || style == Danger ? night : style == Selected ? ice : style == Disabled ? faint : ink;
+  uint16_t c = style == Primary || style == Danger ? night : style == Selected ? ice : style == Disabled ? off : ink;
   textMid(font, x + w / 2, y + h / 2, name, c, Centre);
   if (style != Disabled) target(x, y, w, h, action, arg, repeat);
 }
@@ -314,15 +344,15 @@ inline void key(int x, int y, int w, int h, const char* name, Action action, int
 // the eye), then the page's name in spaced capitals over a line of what it is about. At its right
 // the page's own keys as cells, and last Close, an X in the corner of the glass: the only way out
 // of a page, the same on every one. Its touch runs to the corner.
-constexpr int headH = 48, slotW = 148, closeW = 56, closeX = W - closeW;
+constexpr int headH = dp(48), slotW = dp(148), closeW = dp(56), closeX = W - closeW;
 constexpr int topY = 0, topH = headH;
 void miniFlight(int x, int y, int w, int h);  // FlightScreen.h
 inline void closeKey(Action action, bool plate = false) {
   if (plate) fill(closeX, 0, closeW, headH, keyFill);
   vline(closeX, 0, headH);
   if (plate) hline(closeX, W, headH - 1);
-  for (int i = -1; i <= 1; i += 2) stroke(closeX + closeW / 2 - 8, headH / 2 - 8 * i, closeX + closeW / 2 + 8, headH / 2 + 8 * i, 1.1f, ink);
-  target(closeX - 2, 0, closeW + 2, headH + 6, action);
+  for (int i = -1; i <= 1; i += 2) stroke(closeX + closeW / 2 - dp(8), headH / 2 - dp(8) * i, closeX + closeW / 2 + dp(8), headH / 2 + dp(8) * i, 1.1f, ink);
+  target(closeX - 2, 0, closeW + 2, headH + dp(6), action);
 }
 // A key of the head, its right edge at `right`: a cell the head's full height, a hairline at its
 // left. Returns its left edge, where the next one ends.
@@ -337,21 +367,25 @@ inline int headKey(int right, int w, const char* name, Action action, int arg = 
   else if (style == Primary)
     fill(x, 0, w, headH, navInk);
   vline(x, 0, headH);
-  uint16_t c = style == Danger || style == Primary ? night : style == Selected ? ice : style == Disabled ? faint : ink;
+  uint16_t c = style == Danger || style == Primary ? night : style == Selected ? ice : style == Disabled ? off : ink;
   textMid(font, x + w / 2, headH / 2, name, c, Centre);
-  if (style != Disabled) target(x, 0, w, headH + 4, action, arg);
+  if (style != Disabled) target(x, 0, w, headH + dp(4), action, arg);
   return x;
 }
 inline int textFit(const Font& f, int x, int y, int w, const char* s, uint16_t c);
+// A face for a room: the list's own, or on the 7-inch glass the next one down where the words would be cut in it.
+inline const Font& faceFor(int w, const char* s, const Font& face = barWords, const Font& less = b13) {
+  return wide && textWidth(face, s) > w ? less : face;
+}
 // The head itself. `room` is how far the words may run: the left edge of the page's first key.
 inline void pageHead(const char* title, const char* detail, Action close, int room = closeX, uint16_t detailColour = dim) {
   miniFlight(0, 0, slotW, headH);
   vline(slotW, 0, headH);
   if (detail && *detail) {
-    text(b13s, slotW + 16, 21, title, ink, Left, 2.6f);
-    textFit(b13, slotW + 16, 39, room - slotW - 28, detail, detailColour);
+    text(b13s, slotW + dp(16), dp(21), title, ink, Left, 2.6f);
+    textFit(b13, slotW + dp(16), dp(39), room - slotW - dp(28), detail, detailColour);
   } else
-    textMid(b13s, slotW + 16, headH / 2, title, ink, Left, 2.6f);
+    textMid(b13s, slotW + dp(16), headH / 2, title, ink, Left, 2.6f);
   hline(0, W, headH);
   closeKey(close);
 }
@@ -360,13 +394,13 @@ inline void pageHead(const char* title, const char* detail, Action close, int ro
 inline void rowGround(int x, int y, int w, int h, bool chosen, uint16_t bar = ice) {
   if (chosen) {
     fill(x, y, w, h, bar == ice ? selectedFill : rgb(0x2A1326));
-    fill(x, y, 3, h, bar);
+    fill(x, y, dp(3), h, bar);
   }
   hline(x, x + w, y + h);
 }
 // Off and On, side by side, the one in use lit: a setting that is one or the other. Its right edge
 // is at `right`. Only the one not in use takes a touch.
-constexpr int offOnW = 104;
+constexpr int offOnW = dp(104);
 inline void offOn(int right, int y, int h, bool on, Action action, int arg = 0, bool usable = true, int width = offOnW) {
   int x = right - width, half = width / 2;
   for (int i = 0; i < 2; i++) {
@@ -376,7 +410,7 @@ inline void offOn(int right, int y, int h, bool on, Action action, int arg = 0, 
     edge(cx, y, half + (i ? 0 : 1), h, white, usable ? hair : 2);
     if (lit) fill(cx + 1, y + h - 3, half - 1, 2, usable ? ice : faint);
     textMid(b15s, cx + half / 2, y + h / 2, i ? "On" : "Off", !usable ? faint : lit ? ice : dim, Centre);
-    if (usable && !lit) target(cx, y - 4, half, h + 8, action, arg);
+    if (usable && !lit) target(cx, y - (wide && h >= 54 ? 2 : dp(4)), half, h + 2 * (wide && h >= 54 ? 2 : dp(4)), action, arg);
   }
 }
 // One of a few, side by side, the one chosen lit as Off and On are: the height call's 500, 400, 300 or Off, the
@@ -392,7 +426,8 @@ inline void segmented(int right, int y, int w, int h, const char* const* names, 
     edge(x0, y, x1 - x0 + (i + 1 < count), h, white, usable ? hair : 2);
     if (lit) fill(x0 + 1, y + h - 3, x1 - x0 - 1, 2, usable ? ice : faint);
     textMid(font, (x0 + x1) / 2, y + h / 2, names[i], !usable ? faint : lit ? ice : dim, Centre);
-    if (usable && !lit) target(x0, y - 4, x1 - x0, h + 8, action, i);
+    int over = wide && h >= 54 ? 2 : dp(4);
+    if (usable && !lit) target(x0, y - over, x1 - x0, h + 2 * over, action, i);
   }
 }
 // A figure between a setting's keys: a cell drawn as the keys are but without their fill, so it reads as what
@@ -419,52 +454,57 @@ inline int textFit(const Font& f, int x, int y, int w, const char* s, uint16_t c
   return text(f, x, y, cut, c);
 }
 inline void iconChevronUp(int x, int y, uint16_t c) {
-  stroke(x - 6, y + 3, x, y - 3, 1, c);
-  stroke(x, y - 3, x + 6, y + 3, 1, c);
+  stroke(x - dp(6), y + dp(3), x, y - dp(3), 1, c);
+  stroke(x, y - dp(3), x + dp(6), y + dp(3), 1, c);
 }
 inline void iconChevronDown(int x, int y, uint16_t c) {
-  stroke(x - 6, y - 3, x, y + 3, 1, c);
-  stroke(x, y + 3, x + 6, y - 3, 1, c);
+  stroke(x - dp(6), y - dp(3), x, y + dp(3), 1, c);
+  stroke(x, y + dp(3), x + dp(6), y - dp(3), 1, c);
 }
 // A list longer than its card: page keys at its right edge, one at the top and one at the foot,
 // with a mark between them for where the page is. Nothing when there is one page. `x` is the
 // keys' left edge; the gutter 6 either side is theirs. `action` takes 0 previous, 1 next.
-constexpr int pagerW = 46;
+constexpr int pagerW = finger(46);
 inline void listPager(int x, int top, int bottom, int page, unsigned pages, Action action) {
   if (pages < 2) return;
   // A column of the grid at the list's right edge: a key at its head and one at its foot, and
   // between them where this page is among the others.
   constexpr int w = pagerW;
-  int h = bottom - top > 240 ? 60 : (bottom - top) * 2 / 5;
+  int h = bottom - top > dp(240) ? dp(60) : (bottom - top) * 2 / 5;
   bool back = page > 0, more = page + 1 < int(pages);
   vline(x, top, bottom);
   key(x, top, w, h, "", action, 0, back ? Plain : Disabled);
   iconChevronUp(x + w / 2, top + h / 2, back ? ink : faint);
   key(x, bottom - h, w, h, "", action, 1, more ? Plain : Disabled);
   iconChevronDown(x + w / 2, bottom - h / 2, more ? ink : faint);
-  int y0 = top + h + 12, y1 = bottom - h - 12;
-  if (y1 - y0 < 40) return;
+  int y0 = top + h + dp(12), y1 = bottom - h - dp(12);
+  if (y1 - y0 < dp(40)) return;
   fill(x + w / 2, y0, 1, y1 - y0, white, hair);
   int span = (y1 - y0) / int(pages);
-  fill(x + w / 2 - 1, y0 + page * (y1 - y0 - span) / (int(pages) - 1), 3, span, dim);
+  fill(x + w / 2 - 1, y0 + page * (y1 - y0 - span) / (int(pages) - 1), dp(3), span, dim);
 }
 inline void statusDot(int x, int y, uint16_t c) {
-  circle(x, y, 3, c);
+  circle(x, y, dp(3), c);
 }
 // Status text with its dot, right-aligned at x.
 inline void statusRight(int x, int y, const char* s, uint16_t c) {
   int left = x - textWidth(b13s, s);
   text(b13s, left, y, s, c);
-  statusDot(left - 9, y - 4, c);
+  statusDot(left - dp(9), y - dp(4), c);
 }
 inline void rule(int x0, int x1, int y, unsigned a = hair) {
   span(x0, x1, y, white, a);
 }
 // Name on the left, value on the right, hairline below.
-inline void dataRow(int x0, int x1, int y, const char* name, const char* value, uint16_t c = ink) {
-  text(b13, x0, y, name, dim);
-  text(b15s, x1, y, value, c, Right);
-  rule(x0, x1, y + 12);
+inline void dataRow(int x0, int x1, int y, const char* name, const char* value, uint16_t c = ink, const Font& words = b13,
+                    const Font& figures = b15s) {
+  text(words, x0, y, name, dim);
+  text(figures, x1, y, value, c, Right);
+  rule(x0, x1, y + dp(12));
+}
+// The same on a page used in flight.
+inline void flightRow(int x0, int x1, int y, const char* name, const char* value, uint16_t c = ink) {
+  dataRow(x0, x1, y, name, value, c, barWords, rowFigures);
 }
 
 // ---- Lines for the maps (the moving map, direct-to's) ---------------------------------------
@@ -517,7 +557,7 @@ inline void dashed(float x0, float y0, float x1, float y1, float on, float off, 
 // ---- Icons, centred on (x, y) ---------------------------------------------------------------
 // Settings: a six-toothed gear in outline, with its hole.
 inline void iconGear(int x, int y, uint16_t c, float k = 1) {
-  const float tip = 11 * k, root = 8 * k, tipHalf = 10, rootHalf = 17, w = .9f * k;  // Radii and half-widths in degrees.
+  const float tip = dp(11.f) * k, root = dp(8.f) * k, tipHalf = 10, rootHalf = 17, w = .9f * k;  // Radii and half-widths in degrees.
   auto at = [&](float r, float degrees, float& px, float& py) {
     float a = degrees * 0.0174532925f;
     px = x + r * sinf(a);
@@ -534,36 +574,36 @@ inline void iconGear(int x, int y, uint16_t c, float k = 1) {
     stroke(cx, cy, dx, dy, w, c);
     arc(x, y, root, c0 + rootHalf, c0 + 60 - rootHalf, w, c);
   }
-  circle(x, y, 3.4f * k, c, opaque, w);
+  circle(x, y, dp(3.4f) * k, c, opaque, w);
 }
-inline void iconArrow(int x, int y, uint16_t c, float size = 8) {
+inline void iconArrow(int x, int y, uint16_t c, float size = dp(8.f)) {
   stroke(x - size, y, x + size, y, 1, c);
-  stroke(x + size, y, x + size - 5, y - 5, 1, c);
-  stroke(x + size, y, x + size - 5, y + 5, 1, c);
+  stroke(x + size, y, x + size - dp(5), y - dp(5), 1, c);
+  stroke(x + size, y, x + size - dp(5), y + dp(5), 1, c);
 }
 inline void iconChevronLeft(int x, int y, uint16_t c) {
-  stroke(x + 3, y - 6, x - 3, y, 1, c);
-  stroke(x - 3, y, x + 3, y + 6, 1, c);
+  stroke(x + dp(3), y - dp(6), x - dp(3), y, 1, c);
+  stroke(x - dp(3), y, x + dp(3), y + dp(6), 1, c);
 }
 inline void iconChevronRight(int x, int y, uint16_t c) {
-  stroke(x - 3, y - 6, x + 3, y, 1, c);
-  stroke(x + 3, y, x - 3, y + 6, 1, c);
+  stroke(x - dp(3), y - dp(6), x + dp(3), y, 1, c);
+  stroke(x + dp(3), y, x - dp(3), y + dp(6), 1, c);
 }
 // The direct-to symbol: a D with an arrow through it.
 inline void iconDirect(int x, int y, uint16_t c, float k = 1) {
   float w = k > 1.2f ? 1.2f : 1;
-  stroke(x - 8 * k, y - 9 * k, x - 8 * k, y + 9 * k, w, c);
-  stroke(x - 8 * k, y - 9 * k, x - 3 * k, y - 9 * k, w, c);
-  stroke(x - 8 * k, y + 9 * k, x - 3 * k, y + 9 * k, w, c);
-  arc(x - 3 * k, y, 9 * k, 0, 180, w, c);
-  stroke(x - 13 * k, y, x + 14 * k, y, w, c);
-  stroke(x + 14 * k, y, x + 9 * k, y - 5 * k, w, c);
-  stroke(x + 14 * k, y, x + 9 * k, y + 5 * k, w, c);
+  stroke(x - dp(8) * k, y - dp(9) * k, x - dp(8) * k, y + dp(9) * k, w, c);
+  stroke(x - dp(8) * k, y - dp(9) * k, x - dp(3) * k, y - dp(9) * k, w, c);
+  stroke(x - dp(8) * k, y + dp(9) * k, x - dp(3) * k, y + dp(9) * k, w, c);
+  arc(x - dp(3) * k, y, dp(9) * k, 0, 180, w, c);
+  stroke(x - dp(13) * k, y, x + dp(14) * k, y, w, c);
+  stroke(x + dp(14) * k, y, x + dp(9) * k, y - dp(5) * k, w, c);
+  stroke(x + dp(14) * k, y, x + dp(9) * k, y + dp(5) * k, w, c);
 }
 // A map folded in three.
 inline void iconMap(int x, int y, uint16_t c, float k = 1) {
-  const float top[] = {x - 12 * k, y - 7 * k, x - 4 * k, y - 10 * k, x + 4 * k, y - 7 * k, x + 12 * k, y - 10 * k};
-  const float foot[] = {x - 12 * k, y + 10 * k, x - 4 * k, y + 7 * k, x + 4 * k, y + 10 * k, x + 12 * k, y + 7 * k};
+  const float top[] = {x - dp(12) * k, y - dp(7) * k, x - dp(4) * k, y - dp(10) * k, x + dp(4) * k, y - dp(7) * k, x + dp(12) * k, y - dp(10) * k};
+  const float foot[] = {x - dp(12) * k, y + dp(10) * k, x - dp(4) * k, y + dp(7) * k, x + dp(4) * k, y + dp(10) * k, x + dp(12) * k, y + dp(7) * k};
   for (int i = 0; i < 3; i++) {
     stroke(top[2 * i], top[2 * i + 1], top[2 * i + 2], top[2 * i + 3], k, c);
     stroke(foot[2 * i], foot[2 * i + 1], foot[2 * i + 2], foot[2 * i + 3], k, c);
@@ -572,100 +612,100 @@ inline void iconMap(int x, int y, uint16_t c, float k = 1) {
 }
 // The glide: a path coming down to a runway.
 inline void iconGlide(int x, int y, uint16_t c, uint16_t path, float k = 1) {
-  const float x0 = -14 * k, y0 = -9 * k, x1 = 4 * k, y1 = 3.5f * k;
+  const float x0 = dp(-14.f) * k, y0 = dp(-9.f) * k, x1 = dp(4.f) * k, y1 = dp(3.5f) * k;
   constexpr float dash[] = {0, .26f, .37f, .63f, .74f, 1};
   for (int i = 0; i < 3; i++)
     stroke(x + x0 + (x1 - x0) * dash[2 * i], y + y0 + (y1 - y0) * dash[2 * i], x + x0 + (x1 - x0) * dash[2 * i + 1],
            y + y0 + (y1 - y0) * dash[2 * i + 1], .9f * k, path);
-  stroke(x - 2 * k, y + 8 * k, x + 14 * k, y + 8 * k, 1.3f * k, c);
+  stroke(x - dp(2.f) * k, y + dp(8) * k, x + dp(14) * k, y + dp(8) * k, 1.3f * k, c);
 }
 // The menu: three bars.
 inline void iconMenu(int x, int y, uint16_t c) {
-  for (int i = -1; i <= 1; i++) stroke(x - 11, y + i * 7, x + 11, y + i * 7, 1, c);
+  for (int i = -1; i <= 1; i++) stroke(x - dp(11), y + i * dp(7), x + dp(11), y + i * dp(7), 1, c);
 }
 inline void iconCheck(int x, int y, uint16_t c) {
-  stroke(x - 5, y, x - 1.5f, y + 4, 1, c);
-  stroke(x - 1.5f, y + 4, x + 6, y - 4, 1, c);
+  stroke(x - dp(5), y, x - dp(1.5f), y + dp(4), 1, c);
+  stroke(x - dp(1.5f), y + dp(4), x + dp(6), y - dp(4), 1, c);
 }
 inline void iconCaution(int x, int y, uint16_t c) {
-  stroke(x, y - 6, x - 7, y + 5, .8f, c);
-  stroke(x - 7, y + 5, x + 7, y + 5, .8f, c);
-  stroke(x + 7, y + 5, x, y - 6, .8f, c);
+  stroke(x, y - dp(6), x - dp(7), y + dp(5), .8f, c);
+  stroke(x - dp(7), y + dp(5), x + dp(7), y + dp(5), .8f, c);
+  stroke(x + dp(7), y + dp(5), x, y - dp(6), .8f, c);
   stroke(x, y - 2, x, y + 1, .8f, c);
-  circle(x, y + 3.4f, .9f, c);
+  circle(x, y + dp(3.4f), .9f, c);
 }
 inline void iconCross(int x, int y, uint16_t c) {
-  stroke(x - 5, y - 5, x + 5, y + 5, 1, c);
-  stroke(x - 5, y + 5, x + 5, y - 5, 1, c);
+  stroke(x - dp(5), y - dp(5), x + dp(5), y + dp(5), 1, c);
+  stroke(x - dp(5), y + dp(5), x + dp(5), y - dp(5), 1, c);
 }
 // Three-quarter ring that turns with time.
 inline void iconWorking(int x, int y, uint16_t c, uint32_t ms) {
   float start = (ms % 1000) * .36f;
-  circle(x, y, 6, c, 6, 1);
-  arc(x, y, 6, start, start + 110, 1, c);
+  circle(x, y, dp(6), c, 6, 1);
+  arc(x, y, dp(6), start, start + 110, 1, c);
 }
 inline void iconPlane(int x, int y, uint16_t c) {
-  const float body[] = {x - 8.f, y + 1.f, x + 8.f, y - 7.f, x + 1.f, y + 8.f, x - 1.f, y + 2.f};
+  const float body[] = {x - dp(8.f), y + 1.f, x + dp(8.f), y - dp(7.f), x + 1.f, y + dp(8.f), x - 1.f, y + dp(2.f)};
   outline(body, 4, c);
 }
 inline void iconPulse(int x, int y, uint16_t c) {
-  const float p[] = {-9, 0, -4, 0, -1.5f, -6, 1.5f, 6, 4, 0, 9, 0};
+  const float p[] = {-dp(9), 0, -dp(4), 0, -dp(1.5f), -dp(6), dp(1.5f), dp(6), dp(4), 0, dp(9), 0};
   for (int i = 0; i < 5; i++) stroke(x + p[2 * i], y + p[2 * i + 1], x + p[2 * i + 2], y + p[2 * i + 3], .9f, c);
 }
 inline void iconTarget(int x, int y, uint16_t c) {
-  circle(x, y, 5.5f, c, opaque, .9f);
+  circle(x, y, dp(5.5f), c, opaque, .9f);
   for (int i = 0; i < 4; i++) {
     float s = i == 1 ? 1 : i == 3 ? -1 : 0, k = i == 0 ? -1 : i == 2 ? 1 : 0;
-    stroke(x + 3.5f * s, y + 3.5f * k, x + 9 * s, y + 9 * k, .9f, c);
+    stroke(x + dp(3.5f) * s, y + dp(3.5f) * k, x + dp(9) * s, y + dp(9) * k, .9f, c);
   }
 }
 inline void iconRadio(int x, int y, uint16_t c) {
-  circle(x, y + 6, 1.4f, c);
-  arc(x, y + 6, 5, -45, 45, .9f, c);
-  arc(x, y + 6, 9.5f, -45, 45, .9f, c);
-  arc(x, y + 6, 14, -45, 45, .9f, c);
+  circle(x, y + dp(6), dp(1.4f), c);
+  arc(x, y + dp(6), dp(5), -45, 45, .9f, c);
+  arc(x, y + dp(6), dp(9.5f), -45, 45, .9f, c);
+  arc(x, y + dp(6), dp(14), -45, 45, .9f, c);
 }
 // A phone, upright: its outline and the bar at the foot of its screen.
 inline void iconPhone(int x, int y, uint16_t c) {
-  edge(x - 6, y - 10, 13, 21, c, opaque);
-  fill(x - 2, y + 6, 5, 1, c);
+  edge(x - dp(6), y - dp(10), dp(13), dp(21), c, opaque);
+  fill(x - 2, y + dp(6), dp(5), 1, c);
 }
 // A key that removes the last character.
 inline void iconBackspace(int x, int y, uint16_t c) {
-  const float body[] = {x - 11.f, y + 0.f, x - 4.f, y - 7.f, x + 10.f, y - 7.f, x + 10.f, y + 7.f, x - 4.f, y + 7.f};
+  const float body[] = {x - dp(11.f), y + 0.f, x - dp(4.f), y - dp(7.f), x + dp(10.f), y - dp(7.f), x + dp(10.f), y + dp(7.f), x - dp(4.f), y + dp(7.f)};
   outline(body, 5, c);
-  stroke(x - 1, y - 3, x + 5, y + 3, .8f, c);
-  stroke(x - 1, y + 3, x + 5, y - 3, .8f, c);
+  stroke(x - 1, y - dp(3), x + dp(5), y + dp(3), .8f, c);
+  stroke(x - 1, y + dp(3), x + dp(5), y - dp(3), .8f, c);
 }
 inline void iconSpeeds(int x, int y, uint16_t c) {
-  arc(x, y + 3, 9, -90, 90, .9f, c);
-  stroke(x, y + 3, x + 5, y - 3, .9f, c);
-  circle(x, y + 3, 1.3f, c);
+  arc(x, y + dp(3), dp(9), -90, 90, .9f, c);
+  stroke(x, y + dp(3), x + dp(5), y - dp(3), .9f, c);
+  circle(x, y + dp(3), 1.3f, c);
 }
 // The blackbox: a recorder's case with its record lamp and a trace.
 inline void iconRecorder(int x, int y, uint16_t c) {
-  const float body[] = {x - 9.f, y - 6.f, x + 9.f, y - 6.f, x + 9.f, y + 6.f, x - 9.f, y + 6.f};
+  const float body[] = {x - dp(9.f), y - dp(6.f), x + dp(9.f), y - dp(6.f), x + dp(9.f), y + dp(6.f), x - dp(9.f), y + dp(6.f)};
   outline(body, 4, c);
-  circle(x - 4, y, 2.2f, c);
-  stroke(x, y, x + 5, y, .9f, c);
+  circle(x - dp(4), y, dp(2.2f), c);
+  stroke(x, y, x + dp(5), y, .9f, c);
 }
 // Storage: a memory card, its corner cut, with three contacts.
 inline void iconCard(int x, int y, uint16_t c) {
-  const float body[] = {x - 7.f, y - 9.f, x + 3.f, y - 9.f, x + 7.f, y - 5.f, x + 7.f, y + 9.f, x - 7.f, y + 9.f};
+  const float body[] = {x - dp(7.f), y - dp(9.f), x + dp(3.f), y - dp(9.f), x + dp(7.f), y - dp(5.f), x + dp(7.f), y + dp(9.f), x - dp(7.f), y + dp(9.f)};
   outline(body, 5, c);
-  for (int i = -1; i <= 1; i++) stroke(x - 1 + i * 3.f, y - 6, x - 1 + i * 3.f, y - 2, .8f, c);
+  for (int i = -1; i <= 1; i++) stroke(x - 1 + i * dp(3.f), y - dp(6), x - 1 + i * dp(3.f), y - 2, .8f, c);
 }
 // Nav data: the layers the panel draws from, one over another.
 inline void iconLayers(int x, int y, uint16_t c) {
-  const float top[] = {x + 0.f, y - 9.f, x + 9.f, y - 4.f, x + 0.f, y + 1.f, x - 9.f, y - 4.f};
+  const float top[] = {x + 0.f, y - dp(9.f), x + dp(9.f), y - dp(4.f), x + 0.f, y + 1.f, x - dp(9.f), y - dp(4.f)};
   outline(top, 4, c);
-  stroke(x - 9, y + 1, x, y + 6, .9f, c);
-  stroke(x, y + 6, x + 9, y + 1, .9f, c);
-  stroke(x - 9, y + 5, x, y + 10, .9f, c);
-  stroke(x, y + 10, x + 9, y + 5, .9f, c);
+  stroke(x - dp(9), y + 1, x, y + dp(6), .9f, c);
+  stroke(x, y + dp(6), x + dp(9), y + 1, .9f, c);
+  stroke(x - dp(9), y + dp(5), x, y + dp(10), .9f, c);
+  stroke(x, y + dp(10), x + dp(9), y + dp(5), .9f, c);
 }
 inline void iconPlay(int x, int y, uint16_t c, float k = 1) {
-  circle(x, y, 8 * k, c, opaque, k > 1.2f ? 1.2f : .9f);
-  const float tri[] = {x - 2.5f * k, y - 4 * k, x + 4 * k, y + 0.f, x - 2.5f * k, y + 4 * k};
+  circle(x, y, dp(8) * k, c, opaque, k > 1.2f ? 1.2f : .9f);
+  const float tri[] = {x - dp(2.5f) * k, y - dp(4) * k, x + dp(4) * k, y + 0.f, x - dp(2.5f) * k, y + dp(4) * k};
   polygon(tri, 3, c);
 }

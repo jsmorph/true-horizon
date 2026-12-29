@@ -223,6 +223,12 @@ void groundCompassUseless() {
   check(f.chip() && !strcmp(f.chip(), "HDG GPS"), "a useless compass: HDG GPS on the outside view");
   char why[96];
   printf("  explained: %s\n", f.explain(why, sizeof(why)));
+  check(strstr(f.explain(why, sizeof(why)), "heading from GPS track"), "a useless compass: said to be from the track");
+  // Indoors, the fix gone for over a minute: the track is not the heading's, and is not said to be.
+  w.fix = [](float) { return false; };
+  run(f, w, townDrive, 120, 0, 900);
+  printf("  explained with no fix: %s\n", f.explain(why, sizeof(why)));
+  check(!f.chip() && strstr(f.explain(why, sizeof(why)), "carried by the gyro"), "a useless compass and no fix: the gyro's, no HDG GPS");
 }
 
 // Proves SNS-137.

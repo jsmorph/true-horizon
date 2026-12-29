@@ -20,6 +20,33 @@ A touch is answered in the frame after it. The glass is read between the bands o
 - **The cache.** The navigation tables are megabytes of flash, and the map's drawing empties the cache between two looks at them. Go through a table once, not once per rank, and a share each frame.
 - **Blending.** Blending costs three times an opaque fill. The menu dims the picture with one shift and add per pixel and draws its keys opaque.
 
+## The 7-inch build
+
+The cabin unit v2's display, 1024 × 600, 1.6 times the pixels (`TH_PANEL7=2`, `firmware/panel/Panel7.h`). Measured on an Elecrow CrowPanel Advanced 7-inch in the simulator over Toronto on 2026-12-24, with nothing paired and no cabin sensors, card or sound. Only this flat region was measured. It has not flown. The cabin unit v2 is this panel: its own build has run on the bare board, not yet with its sensors.
+
+| Page | One core drawing, as the 5-inch does | Both cores | Both, with the pod's and phone's radios on |
+| --- | --- | --- | --- |
+| Flight display over terrain | 11.6 a second | 30 | **26** |
+| Moving map | 9.9 | 29 | **32** |
+| Direct-to | 23.1 | 46 | **36** |
+
+The last column is the build as it is now, with the bands and buffers chosen for the radios. The middle one had three buffers of 32 rows, which do not fit beside them. `-DTH_BENCHRADIO=1` turns the radios on in the bench build.
+
+What made the difference, with the flight display's frames a second after each step:
+
+- **Both cores draw, a band each** (11.6 to 19). `Drawers.h`: each core takes the next band not begun, so neither waits. What a frame works out once is worked out first by `settlePage`, and what a band changes is each core's own (`drawer`). `RenderScreens` built with `-DTWO_DRAWERS -fsanitize=thread` draws every page on two threads and finds what was missed. The same step reuses the copies' descriptor lists; the stock memory copy makes and frees them for every piece, 7 ms a frame. It also stops the simulator being fitted to the aircraft on every pass, 6 ms, which helps every build.
+- **The vector unit fills the ground** (to 23, then 30 with whole triangles in one loop). `Vector.S`: eight pixels at a time, with a plain twin for the desktop. USB `&` compares the two on the board: 22,000 random fills alike.
+- **The drawing's code in internal memory and the fonts in PSRAM** (23 to 28). Code fetched from flash is slow once the pictures have pushed it out of the cache: a pass over the page that draws nothing takes 0.1 ms with its code at hand and about 1 ms without.
+- **The ground between meshes.** The drawing takes most of core 0, so a mesh takes 130 to 160 ms to build, not 34. Each frame moves the newest mesh to where the aircraft is by then (`Carry`, `Terrain.h`), so the ground still moves at every frame. The terrain alerts are worked out by the same worker: a request left 200 ms raises it to the drawing's own priority.
+
+Internal memory is the price. Three buffers of 32 rows left 24 KB of DMA-capable memory at the worst moment of the radios' start. Four of 16 rows take 64 KB less, keep 77 KB free throughout, and draw the map faster, as the cores wait less for a free one. If less than 48 KB is ever free, the buffers past two go back to the heap (`drawers::makeRoom`): seen to work with memory taken on purpose (USB `_`).
+
+The radio chip's lines must be right: a chip that does not answer costs memory at every try, 48 KB free falling to 8, so the panel stops after eight (`PodRadio.cpp`).
+
+The screen's own rate matters little: at 48 MHz and 500 Mbit/s a lane, the flight display kept its rate and the map and Direct-to lost 1 and 3 frames a second.
+
+`Profile7.h` samples both cores 10,000 times a second (USB `%`, then `^`), and `~` times a band that draws nothing.
+
 ## Not tried yet
 
 On the flight display, filling the terrain's pixels is about 24 ms of the 58 ms frame ([Flight display](../systems/flight-display.md#how-it-is-drawn)). No add-on chip can take that work: graphics chips that hang off a microcontroller draw 2D, and each must own the screen ([Graphics hardware](graphics-hardware.md)). These use the hardware the panel already has. None is measured.

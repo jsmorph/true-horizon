@@ -162,6 +162,40 @@ int main() {
     nowhere.start();
     swing(nowhere, car, 0, 365, 6, 0, 0, true);
     assert(nowhere.fit(fit) == Swing::NoModel && !fit.valid());
+    // Proves SNS-186.
+    // A sensor with no offset of its own does without a position: the bearings as good, level and tilted a
+    // little, and the calibration says its world's field was measured. A magnet's field is not the Earth's.
+    {
+      Installed panel = car;
+      panel.hard[2] = 2;  // Little iron over or under it.
+      Swing indoors;
+      indoors.start(true);
+      swing(indoors, panel, 0, 365, 6, 0, 0, true);
+      Install own;
+      assert(indoors.fit(own) == Swing::Fitted && own.valid() && own.measured());
+      assert(fabsf(hypotf(own.horizontalUt, own.downUt) - hypotf(H, Z)) < 6);
+      float worst = 0;
+      for (int heading = 0; heading < 360; heading += 10) {
+        Mat w = bodyToWorld(heading, 3, -2);
+        float raw[3], up[3], c[3];
+        panel.read(w, raw, up);
+        own.apply(raw, c);
+        worst = fmaxf(worst, fabsf(remainderf(bearingOf(c, up) - heading, 360)));
+      }
+      printf("swung without a position: worst %.1f deg, world %.1f/%.1f uT\n", worst, own.horizontalUt, own.downUt);
+      assert(worst < 6);
+      Installed magnet = panel;
+      magnet.hard[2] = 150;
+      Swing beside;
+      beside.start(true);
+      swing(beside, magnet, 0, 365, 6, 0, 0, true);
+      assert(beside.fit(own) == Swing::NotEarths);
+      // With a position the model is used, as ever.
+      Swing outside;
+      outside.start(true);
+      swing(outside, panel, 0, 365, 6, 0, 0);
+      assert(outside.fit(own) == Swing::Fitted && !own.measured() && own.horizontalUt == H);
+    }
     Swing rocked;
     rocked.start();
     for (int i = 0; i <= 3000; i++) {

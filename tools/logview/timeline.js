@@ -503,6 +503,9 @@ export class Timeline {
     c.fillText(say, from + 5, mid + 0.5);
   }
 
+  /** A count without decimals. */
+  say(lane, v) { return lane.whole && ok(v) ? String(Math.round(v)) : show(v); }
+
   /** The cursor's line, the line of the time looked at, that time, and each series' value there. */
   readouts() {
     const s = this.session;
@@ -522,6 +525,6 @@ export class Timeline {
     this.clockEl.replaceChildren(make("b", "", over ? minSec(this.sel[1] - this.sel[0]) : s.utc0 === null ? "" : clock(s, t)),
       make("small", "", over ? `from ${clock(s, this.sel[0])}` : `${minSec(t - s.t0)} in`));
     if (this.axisCursor !== this.cursor && this.ticks) { this.axisCursor = this.cursor; this.drawAxis(); }
-    for (const lane of this.lanes) for (const row of lane.rows) row.val.textContent = over ? row.over ?? "–" : show(valueAt(row.series, t, row.series.age));
+    for (const lane of this.lanes) for (const row of lane.rows) row.val.textContent = over ? row.over ?? "–" : this.say(lane, valueAt(row.series, t, row.series.age));
   }
 }

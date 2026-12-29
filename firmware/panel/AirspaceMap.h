@@ -28,7 +28,7 @@
 // Laid out once a frame in the prepare step, in single precision, into PSRAM; the bands only draw.
 
 constexpr unsigned airNearCapacity = 320, airSegCapacity = 4096, airPointCapacity = 1024, airPassCapacity = 40;
-constexpr int airSlab = 32;  // Rows to a slab: a segment knows which slabs it is in, a band which it draws.
+constexpr int airSlab = wide ? 40 : 32;  // Rows to a slab, sixteen to the screen: a segment knows which slabs it is in, a band which it draws.
 
 enum AirLine : uint8_t { AirSolid, AirHeavy, AirDashed, AirTicked, AirFine };
 struct AirNear {
@@ -239,13 +239,13 @@ void airGather(uint32_t now) {
 // what the published words give before a ';', and failing that as many whole words as fit, never ending
 // on a figure; and whatever was left out, three dots at the end, so a part is not read as the whole
 // ("Continuous, 0600 Mon-1900 Fri" is never "Continuous"). The sheet has them all.
-constexpr int airTimesW = 168;
+constexpr int airTimesW = wide ? 236 : 168;
 inline void airPublished(const char* published, char* out, size_t size) {
   char full[160], tried[164];
   snprintf(full, sizeof(full), "%s", published);
   auto fits = [&](const char* dots) {
     snprintf(tried, sizeof(tried), "%s%s", full, dots);
-    return strlen(tried) < size && textWidth(b13s, tried) <= airTimesW;
+    return strlen(tried) < size && textWidth(barWordsS, tried) <= airTimesW;
   };
   auto endAt = [&](char* cut) {
     while (cut > full && (cut[-1] == ' ' || cut[-1] == ',' || cut[-1] == ';')) cut--;
@@ -345,7 +345,7 @@ void airTell() {
   t.stale = airspaceExpired();
   snprintf(t.tag, sizeof(t.tag), "%s%s", t.in ? "INSIDE " DOT " " : "", kindName(r.kind));
   copyIdent(t.name, controlled(r.kind) ? words(s, r, Name) : words(s, r, Ident), sizeof(t.name));
-  while (strlen(t.name) > 3 && textWidth(b15s, t.name) > 196) t.name[strlen(t.name) - 1] = 0;
+  while (strlen(t.name) > 3 && textWidth(rowFigures, t.name) > dp(196)) t.name[strlen(t.name) - 1] = 0;
   char name[64];
   spoken(s, r, name, sizeof(name));
   t.khz = airFrequency(s, r, t.unit);
@@ -393,7 +393,7 @@ void airTell() {
 // goes into it; its ceiling over its floor, as a chart prints them; whom to call, or when it is in
 // use. The colour of airspace for what takes a call, amber for what is to be kept out of. Within
 // the minute, and inside one to keep out of, its edge is firmer and a bar stands at its left.
-constexpr int airStripH = 50, airStripPad = 14;
+constexpr int airStripH = dp(50), airStripPad = dp(14);
 struct AirStrip {
   int w = 0, cell[4] = {};
 };
@@ -401,13 +401,13 @@ AirStrip airStripSize() {
   const AirTold& t = airMap->told;
   AirStrip z;
   int tag = textWidth(b12, t.tag, 1.3f) + (t.stale ? textWidth(b12, "  DATA EXPIRED", 1.3f) : 0);
-  z.cell[0] = (tag > textWidth(b15s, t.name) ? tag : textWidth(b15s, t.name)) + 2 * airStripPad + 4;
+  z.cell[0] = (tag > textWidth(rowFigures, t.name) ? tag : textWidth(rowFigures, t.name)) + 2 * airStripPad + dp(4);
   int label = textWidth(b12, t.whenLabel, 1.3f), value = textWidth(k19, t.when);
   z.cell[1] = t.when[0] ? (label > value ? label : value) + 2 * airStripPad : 0;
-  int top = textWidth(k14, t.top), floor = textWidth(k14, t.floor);
+  int top = textWidth(flightFigures, t.top), floor = textWidth(flightFigures, t.floor);
   z.cell[2] = (top > floor ? top : floor) + 2 * airStripPad;
   label = textWidth(b12, t.lastLabel, 1.3f);
-  value = textWidth(t.keepOut ? b13s : k17, t.last);
+  value = textWidth(t.keepOut ? barWordsS : k17, t.last);
   z.cell[3] = t.last[0] ? (label > value ? label : value) + 2 * airStripPad : 0;
   for (int c : z.cell) z.w += c;
   return z;
@@ -420,14 +420,14 @@ void drawAirStrip(int x, int y, const AirStrip& z, float alpha) {
   unsigned a = unsigned(lroundf(32 * alpha));
   box(x, y, z.w, airStripH, rgb(0x0B111A), unsigned(lroundf(30 * alpha)));
   box(x, y, z.w, airStripH, c, unsigned(lroundf((firm ? 28 : 14) * alpha)), 1);
-  if (firm) fill(x, y, 3, airStripH, c, a);
-  int cx = x, top = y + 19, foot = y + 40;
+  if (firm) fill(x, y, dp(3), airStripH, c, a);
+  int cx = x, top = y + dp(19), foot = y + dp(40);
   // What it is, and its name.
   int end = text(b12, cx + airStripPad + 2, top, t.tag, c, Left, 1.3f, a);
   if (t.stale) text(b12, end, top, "  DATA EXPIRED", amber, Left, 1.3f, a);
-  text(b15s, cx + airStripPad + 2, foot, t.name, ink, Left, 0, a);
+  text(rowFigures, cx + airStripPad + 2, foot, t.name, ink, Left, 0, a);
   cx += z.cell[0];
-  auto divider = [&](int at) { fill(at, y + 8, 1, airStripH - 16, white, unsigned(lroundf(hair * alpha))); };
+  auto divider = [&](int at) { fill(at, y + dp(8), 1, airStripH - dp(16), white, unsigned(lroundf(hair * alpha))); };
   // Where and when.
   if (z.cell[1]) {
     divider(cx);
@@ -438,15 +438,15 @@ void drawAirStrip(int x, int y, const AirStrip& z, float alpha) {
   // Its ceiling over its floor.
   divider(cx);
   int mid = cx + z.cell[2] / 2;
-  text(k14, mid, y + 21, t.top, ink, Centre, 0, a);
-  fill(cx + airStripPad - 2, y + 25, z.cell[2] - 2 * airStripPad + 4, 1, c, unsigned(lroundf(18 * alpha)));
-  text(k14, mid, y + 41, t.floor, ink, Centre, 0, a);
+  text(flightFigures, mid, y + dp(21), t.top, ink, Centre, 0, a);
+  fill(cx + airStripPad - 2, y + dp(25), z.cell[2] - 2 * airStripPad + dp(4), 1, c, unsigned(lroundf(18 * alpha)));
+  text(flightFigures, mid, y + dp(41), t.floor, ink, Centre, 0, a);
   cx += z.cell[2];
   // Whom to call, or when it is in use.
   if (z.cell[3]) {
     divider(cx);
     text(b12, cx + airStripPad, top, t.lastLabel, dim, Left, 1.3f, a);
-    text(t.keepOut ? b13s : k17, cx + airStripPad, foot, t.last, ink, Left, 0, a);
+    text(t.keepOut ? barWordsS : k17, cx + airStripPad, foot, t.last, ink, Left, 0, a);
   }
 }
 
@@ -612,8 +612,8 @@ bool airspaceChip(ProfileChip& c) {
   if (!airspaceSays()) return false;
   c.airspace = true;
   c.alpha = airMap->watch.fade * (1 - mapState.profileEased);
-  c.w = airStripSize().w + 30;  // And the way up to the profile.
-  c.y = mapBottom - airStripH - 10;
+  c.w = airStripSize().w + dp(30);  // And the way up to the profile.
+  c.y = mapBottom - airStripH - dp(10);
   return true;
 }
 
@@ -626,12 +626,12 @@ struct AirLook {
 inline AirLook airLook(const airspace::Record& r, const AirNear& n) {
   using namespace airspace;
   float e = n.emphasis;
-  AirLook k{airInk, 0, 0, AirSolid, 5};
+  AirLook k{airInk, 0, 0, AirSolid, dp(5.f)};
   if (controlled(r.kind) || keepOut(r.kind)) {
     k.alpha = uint8_t(8 + 17 * e);
     k.glow = uint8_t(lroundf(4 * e));
     k.style = r.kind == ClassB ? AirHeavy : r.kind == ClassD ? AirDashed : keepOut(r.kind) ? AirTicked : AirSolid;
-    if (r.kind == ClassB) k.width = 7;
+    if (r.kind == ClassB) k.width = dp(7.f);
   } else {
     k.alpha = uint8_t(7 + 8 * e);
     k.style = AirFine;
@@ -710,7 +710,7 @@ void airRing(const AirProjection& q, const int32_t* p, uint32_t n, const AirLook
     float dx = pt[0].x - pt[kept - 1].x, dy = pt[0].y - pt[kept - 1].y;
     if (dx * dx + dy * dy < least2) kept--;
   }
-  if (kept < 3 || r < -12 || l > W + 12 || b < -12 || t > bottom + 12) return;
+  if (kept < 3 || r < -dp(12) || l > W + dp(12) || b < -dp(12) || t > bottom + dp(12)) return;
   for (unsigned i = 0; i < kept; i++) {
     const AirPoint& to = pt[(i + 1) % kept];
     float dx = to.x - pt[i].x, dy = to.y - pt[i].y, length = sqrtf(dx * dx + dy * dy);
@@ -732,14 +732,14 @@ void airRing(const AirProjection& q, const int32_t* p, uint32_t n, const AirLook
     const AirPoint& c = pt[(i + 1) % kept];
     float from = phase;
     phase += a.length;
-    if (fmaxf(a.x, c.x) < -12 || fminf(a.x, c.x) > W + 12 || fmaxf(a.y, c.y) < -12 || fminf(a.y, c.y) > bottom + 12) continue;
+    if (fmaxf(a.x, c.x) < -dp(12) || fminf(a.x, c.x) > W + dp(12) || fmaxf(a.y, c.y) < -dp(12) || fminf(a.y, c.y) > bottom + dp(12)) continue;
     if (airMap->segCount >= airSegCapacity) return;
     AirSeg& g = airMap->segs[airMap->segCount];
     g.x0 = a.x;
     g.y0 = a.y;
     g.x1 = c.x;
     g.y1 = c.y;
-    if (!cutLine(g.x0, g.y0, g.x1, g.y1, -16, -16, W + 16, bottom + 16)) continue;
+    if (!cutLine(g.x0, g.y0, g.x1, g.y1, -dp(16), -dp(16), W + dp(16), bottom + dp(16))) continue;
     bool cut0 = g.x0 != a.x || g.y0 != a.y, cut1 = g.x1 != c.x || g.y1 != c.y;
     if (cut0) {
       g.ix0 = g.x0 + a.nx * w;
@@ -758,13 +758,13 @@ void airRing(const AirProjection& q, const int32_t* p, uint32_t n, const AirLook
     g.style = look.style;
     // A band whose inner edge runs backwards, at a short side by a sharp corner, is left out.
     g.glow = (g.ix1 - g.ix0) * (g.x1 - g.x0) + (g.iy1 - g.iy0) * (g.y1 - g.y0) > 0 ? look.glow : 0;
-    float top = fminf(fminf(g.y0, g.y1), fminf(g.iy0, g.iy1)) - 7, foot = fmaxf(fmaxf(g.y0, g.y1), fmaxf(g.iy0, g.iy1)) + 7;
+    float top = fminf(fminf(g.y0, g.y1), fminf(g.iy0, g.iy1)) - dp(7), foot = fmaxf(fmaxf(g.y0, g.y1), fmaxf(g.iy0, g.iy1)) + dp(7);
     int first = constrain(int(floorf(top / airSlab)), 0, 15), last = constrain(int(floorf(foot / airSlab)), 0, 15);
     airMap->slabs[airMap->segCount++] = uint8_t(first << 4 | last);
     // A long side well on the screen is somewhere its label could go, a little way in.
-    float sx = (g.x0 + g.x1) / 2 + a.nx * 24, sy = (g.y0 + g.y1) / 2 + a.ny * 24;
+    float sx = (g.x0 + g.x1) / 2 + a.nx * dp(24), sy = (g.y0 + g.y1) / 2 + a.ny * dp(24);
     float on = sqrtf((g.x1 - g.x0) * (g.x1 - g.x0) + (g.y1 - g.y0) * (g.y1 - g.y0));
-    if (on > 40 && sx > 70 && sx < W - 40 && sy > 60 && sy < bottom - 20) {
+    if (on > dp(40) && sx > dp(70) && sx < W - dp(40) && sy > dp(60) && sy < bottom - dp(20)) {
       int worst = 0;
       for (int k = 1; k < 3; k++)
         if (item.spotLength[k] < item.spotLength[worst]) worst = k;
@@ -784,7 +784,7 @@ void airLabel(const AirProjection& q, const airspace::Record& r, AirNear& n) {
   n.labelled = false;
   n.tagW = int16_t(textWidth(airspace::controlled(r.kind) ? b13s : b12, airTag(s, r)));
   n.limitsW = int16_t(fmaxf(textWidth(b12, airHundreds(r, true)), textWidth(b12, airHundreds(r, false))));
-  int w = n.tagW + 6 + n.limitsW + 4, h = 30;
+  int w = n.tagW + dp(6) + n.limitsW + dp(4), h = dp(30);
   auto fits = [&](float x, float y) {
     if (underKeys(x, y) || !freeBox(int(x) - w / 2, int(y) - h / 2, w, h)) return false;
     n.labelX = int16_t(int(x) - w / 2);
@@ -800,7 +800,7 @@ void airLabel(const AirProjection& q, const airspace::Record& r, AirNear& n) {
     n.labelHeld = false;
     // The point well inside it; an aerodrome often sits there, so then just above or below it.
     q.at(r.labelLatitude, r.labelLongitude, x, y);
-    for (float dy : {0.f, -30.f, 30.f}) {
+    for (float dy : {0.f, -dp(30.f), dp(30.f)}) {
       if (n.labelled) break;
       int32_t lat = r.labelLatitude, lon = r.labelLongitude;
       if (dy != 0) {
@@ -869,7 +869,7 @@ void airspaceLayout() {
       bool matters = airspace::controlled(r.kind) || airspace::keepOut(r.kind);
       float halfX = float(r.east - r.west) * q.kx / 2, halfY = float(r.north - r.south) * q.ky / 2;
       bool wanted = rank == 0 || (rank == 1 && (matters ? rangeNm <= 20 : rangeNm <= 5)) || (matters && rangeNm <= 5);
-      if (!wanted || fminf(halfX, halfY) < 26) {
+      if (!wanted || fminf(halfX, halfY) < dp(26)) {
         n.labelled = n.labelHeld = false;
         n.labelAlpha = 0;
         continue;
@@ -933,7 +933,7 @@ void drawAirspaceMap() {
     if (g.glow) {
       uint32_t perfT = micros();
       airTint(g);
-      perfParts.part[14] += micros() - perfT;
+      if (!drawer) perfParts.part[14] += micros() - perfT;
     }
     switch (g.style) {
       case AirHeavy: {  // Two lines side by side, the second on the inside: a polygon this thin is all edge.
@@ -944,16 +944,16 @@ void drawAirspaceMap() {
         line(g.x0 + nx, g.y0 + ny, g.x1 + nx, g.y1 + ny, g.colour, g.alpha);
         break;
       }
-      case AirDashed: airDashes(g, 8, 5, g.alpha); break;
-      case AirFine: airDashes(g, 3, 4, g.alpha); break;
+      case AirDashed: airDashes(g, dp(8), dp(5), g.alpha); break;
+      case AirFine: airDashes(g, dp(3), dp(4), g.alpha); break;
       case AirTicked: {
         line(g.x0, g.y0, g.x1, g.y1, g.colour, g.alpha);
         float dx = g.x1 - g.x0, dy = g.y1 - g.y0, length = sqrtf(dx * dx + dy * dy);
         if (length < .01f) break;
         float ux = dx / length, uy = dy / length;
-        for (float d = ceilf(g.phase / 12) * 12 - g.phase; d < length; d += 12) {
+        for (float d = ceilf(g.phase / dp(12)) * dp(12) - g.phase; d < length; d += dp(12)) {
           float x = g.x0 + ux * d, y = g.y0 + uy * d;
-          line(x, y, x + (uy - ux * .5f) * 6, y + (-ux - uy * .5f) * 6, g.colour, g.alpha);
+          line(x, y, x + (uy - ux * .5f) * dp(6), y + (-ux - uy * .5f) * dp(6), g.colour, g.alpha);
         }
         break;
       }
@@ -963,17 +963,17 @@ void drawAirspaceMap() {
   const airspace::Store& s = *airMap->store;
   for (unsigned i = 0; i < airMap->aroundCount; i++) {
     const AirNear& n = airMap->around[i];
-    if (!n.labelled || n.labelAlpha <= 0 || !rowsVisible(n.labelY - 2, n.labelY + 34)) continue;
+    if (!n.labelled || n.labelAlpha <= 0 || !rowsVisible(n.labelY - 2, n.labelY + dp(34))) continue;
     const airspace::Record& r = s.records[n.record];
     AirLook look = airLook(r, n);
     unsigned a = unsigned((look.alpha < 20 ? 20 : look.alpha) * n.labelAlpha);
-    int x = n.labelX, mid = n.labelY + 15, lx = x + n.tagW + 6;
+    int x = n.labelX, mid = n.labelY + dp(15), lx = x + n.tagW + dp(6);
     textMid(airspace::controlled(r.kind) ? b13s : b12, x, mid, airTag(s, r), look.colour, Left, 0, a);
-    text(b12, lx + n.limitsW / 2, mid - 3, airHundreds(r, true), look.colour, Centre, 0, a);
+    text(b12, lx + n.limitsW / 2, mid - dp(3), airHundreds(r, true), look.colour, Centre, 0, a);
     span(lx, lx + n.limitsW, mid, look.colour, a / 2);
-    text(b12, lx + n.limitsW / 2, mid + 12, airHundreds(r, false), look.colour, Centre, 0, a);
+    text(b12, lx + n.limitsW / 2, mid + dp(12), airHundreds(r, false), look.colour, Centre, 0, a);
   }
-  airTimes.draw += micros() - t0;
+  if (!drawer) airTimes.draw += micros() - t0;
 }
 
 // ---- On the profile -------------------------------------------------------------------------
@@ -985,7 +985,7 @@ void drawAirspaceProfile(float range, float lo, float hi, bool names) {
   uint32_t t0 = micros();
   const airspace::Store& s = *airMap->store;
   const ProfileBox& P = profileBox;
-  Clip inside(P.x0, P.y0 - 2, P.x1 - P.x0, P.y1 - P.y0 + 3);
+  Clip inside(P.x0, P.y0 - 2, P.x1 - P.x0, P.y1 - P.y0 + dp(3));
   auto X = [&](float d) { return P.x0 + d / range * (P.x1 - P.x0); };
   auto Y = [&](float ft) { return P.y1 - (ft - lo) / (hi - lo) * (P.y1 - P.y0); };
   struct Placed {
@@ -1008,15 +1008,15 @@ void drawAirspaceProfile(float range, float lo, float hi, bool names) {
       int x0 = int(lroundf(X(from))), x1 = int(lroundf(X(to)));
       if (x1 - x0 < 2) continue;
       float floorFt = airspace::floorAt(r, 0), ceilingFt = airspace::ceilingAt(r, 0);
-      float yFloor = fminf(Y(floorFt), P.y1 + 4.f), yCeiling = fmaxf(Y(ceilingFt), P.y0 - 6.f);
+      float yFloor = fminf(Y(floorFt), P.y1 + dp(4.f)), yCeiling = fmaxf(Y(ceilingFt), P.y0 - dp(6.f));
       if (!names) {
         if (!followsGround) {
           if (yFloor <= yCeiling || yCeiling > P.y1 || yFloor < P.y0) continue;
           int top = int(lroundf(yCeiling)), foot = int(lroundf(yFloor));
           fill(x0, top, x1 - x0, foot - top, c, wash);
           if (r.kind == airspace::ClassD || !matters) {
-            dashed(float(x0), float(foot), float(x1), float(foot), 6, 4, c, edge);
-            dashed(float(x0), float(top), float(x1), float(top), 6, 4, c, edge);
+            dashed(float(x0), float(foot), float(x1), float(foot), dp(6), dp(4), c, edge);
+            dashed(float(x0), float(top), float(x1), float(top), dp(6), dp(4), c, edge);
           } else {
             span(x0, x1, foot, c, edge);
             span(x0, x1, top, c, edge);
@@ -1025,7 +1025,7 @@ void drawAirspaceProfile(float range, float lo, float hi, bool names) {
           // Limits above the ground follow it, column by column.
           for (int x = x0 < clipL ? clipL : x0; x < x1 && x < clipR; x++) {
             float g = airGround((x + .5f - P.x0) / (P.x1 - P.x0) * range);
-            int top = int(lroundf(fmaxf(Y(airspace::ceilingAt(r, g)), P.y0 - 6.f))), foot = int(lroundf(fminf(Y(airspace::floorAt(r, g)), P.y1 + 4.f)));
+            int top = int(lroundf(fmaxf(Y(airspace::ceilingAt(r, g)), P.y0 - dp(6.f)))), foot = int(lroundf(fminf(Y(airspace::floorAt(r, g)), P.y1 + dp(4.f))));
             if (foot <= top) continue;
             fill(x, top, 1, foot - top, c, wash);
             plot(x, top, c, edge);
@@ -1042,30 +1042,30 @@ void drawAirspaceProfile(float range, float lo, float hi, bool names) {
       // and not at all when there is no such place.
       if (followsGround) {
         float g = airGround((from + to) / 2);
-        yFloor = fminf(Y(airspace::floorAt(r, g)), P.y1 + 4.f);
-        yCeiling = fmaxf(Y(airspace::ceilingAt(r, g)), P.y0 - 6.f);
+        yFloor = fminf(Y(airspace::floorAt(r, g)), P.y1 + dp(4.f));
+        yCeiling = fmaxf(Y(airspace::ceilingAt(r, g)), P.y0 - dp(6.f));
       }
-      if (yFloor <= yCeiling + 14 || yCeiling > P.y1 - 12 || yFloor < P.y0 + 12 || (!matters && !chosen)) continue;
-      int left = x0 + 6, room = x1 - x0 - 12;
+      if (yFloor <= yCeiling + dp(14) || yCeiling > P.y1 - dp(12) || yFloor < P.y0 + dp(12) || (!matters && !chosen)) continue;
+      int left = x0 + dp(6), room = x1 - x0 - dp(12);
       char name[64], full[112];
       airspace::spoken(s, r, name, sizeof(name));
       snprintf(full, sizeof(full), "%s  %s" DASH "%s", name, airLimit(r, false), airLimit(r, true));
       const char* tries[3] = {full, name, airTag(s, r)};
-      const int rows[3] = {yFloor <= P.y1 - 2 ? int(yFloor) - 5 : 0, yCeiling >= P.y0 ? int(yCeiling) + 14 : 0, P.y0 + 12};
+      const int rows[3] = {yFloor <= P.y1 - 2 ? int(yFloor) - dp(5) : 0, yCeiling >= P.y0 ? int(yCeiling) + dp(14) : 0, P.y0 + dp(12)};
       bool done = false;
       for (int t = 0; t < 3 && !done; t++) {
         int w = textWidth(b12, tries[t], .3f);
         if (w > room) continue;
         for (int y : rows) {
-          if (!y || y - 10 < yCeiling || y > yFloor) continue;
+          if (!y || y - dp(10) < yCeiling || y > yFloor) continue;
           bool clear = true;
           for (float f : {0.f, .5f, 1.f}) {  // The path, where the name would be.
             float d = (left + w * f - P.x0) / (P.x1 - P.x0) * range;
-            clear = clear && fabsf(Y(pathFt(d)) - (y - 5)) > 11;
+            clear = clear && fabsf(Y(pathFt(d)) - (y - dp(5))) > dp(11);
           }
-          clear = clear && !(left < P.x0 + 18 && fabsf(ownY - (y - 5)) < 16);  // And the aircraft.
+          clear = clear && !(left < P.x0 + dp(18) && fabsf(ownY - (y - dp(5))) < dp(16));  // And the aircraft.
           for (int j = 0; j < placedCount && clear; j++)
-            clear = !(abs(placed[j].y - y) < 14 && left < placed[j].x + placed[j].w + 8 && left + w + 8 > placed[j].x);
+            clear = !(abs(placed[j].y - y) < dp(14) && left < placed[j].x + placed[j].w + dp(8) && left + w + dp(8) > placed[j].x);
           if (!clear) continue;
           text(b12, left, y, tries[t], c, Left, .3f, chosen || subject ? 32 : inPlay ? 26 : 17);
           if (placedCount < 10) placed[placedCount++] = {left, y, w};
@@ -1075,7 +1075,7 @@ void drawAirspaceProfile(float range, float lo, float hi, bool names) {
       }
     }
   }
-  airTimes.draw += micros() - t0;
+  if (!drawer) airTimes.draw += micros() - t0;
 }
 // What is told, in the profile's header: the words over where the path goes in, a mark on the path
 // there, and a line between. The same place and shape as the terrain's.
@@ -1091,44 +1091,51 @@ void drawAirspaceHeader(float range, float lo, float hi) {
   uint16_t c = out ? amber : airInk;
   float nm = in ? 0 : fminf(e.nm, range), at = in ? shown.altFt : e.atFt;
   float x = P.x0 + nm / range * (P.x1 - P.x0), y = P.y1 - (at - lo) / (hi - lo) * (P.y1 - P.y0);
-  int tw = textWidth(b13, airMap->saying), bw = tw + 22;
-  int bx = int(fmaxf(P.x0 + 4, fminf(x - bw / 2, P.x1 - bw))), by = P.y + 4;
-  box(bx, by, bw, 28, rgb(0x0B111A), unsigned(31 * f));
-  box(bx, by, bw, 28, c, unsigned((w.stage == airspace::Ahead ? 18 : 28) * f), 1);
-  textMid(b13, bx + 11, by + 14, airMap->saying, out ? amber : ink, Left, 0, a);
-  if (!in && e.nm <= range && y > P.y0 - 4 && y < P.y1 + 4) {
-    const float mark[] = {x, y - 5, x + 5, y, x, y + 5, x - 5, y};
+  int tw = textWidth(b13, airMap->saying), bw = tw + dp(22);
+  int bx = int(fmaxf(P.x0 + dp(4), fminf(x - bw / 2, P.x1 - bw))), by = P.y + dp(4);
+  box(bx, by, bw, dp(28), rgb(0x0B111A), unsigned(31 * f));
+  box(bx, by, bw, dp(28), c, unsigned((w.stage == airspace::Ahead ? 18 : 28) * f), 1);
+  textMid(b13, bx + dp(11), by + dp(14), airMap->saying, out ? amber : ink, Left, 0, a);
+  if (!in && e.nm <= range && y > P.y0 - dp(4) && y < P.y1 + dp(4)) {
+    const float mark[] = {x, y - dp(5), x + dp(5), y, x, y + dp(5), x - dp(5), y};
     polygon(mark, 4, rgb(0x0B111A), a);
     outline(mark, 4, c, a);
-    if (y > by + 36) line(x, by + 28, x, y - 6, c, unsigned(12 * f));
+    if (y > by + dp(36)) line(x, by + dp(28), x, y - dp(6), c, unsigned(12 * f));
   }
 }
 void drawAirspaceChip(const ProfileChip& c) {
   AirStrip z = airStripSize();
-  if (rowsVisible(c.y - 4, c.y + airStripH + 4)) {
+  if (rowsVisible(c.y - dp(4), c.y + airStripH + dp(4))) {
     drawAirStrip(c.x, c.y, z, c.alpha);
     // Up: the profile shows it.
     unsigned a = unsigned(32 * c.alpha);
-    box(c.x + z.w - 1, c.y, 31, airStripH, rgb(0x0B111A), unsigned(30 * c.alpha));
-    box(c.x + z.w - 1, c.y, 31, airStripH, airMap->told.keepOut ? amber : airInk, unsigned(14 * c.alpha), 1);
-    float ax = c.x + z.w + 14.f, ay = c.y + airStripH / 2.f;
-    stroke(ax - 5, ay + 2.5f, ax, ay - 2.5f, .8f, dim, a);
-    stroke(ax, ay - 2.5f, ax + 5, ay + 2.5f, .8f, dim, a);
+    box(c.x + z.w - 1, c.y, dp(31), airStripH, rgb(0x0B111A), unsigned(30 * c.alpha));
+    box(c.x + z.w - 1, c.y, dp(31), airStripH, airMap->told.keepOut ? amber : airInk, unsigned(14 * c.alpha), 1);
+    float ax = c.x + z.w + dp(14.f), ay = c.y + airStripH / 2.f;
+    stroke(ax - dp(5), ay + dp(2.5f), ax, ay - dp(2.5f), .8f, dim, a);
+    stroke(ax, ay - dp(2.5f), ax + dp(5), ay + dp(2.5f), .8f, dim, a);
   }
-  if (c.alpha > .5f) target(c.x, c.y - 4, c.w, airStripH + 8, MapProfile, 2);
+  if (c.alpha > .5f) target(c.x, c.y - dp(4), c.w, airStripH + dp(8), MapProfile, 2);
 }
 
 // A map with no airspace on it is not a place with none: said under the keys, in amber, when the
 // card has no store (or one that was refused), and when the store's cycle is over. An alert's
 // banner, in the same place, covers it.
+inline const char* airspaceNote() {
+  return !airMap || !airMap->store ? "NO AIRSPACE DATA" : airspaceExpired() ? "AIRSPACE DATA EXPIRED" : nullptr;
+}
+int airspaceNoteWidth() {
+  const char* note = airspaceNote();
+  return note ? textWidth(b12, note, 1.3f) + dp(16) : 0;
+}
 void drawAirspaceNote() {
-  const char* note = !airMap->store ? "NO AIRSPACE DATA" : airspaceExpired() ? "AIRSPACE DATA EXPIRED" : nullptr;
-  int y = keysRowBottom + 8;
-  if (!note || alerts.text || !rowsVisible(y, y + 20)) return;
-  int w = textWidth(b12, note, 1.3f) + 16;
-  box(CX - w / 2, y, w, 20, night, 24);
-  box(CX - w / 2, y, w, 20, amber, 20, 1);
-  label(CX - w / 2 + 8, y + 14, note, amber);
+  const char* note = airspaceNote();
+  int y = keysRowBottom + dp(8);
+  if (!note || alerts.text || !rowsVisible(y, y + dp(20))) return;
+  int w = textWidth(b12, note, 1.3f) + dp(16);
+  box(CX - w / 2, y, w, dp(20), night, 24);
+  box(CX - w / 2, y, w, dp(20), amber, 20, 1);
+  label(CX - w / 2 + dp(8), y + dp(14), note, amber);
 }
 
 // ---- Away from the map ----------------------------------------------------------------------
@@ -1228,12 +1235,13 @@ bool airspaceSeen() {
 // Its place: centred under the aircraft, slid left clear of the GPS chip, which shares the row. A row up, as over
 // the data line, when it is too long to clear the chip there: drawn over the chip it hid half of it.
 void airFlightPlace(int w, int& x, int& y) {
-  int chip = gpsChipLeft(shown) - 8;
+  int chip = gpsChipLeft(shown) - dp(8);
   x = CX - w / 2;
   if (x + w > chip) x = chip - w;
   y = telemetrySheet.y;
-  if (showTelemetry || x < telemetrySheet.x) x = CX - w / 2, y = telemetrySheet.y - airStripH - 8;
+  if (showTelemetry || x < trafficChipRight(shown)) x = CX - w / 2, y = telemetrySheet.y - airStripH - dp(8);
 }
+int airspaceStripW() { return airStripSize().w; }
 void drawAirspaceLine() {
   if (!airspaceOnFlight()) return;
   AirStrip z = airStripSize();
@@ -1241,7 +1249,7 @@ void drawAirspaceLine() {
   airFlightPlace(z.w, x, y);
   drawAirStrip(x, y, z, airMap->watch.fade);
   // A tap on it: the map, with this airspace's sheet. Two put it away (TapNotice, PanelActions.h).
-  if (airMap->watch.fade > .5f) target(x, y - 4, z.w, airStripH + 8, TapNotice, OpenAirspace);
+  if (airMap->watch.fade > .5f) target(x, y - dp(4), z.w, airStripH + dp(8), TapNotice, OpenAirspace);
 }
 // The pilot has put what is told away: two taps on the strip.
 void dismissAirspace() {
@@ -1280,23 +1288,23 @@ void drawAirspaceSheet() {
   using namespace airspace;
   const Store& s = *airMap->store;
   const Record& q = s.records[airMap->selection];
-  const int x = sheetX, y = sheetY, w = sheetW, h = sheetH, l = x + 16, r = x + w - 16;
-  target(r - 26, y + 4, 34, 34, MapCloseSheet);
+  const int x = sheetX, y = sheetY, w = sheetW, h = sheetH, l = x + dp(16), r = x + w - dp(16);
+  target(x + w - sheetCloseX, y + sheetCloseY, sheetCloseW, sheetCloseW, MapCloseSheet);
   if (!rowsVisible(y, y + h)) return;
   box(x, y, w, h, rgb(0x060A11), 27);
   box(x, y, w, h, white, 4, 1);
   const char* kind = q.kind > ClassD ? fmt("%s AREA", kindName(q.kind))
                      : fmt("%s%s", kindName(q.kind), q.flags & ControlZone ? " " DOT " CONTROL ZONE" : q.flags & TerminalArea ? " " DOT " TERMINAL AREA" : "");
-  label(l, y + 24, q.kind == Moa ? "MILITARY OPERATIONS AREA" : kind, airInk);
-  iconCross(r - 8, y + 20, dim);
+  label(l, y + dp(24), q.kind == Moa ? "MILITARY OPERATIONS AREA" : kind, airInk);
+  iconCross(r - dp(8), y + dp(20), dim);
   // Its name, in the largest of three sizes it fits in.
   char title[48];
   copyIdent(title, controlled(q.kind) ? words(s, q, Name) : words(s, q, Ident), sizeof(title));
   const Font* f = &k22;
-  if (textWidth(*f, title) > w - 32) f = &k17;
-  if (textWidth(*f, title) > w - 32) f = &b13s;
-  while (strlen(title) > 3 && textWidth(*f, title) > w - 32) title[strlen(title) - 1] = 0;
-  text(*f, l, y + 52, title, ink);
+  if (textWidth(*f, title) > w - dp(32)) f = &k17;
+  if (textWidth(*f, title) > w - dp(32)) f = &b13s;
+  while (strlen(title) > 3 && textWidth(*f, title) > w - dp(32)) title[strlen(title) - 1] = 0;
+  text(*f, l, y + dp(52), title, ink);
   char second[80];
   const char* name = words(s, q, Name);
   const char* detail = words(s, q, Detail);
@@ -1304,14 +1312,14 @@ void drawAirspaceSheet() {
     copyIdent(second, detail, sizeof(second));
   else
     snprintf(second, sizeof(second), "%s%s%s", name, detail[0] ? " " DOT " " : "", detail);
-  while (strlen(second) > 3 && textWidth(b13, second) > w - 32) second[strlen(second) - 1] = 0;
-  text(b13, l, y + 72, second, dim);
-  rule(l, r, y + 84);
-  int yy = y + 106;
+  while (strlen(second) > 3 && textWidth(b13, second) > w - dp(32)) second[strlen(second) - 1] = 0;
+  text(b13, l, y + dp(72), second, dim);
+  rule(l, r, y + dp(84));
+  int yy = y + dp(106);
   auto row = [&](const char* name, const char* value, uint16_t c = ink, const Font& font = k17) {
     label(l, yy, name, dim);
     text(font, r, yy, value, c, Right);
-    yy += 22;
+    yy += dp(22);
   };
   row("CEILING", airFeet(q, true));
   row("FLOOR", airFeet(q, false));
@@ -1337,15 +1345,15 @@ void drawAirspaceSheet() {
   if (times[0]) {
     char line[48];
     copyIdent(line, times, sizeof(line));
-    while (strlen(line) > 3 && textWidth(b12, line) > w - 32) line[strlen(line) - 1] = 0;
+    while (strlen(line) > 3 && textWidth(b12, line) > w - dp(32)) line[strlen(line) - 1] = 0;
     text(b12, l, yy, line, dim);
-    yy += 20;
+    yy += dp(20);
   }
-  if (airMap->tapCount > 1) text(b12, l, y + h - 46, fmt("%d of %d here " DOT " tap again for the next", airMap->tapIndex + 1, airMap->tapCount), dim);
+  if (airMap->tapCount > 1) text(b12, l, y + h - dp(46), fmt("%d of %d here " DOT " tap again for the next", airMap->tapIndex + 1, airMap->tapCount), dim);
   // What this is and is not.
   bool expired = airspaceExpired();
-  text(b12, l, y + h - 28, expired ? fmt("Expired %s", airDate(s.expires)) : fmt("Published limits, %s", airDate(s.effective)), expired ? amber : faint);
-  text(b12, l, y + h - 12, "No NOTAMs or temporary restrictions", faint);
+  text(b12, l, y + h - dp(28), expired ? fmt("Expired %s", airDate(s.expires)) : fmt("Published limits, %s", airDate(s.effective)), expired ? amber : faint);
+  text(b12, l, y + h - dp(12), "No NOTAMs or temporary restrictions", faint);
 }
 // A tap on the map that found no place: the airspace under it. Where several lie over one
 // another, what is in play first and the smallest first; a second tap in the same spot goes on to
@@ -1383,7 +1391,7 @@ void pickAirspace(int x, int y) {
   if (!count) return;
   float lastX, lastY;
   mapFrame.at(airMap->tapLatitude * 1e-6, airMap->tapLongitude * 1e-6, lastX, lastY);
-  bool again = was && (lastX - x) * (lastX - x) + (lastY - y) * (lastY - y) < 30 * 30;
+  bool again = was && (lastX - x) * (lastX - x) + (lastY - y) * (lastY - y) < dp(30) * dp(30);
   int index = again ? airMap->tapIndex + 1 : 0;
   if (index >= count || (was && !again && found[0] == airMap->selection)) return;
   airMap->selected = true;

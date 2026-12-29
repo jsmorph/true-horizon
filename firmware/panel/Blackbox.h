@@ -70,6 +70,11 @@ enum Type : uint8_t {
   GpaType,      // With each GPS record: the receiver's PDOP, speed and track accuracy, and vertical speed.
   HlthType,     // With PERF: the attitude sensor's link, the receiver's interference levels, phones, the chip's temperature.
   SkyType,      // The satellites in view and used, by constellation, and the strongest signals, about 1 Hz.
+  TrfcType,     // An aircraft the ADS-B receiver hears: every second within 10 NM of us, every 5 s farther.
+  TrfnType,     // Its call sign, squawk and category: when it is first heard, and when one of them changes.
+  TrfsType,     // The receiver itself, with PERF: frames, and how many aircraft.
+  RfType,       // With PERF: what the GPS receiver's antenna inputs hear besides satellites (UBX-MON-RF).
+  BatType,      // The panel's own battery, at each reading of it.
   FmtType = 128,  // Fixed by the format.
   UnitType,
   MultType,
@@ -93,6 +98,11 @@ constexpr Format formats[] = {
      "s-s-SmDUmnhm-", "F-C---GG-----"},
     {SkyType, "SKY", "QBBBBBBBBBBBBBBB", "TimeUS,GV,GU,EV,EU,BV,BU,SV,SU,OV,OU,C1,C2,C3,C4,Flg",
      "sSSSSSSSSSSYYYY-", "F---------------"},
+    {TrfcType, "TRFC", "QILLihHHbBB", "TimeUS,ICAO,Lat,Lng,PAlt,VRat,GS,Trk,Sig,Rx,Flg", "s-DUFVKh---", "F-GG-------"},
+    {TrfnType, "TRFN", "QINHB", "TimeUS,ICAO,Call,Sqk,Cat", "s----", "F----"},
+    {TrfsType, "TRFS", "QBHHBBfI", "TimeUS,On,Hrd,Good,Air,Plcd,Near,Bad", "s-----N-", "F-------"},
+    {RfType, "RF", "QBHHBHH", "TimeUS,J1,N1,G1,J5,N5,G5", "s------", "F------"},
+    {BatType, "BAT", "QfBB", "TimeUS,Volt,Pct,St", "sv%-", "F---"},
     {ImuType, "IMU", "QfffffffffBB", "TimeUS,AccX,AccY,AccZ,GyrX,GyrY,GyrZ,MagX,MagY,MagZ,MagQ,FldQ", "soooEEETTT--",
      "F-----------"},
     {EnvType, "ENV", "QffffHff", "TimeUS,CPrs,CTmp,PPrs,PTmp,Lux,OAT,RH", "sPOPO-O%", "F-------"},
@@ -124,7 +134,7 @@ constexpr Unit units[] = {
     {'K', "kt"},   {'F', "ft"},     {'V', "ft/min"},    {'I', "inHg"},       {'P', "hPa"},          {'p', "Pa"},
     {'m', "m"},    {'n', "m/s"},    {'o', "m/s/s"},     {'E', "rad/s"},      {'T', "uT"},           {'O', "degC"},
     {'S', "satellites"},            {'D', "deglatitude"}, {'U', "deglongitude"}, {'N', "nmi"},      {'b', "B"},
-    {'z', "Hz"},   {'x', "ms"},     {'%', "%"},         {'Y', "dBHz"},
+    {'v', "V"},    {'z', "Hz"},   {'x', "ms"},     {'%', "%"},         {'Y', "dBHz"},
 };
 struct Mult {
   char id;
@@ -238,6 +248,47 @@ struct Sky {
       otherUsed;
   uint8_t strongest[4];
   uint8_t flags;
+};
+// Aircraft heard. The address is what tells one from another: a log is private, as its GPS track is.
+struct Trfc {
+  uint64_t us;
+  uint32_t icao;
+  int32_t lat, lng;    // Degrees * 1e7; 0 without a position.
+  int32_t altitudeFt;  // Pressure altitude.
+  int16_t rateFpm;
+  uint16_t speedKt, track;
+  int8_t signalDbm;
+  uint8_t frames;  // Good frames heard from it in the last second.
+  uint8_t flags;   // 1 airborne, 2 position, 4 altitude, 8 track, 16 speed, 32 rate, 64 taken for our own, 128 TRAFFIC is up for it.
+};
+struct Trfn {
+  uint64_t us;
+  uint32_t icao;
+  char call[16];
+  uint16_t squawk;  // Its four octal digits as a number.
+  uint8_t category;
+};
+struct Trfs {
+  uint64_t us;
+  uint8_t on;             // The receiver answers.
+  uint16_t heard, valid;  // Frames in its last second, and the good ones.
+  uint8_t aircraft, placed;
+  float nearestNm;  // NAN with none, or no position of our own.
+  uint32_t badLines;
+};
+// For L1 and L5: a steady tone's strength, 0 to 255; the noise; and how far the receiver has turned its amplifier
+// down, 0 to 8191. Something noisy beside the antenna raises the first two and lowers the last.
+struct Rf {
+  uint64_t us;
+  uint8_t jam1;
+  uint16_t noise1, gain1;
+  uint8_t jam5;
+  uint16_t noise5, gain5;
+};
+struct Bat {
+  uint64_t us;
+  float volts;
+  uint8_t percent, state;  // BoardPower::State.
 };
 struct Imu {
   uint64_t us;

@@ -47,10 +47,12 @@ const char* const actionNames[] = {
     "DirectNearest", "OpenCallSign", "CallSignKey", "CallSignBackspace", "CallSignClear", "CallSignDone",
     "CallSignCancel", "SelectAircraft", "AircraftSection", "AircraftStrip", "SetHeightCall",
     "TapNotice", "PutAway", "OpenAlertLog", "AlertLogPage", "CloseAlertLog", "TimerTap", "DirectShow", "DirectView",
-    "DirectMapPick", "DirectMapZoom", "DirectMapFit", "DirectMapTouch", "PlanReverse", "PlanInsert", "FaultGroup"
+    "DirectMapPick", "DirectMapZoom", "DirectMapFit", "DirectMapTouch", "PlanReverse", "PlanInsert", "FaultGroup",
+    "AircraftSpeedsPage", "OpenTraffic", "TrafficTap", "CloseTraffic", "TrafficRow", "TrafficPageStep", "TrafficDetail",
+    "TrafficOnMap", "NavInstallLater"
 };
 // clang-format on
-static_assert(sizeof(actionNames) / sizeof(*actionNames) == FaultGroup + 1, "an Action without its name");
+static_assert(sizeof(actionNames) / sizeof(*actionNames) == NavInstallLater + 1, "an Action without its name");
 #include <functional>
 #include <set>
 #include <cstdarg>
@@ -274,7 +276,8 @@ void monitor() {
                          (shownLevel == PanelAlerts::Advisory ||
                           PanelAlerts::rankOf(alerts.text) < PanelAlerts::rankOf(shownAlert.c_str()))))))
     monitorFail("short " + shownAlert, "%s up %.1f s", shownAlert.c_str(), now_s() - upAt);
-  if (now != shownAlert) upAt = now_s();
+  // Up already as the flight's clock starts, the simulator having settled first: since then, not since now.
+  if (now != shownAlert) upAt = now_s() - (alerts.text && now_s() < .1f ? (millis() - alerts.since) * .001f : 0);
   // Proves ALR-135, ALR-164.
   if (now != shownAlert) {
     // Gone: nothing in its place, or a lower level, or a caution below it in the order, which shows only once
@@ -837,7 +840,7 @@ bool fly(float seconds, const std::function<bool()>& until) {
     if (snapping) drawPage();
     bool cut;
     const char* phrase = speaker.voice.update(alerts.text, alerts.level, int32_t(speaker.endsAt - now) > 0,
-                                              now, cut, alerts.easing, alerts.carried);
+                                              now, cut, alerts.easing, alerts.carried, alerts.call);
     if (phrase && spokenLevel(soundLevel, alerts.level, phrase)) {  // As panel.ino's serviceSound: heard at all.
       if (!alerts.text) monitorFail(std::string("voice ") + phrase, "said \"%s\" with no alert up", phrase);
       speaker.said.push_back(phrase);
@@ -1001,10 +1004,13 @@ float firstAt(const char* kind, const char* what) {
   return NAN;
 }
 // The alerts that showed, in order, each once.
+// Not NEARBY TRAFFIC for the simulator's own four aircraft (SimTraffic, the cabin unit v2's), which circle every flight
+// and are no part of what one is flown to show.
 std::string alertsShown() {
   std::string out;
+  bool fleet = simTraffic.from == SimTraffic::Fleet;
   for (auto& e : events)
-    if (e.kind == "ALERT" && e.what != "-") out += (out.empty() ? "" : ", ") + e.what;
+    if (e.kind == "ALERT" && e.what != "-" && !(fleet && !e.what.rfind("NEARBY TRAFFIC", 0))) out += (out.empty() ? "" : ", ") + e.what;
   return out.empty() ? "none" : out;
 }
 

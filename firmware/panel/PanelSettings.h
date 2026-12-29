@@ -14,7 +14,11 @@ constexpr int calibrationRows = 5;
 // The pod's are an MK1-B's (hardware/breakout-build): two airspeed sensors on the one pitot line, and a cell
 // with a power monitor. An MK1 pod has neither the second sensor nor the monitor, and says so.
 enum SystemsRow : int {
-  attitudeRow, compassRow, cabinPressureRow, lightRow, gpsRow, batteryRow, terrainRow,
+#if TH_CABIN2
+  lightRow = -1, attitudeRow, compassRow, cabinPressureRow, gpsRow, trafficRow, batteryRow, terrainRow,  // No light sensor in the cabin unit v2.
+#else
+  trafficRow = -1, attitudeRow, compassRow, cabinPressureRow, lightRow, gpsRow, batteryRow, terrainRow,
+#endif
   pitotRow, secondAirRow, podStaticRow, airRow, laserRow, podPowerRow, systemRows
 };
 constexpr int podFirstRow = pitotRow;
@@ -31,7 +35,7 @@ void forgetPhone();
 // The page is laid on one grid (PanelUi.h): the head across the top, the groups in a rail down the
 // left with a hairline at its right edge, and the group's own cells to the right of that line.
 // Text and keys keep to the same two margins on every group.
-constexpr int railW = slotW, railTop = headH + 1, railPitch = 44, setX = railW + 1, setL = setX + 16, setR = W - 16;
+constexpr int railW = slotW, railTop = headH + 1, railPitch = finger(44), setX = railW + 1, setL = setX + dp(16), setR = W - dp(16);
 constexpr int setMid = setX + (W - setX) / 2;  // The line between a group's two columns.
 // A temperature to a tenth, with a true minus.
 const char* celsiusText(float c, bool unit = true) {
@@ -47,7 +51,7 @@ const char* airTempSourceText() {
     default: return "Nothing";
   }
 }
-static_assert(railTop + tabCount * railPitch <= H, "the rail fits the page");
+static_assert(headH + tabCount * railPitch <= H, "the rail fits the page");
 
 // The pod the instruments read (sourcePod, AirFeed.h): the paired one, or the simulator's while it flies. The
 // pages that say what the pod reads show that one. They showed the paired pod always, so with the simulator
@@ -69,27 +73,27 @@ void settingsShell(const char* title, const char* subtitle, int room = closeX) {
     rowGround(0, y, railW, railPitch - 1, active);
     uint16_t c = active ? ice : dim;
     switch (i) {
-      case FlightTab: iconPlane(26, mid, c); break;
-      case AircraftTab: iconSpeeds(26, mid, c); break;
-      case SystemsTab: iconPulse(26, mid, c); break;
-      case CalibrateTab: iconTarget(26, mid, c); break;
-      case PodTab: iconRadio(26, mid - 3, c); break;
-      case BlackboxTab: iconRecorder(26, mid, c); break;
-      case NavDataTab: iconLayers(26, mid, c); break;
-      case StorageTab: iconCard(26, mid, c); break;
-      default: iconPhone(26, mid, c);
+      case FlightTab: iconPlane(dp(26), mid, c); break;
+      case AircraftTab: iconSpeeds(dp(26), mid, c); break;
+      case SystemsTab: iconPulse(dp(26), mid, c); break;
+      case CalibrateTab: iconTarget(dp(26), mid, c); break;
+      case PodTab: iconRadio(dp(26), mid - dp(3), c); break;
+      case BlackboxTab: iconRecorder(dp(26), mid, c); break;
+      case NavDataTab: iconLayers(dp(26), mid, c); break;
+      case StorageTab: iconCard(dp(26), mid, c); break;
+      default: iconPhone(dp(26), mid, c);
     }
-    textMid(b15s, 50, mid, names[i], active ? ice : ink);
+    textMid(b15s, dp(50), mid, names[i], active ? ice : ink);
     // The recorder has something to say: the dot that was on the Menu key, on its group.
-    if (i == BlackboxTab && blackbox::attention) circle(railW - 16, mid, 3.5f, amber);
+    if (i == BlackboxTab && blackbox::attention) circle(railW - dp(16), mid, dp(3.5f), amber);
     target(0, y, railW, railPitch, SelectTab, i);
   }
 }
 // A setting's name and a line about it, at the left of its row.
 inline void settingName(int x, int top, int h, const char* name, const char* about, uint16_t strong = ink, uint16_t soft = dim) {
   if (about && *about) {
-    text(b15s, x, top + h / 2 - 3, name, strong);
-    text(b13, x, top + h / 2 + 16, about, soft);
+    text(b15s, x, top + h / 2 - dp(3), name, strong);
+    text(b13, x, top + h / 2 + dp(16), about, soft);
   } else
     textMid(b15s, x, top + h / 2, name, strong);
 }
@@ -101,46 +105,46 @@ inline void settingName(int x, int top, int h, const char* name, const char* abo
 // installation is in Calibrate; what the aircraft is, in Aircraft; what a sensor shows, in Systems.
 bool airspaceExpired();                // AirspaceMap.h
 const char* airDate(uint32_t yyyymmdd);
-constexpr int controlW = 264, controlX = setR - controlW;  // The column every row's keys are in.
+constexpr int controlW = dp(264), controlX = setR - controlW;  // The column every row's keys are in.
 // A group's name over its rows, and the hairline under it.
 inline int settingsGroup(int y, const char* name) {
-  constexpr int bandH = 28;
-  label(setL, y + 19, name, faint);
+  constexpr int bandH = dp(28);
+  label(setL, y + dp(19), name, faint);
   hline(setX, W, y + bandH);
   return y + bandH + 1;
 }
 void flightTab() {
   settingsShell("Flight", "");
   // The altimeter setting, the one figure set on every flight: the first row, and the largest.
-  constexpr int a = railTop, b = a + 96;
-  label(setL, a + 24, "ALTIMETER SETTING");
-  int end = text(k40, setL, a + 68, fmt("%d.%02d", baroSetting / 100, baroSetting % 100), ink);
-  text(b15, end + 8, a + 68, "inHg", dim);
+  constexpr int a = railTop, b = a + (wide ? 108 : 96), figureY = a + (wide ? 72 : 68), aboutY = a + (wide ? 97 : 87);
+  label(setL, a + (wide ? 26 : 24), "ALTIMETER SETTING");
+  int end = text(k40, setL, figureY, fmt("%d.%02d", baroSetting / 100, baroSetting % 100), ink);
+  text(b15, end + dp(8), figureY, "inHg", dim);
   if (settingsUnsaved)
-    text(b13, setL, a + 87, "Storage unavailable. This lasts until power-off.", amber);
+    text(b13, setL, aboutY, "Storage unavailable. This lasts until power-off.", amber);
   else if (shown.alt)
-    text(b13, setL, a + 87, fmt("Indicated altitude %s ft", thousands(lroundf(shown.altFt))), dim);
+    text(b13, setL, aboutY, fmt("Indicated altitude %s ft", thousands(lroundf(shown.altFt))), dim);
   else
-    text(b13, setL, a + 87, "No altitude source", dim);
-  constexpr int stepW = 64, altKeyY = a + 24;
-  key(controlX, altKeyY, stepW, 48, MINUS, BaroNudge, 0, baroSetting > minBaro ? Plain : Disabled, true, b20);
-  key(controlX + stepW - 1, altKeyY, stepW, 48, "+", BaroNudge, 1, baroSetting < maxBaro ? Plain : Disabled, true, b20);
-  key(controlX + 2 * stepW - 2, altKeyY, controlW - 2 * stepW + 2, 48, "STD 29.92", BaroQuickStandard, 0,
+    text(b13, setL, aboutY, "No altitude source", dim);
+  constexpr int stepW = dp(64), altKeyY = a + dp(24);
+  key(controlX, altKeyY, stepW, dp(48), MINUS, BaroNudge, 0, baroSetting > minBaro ? Plain : Disabled, true, b20);
+  key(controlX + stepW - 1, altKeyY, stepW, dp(48), "+", BaroNudge, 1, baroSetting < maxBaro ? Plain : Disabled, true, b20);
+  key(controlX + 2 * stepW - 2, altKeyY, controlW - 2 * stepW + 2, dp(48), "STD 29.92", BaroQuickStandard, 0,
       baroSetting == standardBaro ? Selected : Plain);
   hline(setX, W, b);
 
-  constexpr int rowH = 45, keyH = 37, keyY = (rowH - keyH) / 2;
+  constexpr int rowH = wide ? 59 : 45, keyH = wide ? 54 : 37, keyY = (rowH - keyH + wide) / 2;
   auto row = [&](int y) {
     hline(setX, W, y + rowH);
     return y + rowH + 1;
   };
   // The glass and the sound.
   int y = settingsGroup(b, "DISPLAY AND SOUND");
-  settingName(setL, y, rowH, "Brightness", autoBrightness ? "Following the cabin's light" : "Set by hand, or AUTO");
+  settingName(setL, y, rowH, "Brightness", TH_CABIN2 ? "Set by hand" : autoBrightness ? "Following the cabin's light" : "Set by hand, or AUTO");
   {
-    constexpr int autoW = 72, nudgeW = 52;
-    key(controlX, y + keyY, autoW, keyH, "AUTO", ToggleAutoBrightness, 0, autoBrightness ? Selected : Plain);
-    int x = controlX + autoW + 8;
+    constexpr int autoW = TH_CABIN2 ? -dp(8) : dp(72), nudgeW = dp(52);  // The cabin unit v2 has no light sensor to follow.
+    if (!TH_CABIN2) key(controlX, y + keyY, autoW, keyH, "AUTO", ToggleAutoBrightness, 0, autoBrightness ? Selected : Plain);
+    int x = controlX + autoW + dp(8);
     key(x, y + keyY, nudgeW, keyH, MINUS, Dimmer, 0, !autoBrightness && brightness > 10 ? Plain : Disabled, true, b20);
     valueCell(x + nudgeW - 1, y + keyY, setR - nudgeW - x - nudgeW + 2, keyH, fmt("%u %%", brightness), autoBrightness ? dim : ink);
     key(setR - nudgeW, y + keyY, nudgeW, keyH, "+", Brighter, 0, !autoBrightness && brightness < 100 ? Plain : Disabled, true, b20);
@@ -241,7 +245,7 @@ const char* cardSetWords(bool& amberWords) {
   amberWords = true;
   if (ni::installedBad) return "The installed set failed its checks: the firmware's is in use";
   switch (ni::phase) {
-    case ni::Waiting: return fmt("The card's %s set installs once stopped", ni::cardSet.region);
+    case ni::Waiting:
     case ni::Late: return fmt("The card's %s set installs at the next start", ni::cardSet.region);
     case ni::Older: return fmt("The card's set (%s, %s) is older: not installed", ni::cardSet.region, ni::cardSet.airportsDate);
     case ni::BadFile: return "navdata/navdata.bin on the card failed its checks";
@@ -257,7 +261,8 @@ const char* cardSetWords(bool& amberWords) {
 void navDataTab() {
   using namespace storage;
   const Report& r = report;
-  static char sizes[10][16];
+  static char sizesOf[2][10][16];
+  char (&sizes)[10][16] = sizesOf[drawer];
   int slot = 0;
   auto size = [&](uint64_t bytes) { return bytes ? sizeWords(bytes, sizes[slot], sizeof(sizes[slot])) : ""; };
   const bool installed = navdata::source == navdata::Installed;
@@ -267,11 +272,11 @@ void navDataTab() {
   // What the card holds in all is Storage's; the head says what no date here can.
   settingsShell("Nav data", "Check current charts and NOTAMs");
 
-  constexpr int top = railTop, captionH = 27, rowH = 44, nameX = setL, whereX = 470, dateR = 684;
-  label(nameX, top + 19, "DATA", faint);
-  label(whereX, top + 19, "WHERE", faint);
-  label(dateR, top + 19, "DATED", faint, Right);
-  label(setR, top + 19, "SIZE", faint, Right);
+  constexpr int top = railTop, captionH = dp(27), rowH = dp(44), nameX = setL, whereX = dp(470), dateR = dp(684);
+  label(nameX, top + dp(19), "DATA", faint);
+  label(whereX, top + dp(19), "WHERE", faint);
+  label(dateR, top + dp(19), "DATED", faint, Right);
+  label(setR, top + dp(19), "SIZE", faint, Right);
   int y = top + captionH;
   hline(setX, W, y);
   enum Place { InFirmware, OnCard, InPanel };
@@ -281,14 +286,14 @@ void navDataTab() {
   auto row = [&](const char* name, const char* what, Place place, const char* folder, const char* date, const char* sizeText,
                  bool missing = false, bool old = false, const char* dateNote = nullptr, bool amberWhat = false) {
     int mid = y + rowH / 2;
-    text(b15s, nameX, mid - 3, name, missing ? dim : ink);
-    textFit(b13, nameX, mid + 15, whereX - 16 - nameX, what, missing || amberWhat ? amber : dim);
-    text(b13s, whereX, mid - 3, place == InFirmware ? "Firmware" : place == OnCard ? "SD card" : "Installed", missing ? dim : ink);
-    if (place != InFirmware) text(b13, whereX, mid + 15, place == InPanel ? fmt("from %s", folder) : folder, faint);
+    text(b15s, nameX, mid - dp(3), name, missing ? dim : ink);
+    textFit(b13, nameX, mid + dp(15), whereX - dp(16) - nameX, what, missing || amberWhat ? amber : dim);
+    text(b13s, whereX, mid - dp(3), place == InFirmware ? "Firmware" : place == OnCard ? "SD card" : "Installed", missing ? dim : ink);
+    if (place != InFirmware) text(b13, whereX, mid + dp(15), place == InPanel ? fmt("from %s", folder) : folder, faint);
     if (date && *date) {
-      text(b13s, dateR, mid - 3, date, old ? amber : ink, Right);
+      text(b13s, dateR, mid - dp(3), date, old ? amber : ink, Right);
       const char* note = dateNote ? dateNote : ageWords(date);
-      if (*note) text(b13, dateR, mid + 15, note, old ? amber : dim, Right);
+      if (*note) text(b13, dateR, mid + dp(15), note, old ? amber : dim, Right);
     }
     if (sizeText && *sizeText) textMid(b15s, setR, mid, sizeText, missing ? dim : ink, Right);
     y += rowH;
@@ -300,8 +305,8 @@ void navDataTab() {
   {
     bool amberWords = false;
     const char* words = cardSetWords(amberWords);
-    int end = text(b15s, nameX, y + rowH / 2 - 3, "Airports", ink);
-    text(b13, end + 8, y + rowH / 2 - 3, navdata::region, faint);
+    int end = text(b15s, nameX, y + rowH / 2 - dp(3), "Airports", ink);
+    text(b13, end + dp(8), y + rowH / 2 - dp(3), navdata::region, faint);
     row("", *words ? words : fmt("%s airports " DOT " OurAirports", thousands(navdata::airportCount)), setPlace, "navdata/",
         navdata::airportsDate, size(navdata::airportBytes), false, false, nullptr, amberWords);
   }
@@ -356,7 +361,8 @@ void navDataTab() {
 void storageTab() {
   using namespace storage;
   const Report& r = report;
-  static char words[7][16];
+  static char wordsOf[2][7][16];
+  char (&words)[7][16] = wordsOf[drawer];
   auto size = [&](int slot, uint64_t bytes) { return sizeWords(bytes, words[slot], sizeof(words[slot])); };
   settingsShell("Storage", "");
 
@@ -366,18 +372,18 @@ void storageTab() {
   constexpr int partCount = 4;
   const uint64_t partBytes[partCount] = {navBytes, r.bytes[Recordings], r.bytes[AircraftFolder], r.bytes[Other]};
   static const uint16_t colours[partCount] = {ice, gold, good, rgb(0x6B7A8C)};
-  constexpr int a = railTop, barY = a + 72, barH = 10, tableTop = a + 94, rowH = 44, captionH = 27;
-  label(setL, a + 24, "CARD");
+  constexpr int a = railTop, barY = a + dp(72), barH = dp(10), tableTop = a + dp(94), rowH = dp(44), captionH = dp(27);
+  label(setL, a + dp(24), "CARD");
   if (!r.card) {
-    text(k29, setL, a + 62, "No card", amber);
-    text(b13, setL, a + 84, "Terrain, obstacles, approaches, airspace and recordings need one.", dim);
+    text(k29, setL, a + dp(62), "No card", amber);
+    text(b13, setL, a + dp(84), "Terrain, obstacles, approaches, airspace and recordings need one.", dim);
   } else if (!r.measured) {
-    text(k29, setL, a + 62, "Reading the card", dim);
+    text(k29, setL, a + dp(62), "Reading the card", dim);
   } else {
-    int end = text(k29, setL, a + 62, size(0, r.freeBytes), ink);
-    text(b15, end + 8, a + 62, "free", dim);
+    int end = text(k29, setL, a + dp(62), size(0, r.freeBytes), ink);
+    text(b15, end + dp(8), a + dp(62), "free", dim);
     uint64_t used = r.totalBytes > r.freeBytes ? r.totalBytes - r.freeBytes : 0;
-    text(b13, setR, a + 62, fmt("%s used of %s", size(2, used), size(1, r.totalBytes)), dim, Right);
+    text(b13, setR, a + dp(62), fmt("%s used of %s", size(2, used), size(1, r.totalBytes)), dim, Right);
     fill(setL, barY, setR - setL, barH, keyFill);
     if (r.totalBytes) {
       // Each part at least two pixels wide, so a few megabytes on a large card still show.
@@ -394,15 +400,15 @@ void storageTab() {
   }
   hline(setX, W, tableTop);
   int y = tableTop;
-  label(setL, y + 19, "ON THE CARD", faint);
-  label(setR, y + 19, "SIZE", faint, Right);
+  label(setL, y + dp(19), "ON THE CARD", faint);
+  label(setR, y + dp(19), "SIZE", faint, Right);
   y += captionH;
   hline(setX, W, y);
   auto row = [&](int part, const char* name, const char* what, const char* sizeText, bool missing) {
     int mid = y + rowH / 2;
-    fill(setL, mid - 4, 8, 8, missing ? faint : colours[part]);
-    text(b15s, setL + 18, mid - 3, name, missing ? dim : ink);
-    textFit(b13, setL + 18, mid + 15, setR - 120 - setL, what, missing ? amber : dim);
+    fill(setL, mid - dp(4), dp(8), dp(8), missing ? faint : colours[part]);
+    text(b15s, setL + dp(18), mid - dp(3), name, missing ? dim : ink);
+    textFit(b13, setL + dp(18), mid + dp(15), setR - dp(120) - setL, what, missing ? amber : dim);
     if (sizeText) textMid(b15s, setR, mid, sizeText, ink, Right);
     y += rowH;
     hline(setL, setR, y, 5);
@@ -425,16 +431,16 @@ void storageTab() {
         size(6, r.bytes[Other]), false);
 
   // The card to a computer, to load or take off what is listed here: parked only (UsbDiskScreen.h).
-  constexpr int foot = H - 64;
-  bool usb = usbdisk::allowed(shown.ias, shown.iasKt, shown.gs, shown.gsKt), card = r.card && usbdisk::cardMounted;
+  constexpr int foot = H - dp(64);
+  bool usb = usbdisk::allowed(underWayLive(), shown.ias, shown.iasKt, shown.gs, shown.gsKt), card = r.card && usbdisk::cardMounted;
   hline(setX, W, foot);
-  settingName(setL, foot, 64, "USB disk",
+  settingName(setL, foot, dp(64), "USB disk",
               !r.card                ? "Needs a card"
               : !usbdisk::cardMounted ? "The card is still being read"
               : usb                  ? "The card to a computer, as a drive"
                                      : "Only when stopped",
               ink, card && usb ? dim : faint);
-  key(controlX, foot + 12, controlW, 40, "Open as USB disk", OpenUsbDisk, 0, card && usb ? Plain : Disabled);
+  key(controlX, foot + (wide ? 10 : 12), controlW, wide ? 60 : 40, "Open as USB disk", OpenUsbDisk, 0, card && usb ? Plain : Disabled);
 }
 
 // ---- Aircraft -------------------------------------------------------------------------------
@@ -445,15 +451,17 @@ void storageTab() {
 // can change is a row that opens, tapped, to its keys; what only the profile's file sets is in plain rows.
 int aircraftSection = 0;     // 0 speeds, 1 performance, 2 cruise, 3 airframe.
 constexpr int aircraftSections = 4;
+int8_t aircraftSpeedPage = -1;  // The page of the speeds shown, on the 7-inch glass: -1 the open figure's.
 int aircraftStripFirst = 0;  // The first profile the strip shows, when there are more than fit.
+constexpr int speedRows = 6;  // The speeds' rows to a page of the 7-inch glass.
 constexpr int aircraftSpeedFigures = 9;  // aircraftFigure's first nine are speeds, the rest performance.
-constexpr int stripY = railTop, stripH = 64, sectionY = stripY + stripH, sectionH = 40, bodyY = sectionY + sectionH;
+constexpr int stripY = railTop, stripH = dp(64), sectionY = stripY + stripH, sectionH = wide ? 56 : 40, bodyY = sectionY + sectionH;
 constexpr int stripSlots = 5, stripW = (W - setX) / stripSlots;
 // A figure's keys, on its row once it is opened: minus, the figure, plus.
-constexpr int figureKeyW = 48, figureValueW = 76, figureKeysW = 2 * figureKeyW + figureValueW, figureOpenH = 64,
-              figureKeyH = 44;
+constexpr int figureKeyW = wide ? 64 : 48, figureValueW = dp(76), figureKeysW = 2 * figureKeyW + figureValueW, figureOpenH = dp(64),
+              figureKeyH = wide ? 60 : 44;
 // The call sign: typed on a keyboard of ten columns under the field, across the group's side of the page.
-constexpr int callKeysTop = 255, callKeyPitch = 56, callKeyW = (W - setX) / 10;
+constexpr int callKeysTop = dp(255), callKeyPitch = dp(56), callKeyW = (W - setX) / 10;
 static_assert(callKeysTop + 4 * callKeyPitch + 1 == H, "the call sign's keyboard ends at the foot of the screen");
 void callKey(int column, int row, int columns, const char* name, Action action, int arg = 0, KeyStyle style = Plain,
              bool repeat = false, const Font& font = b20) {
@@ -462,17 +470,17 @@ void callKey(int column, int row, int columns, const char* name, Action action, 
   key(x, y, w, callKeyPitch + 1, name, action, arg, style, repeat, font);
 }
 void callSignEditor() {
-  constexpr int cancelW = 112;
+  constexpr int cancelW = dp(112);
   settingsShell("Aircraft", "Call sign", closeX - cancelW);
   headKey(closeX, cancelW, "Cancel", CallSignCancel);
   constexpr int a = railTop;
-  label(setL, a + 30, "CALL SIGN");
-  int end = text(k29, setL, a + 88, callSignDraft, ink);
-  if (strlen(callSignDraft) < callSignLength) fill(end + 3, a + 62, 2, 30, ice);
-  text(b13, setR, a + 88, fmt("%u of %u", unsigned(strlen(callSignDraft)), callSignLength), faint, Right);
-  hline(setL, setR, a + 104);
-  text(b13, setL, a + 134, "The registration or call sign: letters, figures and dashes, as C-GABC or N123AB.", dim);
-  text(b13, setL, a + 154,
+  label(setL, a + dp(30), "CALL SIGN");
+  int end = text(k29, setL, a + dp(88), callSignDraft, ink);
+  if (strlen(callSignDraft) < callSignLength) fill(end + dp(3), a + dp(62), 2, dp(30), ice);
+  text(b13, setR, a + dp(88), fmt("%u of %u", unsigned(strlen(callSignDraft)), callSignLength), faint, Right);
+  hline(setL, setR, a + dp(104));
+  text(b13, setL, a + dp(134), "The registration or call sign: letters, figures and dashes, as C-GABC or N123AB.", dim);
+  text(b13, setL, a + dp(154),
        profiles::storageError ? "Storage unavailable." : fmt("Kept on the panel with the %s's profile.", flownAircraft->shortName),
        profiles::storageError ? amber : faint);
   static const char* const rowsOfKeys[] = {"1234567890", "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"};
@@ -509,52 +517,59 @@ const char* unitText(FigureUnit unit) {
 int figureAt(int right, int mid, float v, FigureUnit unit, uint16_t c, const Font& font = k19) {
   const char* u = unitText(unit);
   int unitAt = right - textWidth(b12, u, 1);
-  text(b12, unitAt, mid + 6, u, dim, Left, 1);
+  text(b12, unitAt, mid + dp(6), u, dim, Left, 1);
   const char* t = figureText(v, unit);
-  text(font, unitAt - 5, mid + 7, t, c, Right);
-  return unitAt - 5 - textWidth(font, t);
+  text(font, unitAt - dp(5), mid + dp(7), t, c, Right);
+  return unitAt - dp(5) - textWidth(font, t);
 }
 // The rows from y0 to y1 between x0 and x1: the open one tall with what it does and its keys, the others as
 // tall as the rest of the room allows. `mids` takes each row's middle, for the tape's leader lines.
 void figureRows(const FigureLine* lines, int count, int x0, int x1, int y0, int y1, int* mids = nullptr, bool narrow = false) {
   // In a half-width column the keys are narrower, to leave the name its room.
-  const int keyW = narrow ? 40 : figureKeyW, valueW = narrow ? 66 : figureValueW, keysW = 2 * keyW + valueW;
+  const int keyW = narrow ? (wide ? 56 : 40) : figureKeyW, valueW = narrow ? dp(66) : figureValueW, keysW = 2 * keyW + valueW;
   int open = -1;
   for (int i = 0; i < count; i++)
     if (lines[i].figure >= 0 && lines[i].figure == aircraftRow) open = i;
   int rowH = open >= 0 ? (y1 - y0 - figureOpenH) / (count - 1) : (y1 - y0) / count;
-  if (rowH > 44) rowH = 44;
+  if (rowH > dp(44)) rowH = dp(44);
+  // On the 7-inch glass every row a finger opens is a key's height, open or shut, so nothing moves under the finger;
+  // in the half-width column the rows that are only read are shorter, to give the others that room.
+  int plain = 0;
+  for (int i = 0; i < count; i++) plain += lines[i].figure < 0;
+  constexpr int plainH = 38;
+  if (wide) rowH = narrow ? (y1 - y0 - plain * plainH) / (count - plain) : (y1 - y0) / speedRows;
   int y = y0;
   for (int i = 0; i < count; i++) {
     const FigureLine& l = lines[i];
     bool opened = i == open, info = l.figure < 0;
-    int h = opened ? figureOpenH : rowH, mid = y + h / 2;
+    int h = wide ? (narrow && info ? plainH : rowH) : opened ? figureOpenH : rowH, mid = y + h / 2;
     if (mids) mids[i] = mid;
     FigureUnit unit = l.unit;
     if (opened) {
       rowGround(x0, y, x1 - x0, h, true);
-      int end = *l.symbol ? text(b15s, x0 + 15, mid - 4, l.symbol, ice) + 8 : x0 + 15;
-      text(b15s, end, mid - 4, l.name, *l.symbol ? ink : ice);
+      int end = *l.symbol ? text(b15s, x0 + dp(15), mid - dp(4), l.symbol, ice) + dp(8) : x0 + dp(15);
+      text(b15s, end, mid - dp(4), l.name, *l.symbol ? ink : ice);
       // An about that begins with "!" is said in gold: what the figure decides elsewhere.
       bool gilt = *l.about == '!';
-      textFit(b12, x0 + 15, mid + 15, x1 - 16 - keysW - 12 - x0 - 15, l.about + gilt, gilt ? gold : dim);
-      int kx = x1 - 16 - keysW, ky = mid - figureKeyH / 2;
-      key(kx, ky, keyW + 1, figureKeyH, MINUS, AircraftAdjust, 0, Plain, true, b20);
-      valueCell(kx + keyW, ky, valueW + 1, figureKeyH, "", ice);
-      figureAt(kx + keyW + valueW - 8, mid - 1, l.value, unit, ice, narrow ? k17 : k19);
-      key(kx + keyW + valueW, ky, keyW, figureKeyH, "+", AircraftAdjust, 1, Plain, true, b20);
+      textFit(b12, x0 + dp(15), mid + dp(15), x1 - dp(16) - keysW - dp(12) - x0 - dp(15), l.about + gilt, gilt ? gold : dim);
+      const int keyH = wide && narrow ? 55 : figureKeyH;
+      int kx = x1 - dp(16) - keysW, ky = mid - keyH / 2;
+      key(kx, ky, keyW + 1, keyH, MINUS, AircraftAdjust, 0, Plain, true, b20);
+      valueCell(kx + keyW, ky, valueW + 1, keyH, "", ice);
+      figureAt(kx + keyW + valueW - dp(8), mid - 1, l.value, unit, ice, narrow ? k17 : k19);
+      key(kx + keyW + valueW, ky, keyW, keyH, "+", AircraftAdjust, 1, Plain, true, b20);
       target(x0, y, kx - x0, h, AircraftField, l.figure);
     } else {
-      int end = *l.symbol ? text(b13s, x0 + 15, mid + 5, l.symbol, info ? dim : ink, Left, 1) + 8 : x0 + 15;
-      text(b13, end, mid + 5, l.name, info ? faint : *l.symbol ? dim : ink);
+      int end = *l.symbol ? text(barWordsS, x0 + dp(15), mid + dp(5), l.symbol, info ? dim : ink, Left, 1) + dp(8) : x0 + dp(15);
+      text(barWords, end, mid + dp(5), l.name, info ? faint : *l.symbol ? dim : ink);
       if (info && !isfinite(l.value))
-        text(b13, x1 - 16, mid + 5, "Not published", faint, Right);
+        text(b13, x1 - dp(16), mid + dp(5), "Not published", faint, Right);
       else
-        figureAt(x1 - 16, mid - 1, l.value, unit, info ? dim : ink, info ? k17 : k19);
+        figureAt(x1 - dp(16), mid - 1, l.value, unit, info ? dim : ink, info ? k17 : k19);
       if (!info) target(x0, y, x1 - x0, h, AircraftField, l.figure);
     }
     y += h;
-    if (i + 1 < count) hline(x0 + 15, x1, y, opened || i + 1 == open ? hair : 4);
+    if (i + 1 < count) hline(x0 + dp(15), x1, y, opened || i + 1 == open ? hair : 4);
   }
 }
 // A figure only the profile's file sets: its name at the left, the figure at the right.
@@ -574,29 +589,29 @@ void aircraftStrip() {
     if (k) vline(x, stripY, stripY + stripH);
     if (k == shown && paged) {  // More than fit: the last slot turns the strip on.
       int left = int(count) - aircraftStripFirst - shown;
-      textMid(b15s, x + w / 2 - 6, stripY + stripH / 2, left > 0 ? fmt("%d more", left) : "First", dim, Centre);
-      iconChevronRight(x + w - 18, stripY + stripH / 2, dim);
+      textMid(b15s, x + w / 2 - dp(6), stripY + stripH / 2, left > 0 ? fmt("%d more", left) : "First", dim, Centre);
+      iconChevronRight(x + w - dp(18), stripY + stripH / 2, dim);
       target(x, stripY, w, stripH, AircraftStrip);
       continue;
     }
     unsigned i = unsigned(aircraftStripFirst + k);
     if (k >= shown || i >= count) {
       if (k == shown) {  // After the last: where another comes from.
-        text(b13s, x + 14, stripY + 27, "Add an aircraft", dim);
-        text(b12, x + 14, stripY + 46, "aircraft/ on the card", faint);
+        text(b13s, x + dp(14), stripY + dp(27), "Add an aircraft", dim);
+        text(b12, x + dp(14), stripY + dp(46), "aircraft/ on the card", faint);
       }
       continue;
     }
     const profiles::Entry& e = entries[i];
     bool flown = !strcmp(e.id, flownAircraft->id);
     rowGround(x, stripY, w, stripH, flown);
-    int nameY = stripY + 27, subY = stripY + 46;
-    textFit(b15s, x + 14, nameY, w - 28, e.shortName, !e.usable ? dim : flown ? ice : ink);
+    int nameY = stripY + dp(27), subY = stripY + dp(46);
+    textFit(b15s, x + dp(14), nameY, w - dp(28), e.shortName, !e.usable ? dim : flown ? ice : ink);
     if (!e.usable)
-      textFit(b12, x + 14, subY, w - 24, e.why, amber);
+      textFit(b12, x + dp(14), subY, w - dp(24), e.why, amber);
     else
-      text(b13, x + 14, subY, *e.callSign ? e.callSign : "No call sign", *e.callSign ? dim : faint);
-    if (!strncmp(e.id, "sd:", 3)) label(x + w - 10, stripY + 18, "SD", faint, Right, 1);
+      text(b13, x + dp(14), subY, *e.callSign ? e.callSign : "No call sign", *e.callSign ? dim : faint);
+    if (!strncmp(e.id, "sd:", 3)) label(x + w - dp(10), stripY + dp(18), "SD", faint, Right, 1);
     if (e.usable) target(x, stripY, w, stripH, SelectAircraft, int(i));
   }
   hline(setX, W, sectionY);
@@ -609,7 +624,7 @@ void aircraftSectionKeys() {
   for (int i = 0; i < aircraftSections; i++) {
     int x = setX + i * w, cellW = i == aircraftSections - 1 ? W - x : w;
     bool active = i == aircraftSection;
-    if (i) vline(x, sectionY + 10, sectionY + sectionH - 10);
+    if (i) vline(x, sectionY + dp(10), sectionY + sectionH - dp(10));
     textMid(b15s, x + cellW / 2, sectionY + sectionH / 2, names[i], active ? ice : dim, Centre);
     if (active) fill(x + 1, sectionY + sectionH - 2, cellW - 1, 2, ice);
     target(x, sectionY, cellW, sectionH, AircraftSection, i);
@@ -622,7 +637,11 @@ void speedsSection() {
   const AircraftData& a = *flownAircraft;
   const AircraftProfile& f = aircraft;
   // Words made here are kept apart from fmt's buffers, which the drawing below goes through many times.
-  static char vxName[40], vfeName[32], vyAbout[56], vrefAbout[56];
+  struct Words {
+    char vxName[40], vfeName[32], vyAbout[56], vrefAbout[56];
+  };
+  static Words wordsOf[2];  // Each drawer's own.
+  auto& [vxName, vfeName, vyAbout, vrefAbout] = wordsOf[drawer];
   if (isfinite(a.vxHighKt))
     snprintf(vxName, sizeof(vxName), "Best angle " DOT " %.0f at %s ft", a.vxHighKt, thousands(lroundf(a.vxHighFt)));
   else
@@ -651,36 +670,49 @@ void speedsSection() {
   int count = 0;
   for (const FigureLine& l : lines)
     if (l.figure >= 0 || isfinite(l.value)) lines[count++] = l;
+  const int linesAll = count;
   for (int i = 1; i < count; i++)
     for (int j = i; j > 0 && lines[j].value > lines[j - 1].value; j--) {
       FigureLine t = lines[j];
       lines[j] = lines[j - 1], lines[j - 1] = t;
     }
   // The tape, from 10 kt under VS0 to 10 over VNE, its arcs as the flight display's.
-  constexpr int tapeTop = bodyY + 16, tapeBottom = H - 16, numbersR = setX + 40, arcX = setX + 50, rowsX = setX + 128;
+  constexpr int tapeTop = bodyY + dp(16), tapeBottom = H - dp(16), numbersR = setX + dp(40), arcX = setX + dp(50), rowsX = setX + dp(128);
   float lo = floorf((f.flapsStallKt - 10) / 10) * 10, hi = ceilf((f.neverExceedKt + 10) / 10) * 10;
   auto at = [&](float kt) { return tapeBottom - int(lroundf((kt - lo) * (tapeBottom - tapeTop) / (hi - lo))); };
-  vline(arcX + 14, tapeTop, tapeBottom, 4);
+  vline(arcX + dp(14), tapeTop, tapeBottom, 4);
   for (float v = lo; v <= hi; v += 10) {
     int y = at(v);
-    hline(arcX + 14, arcX + 19, y, int(v) % 20 ? 6 : 12);
-    if (int(v) % 20 == 0) text(b12, numbersR, y + 4, fmt("%.0f", v), faint, Right);
+    hline(arcX + dp(14), arcX + dp(19), y, int(v) % 20 ? 6 : 12);
+    if (int(v) % 20 == 0) text(b12, numbersR, y + dp(4), fmt("%.0f", v), faint, Right);
   }
-  fill(arcX, at(f.flapsLimitKt), 4, at(f.flapsStallKt) - at(f.flapsLimitKt), white);
-  fill(arcX + 6, at(f.cautionKt), 6, at(f.stallKt) - at(f.cautionKt), good);
-  fill(arcX + 6, at(f.neverExceedKt), 6, at(f.cautionKt) - at(f.neverExceedKt), amber);
-  fill(arcX - 2, at(f.neverExceedKt) - 1, 18, 3, danger);
+  fill(arcX, at(f.flapsLimitKt), dp(4), at(f.flapsStallKt) - at(f.flapsLimitKt), white);
+  fill(arcX + dp(6), at(f.cautionKt), dp(6), at(f.stallKt) - at(f.cautionKt), good);
+  fill(arcX + dp(6), at(f.neverExceedKt), dp(6), at(f.cautionKt) - at(f.neverExceedKt), amber);
+  fill(arcX - 2, at(f.neverExceedKt) - 1, dp(18), dp(3), danger);
   // The rows, and a line from each to its speed: the open one's in ice.
   int mids[12];
-  figureRows(lines, count, rowsX, W, bodyY, H, mids);
-  for (int i = 0; i < count; i++) {
+  // More than the rows a page of the 7-inch glass has at a key's height: in two pages, the open figure's first.
+  int first = 0;
+  if (wide && count > speedRows) {
+    int page = aircraftSpeedPage, openAt = 0;
+    for (int i = 0; i < count; i++)
+      if (lines[i].figure >= 0 && lines[i].figure == aircraftRow) openAt = i;
+    if (page < 0) page = openAt >= speedRows;
+    first = page * speedRows;
+    listPager(W - pagerW, bodyY, H, page, 2, AircraftSpeedsPage);
+    if (count > first + speedRows) count = first + speedRows;
+  }
+  const int rowsR = wide && linesAll > speedRows ? W - pagerW : W;
+  figureRows(lines + first, count - first, rowsX, rowsR, bodyY, H, mids + first);
+  for (int i = first; i < count; i++) {
     bool open = lines[i].figure >= 0 && lines[i].figure == aircraftRow;
-    int y = at(lines[i].value), x0 = arcX + 22, x1 = rowsX - 2;
+    int y = at(lines[i].value), x0 = arcX + dp(22), x1 = rowsX - 2;
     uint16_t c = open ? ice : white;
     unsigned alpha = open ? opaque : lines[i].figure < 0 ? 4 : 7;
-    line(x0, y, x0 + 8, y, c, alpha);
-    line(x0 + 8, y, x1 - 10, mids[i], c, alpha);
-    line(x1 - 10, mids[i], x1, mids[i], c, alpha);
+    line(x0, y, x0 + dp(8), y, c, alpha);
+    line(x0 + dp(8), y, x1 - dp(10), mids[i], c, alpha);
+    line(x1 - dp(10), mids[i], x1, mids[i], c, alpha);
   }
   vline(rowsX, bodyY, H);
 }
@@ -712,19 +744,19 @@ void performanceSection() {
   vline(setMid, bodyY, H);
   figureRows(lines, sizeof(lines) / sizeof(*lines), setX, setMid, bodyY, H, nullptr, true);
   // The table: altitude, climb, take-off, landing.
-  constexpr int altX = setMid + 16, climbR = setMid + 152, takeoffR = setMid + 240, landR = setR, headY = bodyY + 18;
+  constexpr int altX = setMid + dp(16), climbR = setMid + dp(152), takeoffR = setMid + dp(240), landR = setR, headY = bodyY + dp(18);
   label(altX, headY, "ALTITUDE", faint);
   label(climbR, headY, "CLIMB", faint, Right);
   label(takeoffR, headY, "TAKE-OFF", faint, Right);
   label(landR, headY, "LANDING", faint, Right);
-  text(b12, climbR, headY + 16, "FPM", dim, Right, 1);
-  text(b12, takeoffR, headY + 16, "FT", dim, Right, 1);
-  text(b12, landR, headY + 16, "FT", dim, Right, 1);
-  constexpr int tableTop = bodyY + 44, rows = 6, rowH = (H - 44 - tableTop) / rows;
+  text(b12, climbR, headY + dp(16), "FPM", dim, Right, 1);
+  text(b12, takeoffR, headY + dp(16), "FT", dim, Right, 1);
+  text(b12, landR, headY + dp(16), "FT", dim, Right, 1);
+  constexpr int tableTop = bodyY + dp(44), rows = 6, rowH = (H - dp(44) - tableTop) / rows;
   hline(setMid + 1, W, tableTop);
   static const int altitudes[rows] = {0, 2000, 4000, 6000, 8000, 10000};
   for (int r = 0; r < rows; r++) {
-    int ry = tableTop + r * rowH + rowH / 2 + 6, alt = altitudes[r];
+    int ry = tableTop + r * rowH + rowH / 2 + dp(6), alt = altitudes[r];
     text(b13s, altX, ry, alt ? fmt("%s ft", thousands(alt)) : "Sea level", dim);
     bool climbs = a.climbRows >= 2 && alt <= a.climb[a.climbRows - 1].pressureAltitudeFt;
     text(k17, climbR, ry, climbs ? thousands(lroundf(climbRateFpm(float(alt), a))) : DASH, climbs ? ink : faint, Right);
@@ -734,19 +766,20 @@ void performanceSection() {
     text(k17, landR, ry, isfinite(need) ? thousands(lroundf(need)) : DASH, isfinite(need) ? ink : faint, Right);
     if (r < rows - 1) hline(altX, setR, tableTop + (r + 1) * rowH, 4);
   }
-  hline(setMid + 1, W, H - 44);
-  static char how[72];
+  hline(setMid + 1, W, H - dp(44));
+  static char howOf[2][72];
+  char (&how)[72] = howOf[drawer];
   snprintf(how, sizeof(how), "Climb at %.0f kt.%s%s%s To and over 50 ft.", a.climbKt, *a.takeoffFlaps ? " Flaps " : "",
            a.takeoffFlaps, *a.takeoffFlaps ? "." : "");
-  textFit(b12, altX, H - 25, setR - altX, how, faint);
-  text(b12, altX, H - 9, "Standard air, at the manual's mass.", faint);
+  textFit(b12, altX, H - dp(25), setR - altX, how, faint);
+  text(b12, altX, H - dp(9), "Standard air, at the manual's mass.", faint);
 }
 // The manual's cruise, a row a setting, and what the usable fuel gives at each: to dry tanks, with no reserve,
 // no climb and no wind, so the figures are the most the tanks hold and never a plan.
 void cruiseSection() {
   const AircraftData& a = *flownAircraft;
-  constexpr int altX = setL, powerR = setX + 200, ktasR = setX + 290, fuelR = setX + 400, enduranceR = setX + 510, rangeR = setR;
-  constexpr int headY = bodyY + 18;
+  constexpr int altX = setL, powerR = setX + dp(200), ktasR = setX + dp(290), fuelR = setX + dp(400), enduranceR = setX + dp(510), rangeR = setR;
+  constexpr int headY = bodyY + dp(18);
   const bool litres = a.fuelInLitres;
   label(altX, headY, "ALTITUDE", faint);
   label(powerR, headY, "POWER", faint, Right);
@@ -754,22 +787,22 @@ void cruiseSection() {
   label(fuelR, headY, "FUEL", faint, Right);
   label(enduranceR, headY, "ENDURANCE", faint, Right);
   label(rangeR, headY, "RANGE", faint, Right);
-  text(b12, powerR, headY + 16, "%", dim, Right, 1);
-  text(b12, ktasR, headY + 16, "KT", dim, Right, 1);
-  text(b12, fuelR, headY + 16, litres ? "L/H" : "GAL/H", dim, Right, 1);
-  text(b12, enduranceR, headY + 16, "TO DRY", dim, Right, 1);
-  text(b12, rangeR, headY + 16, "NM", dim, Right, 1);
-  constexpr int tableTop = bodyY + 44, foot = H - 44;
+  text(b12, powerR, headY + dp(16), "%", dim, Right, 1);
+  text(b12, ktasR, headY + dp(16), "KT", dim, Right, 1);
+  text(b12, fuelR, headY + dp(16), litres ? "L/H" : "GAL/H", dim, Right, 1);
+  text(b12, enduranceR, headY + dp(16), "TO DRY", dim, Right, 1);
+  text(b12, rangeR, headY + dp(16), "NM", dim, Right, 1);
+  constexpr int tableTop = bodyY + dp(44), foot = H - dp(44);
   hline(setX, W, tableTop);
   if (!a.cruiseRows) {
-    text(b15, setL, tableTop + 40, "The profile has no cruise table.", faint);
+    text(b15, setL, tableTop + dp(40), "The profile has no cruise table.", faint);
   } else {
     int rowH = (foot - tableTop) / int(a.cruiseRows);
-    if (rowH > 40) rowH = 40;
+    if (rowH > dp(40)) rowH = dp(40);
     bool fuel = isfinite(a.usableFuelGal);
     for (unsigned i = 0; i < a.cruiseRows; i++) {
       const CruiseRow& r = a.cruise[i];
-      int y = tableTop + int(i) * rowH, ry = y + rowH / 2 + 6;
+      int y = tableTop + int(i) * rowH, ry = y + rowH / 2 + dp(6);
       // An altitude is said once, on its first row.
       if (!i || a.cruise[i - 1].pressureAltitudeFt != r.pressureAltitudeFt)
         text(b13s, altX, ry, r.pressureAltitudeFt ? fmt("%s ft", thousands(lroundf(r.pressureAltitudeFt))) : "Sea level", dim);
@@ -781,51 +814,52 @@ void cruiseSection() {
       text(k17, rangeR, ry, fuel ? thousands(lroundf(hours * r.ktas)) : DASH, fuel ? ink : faint, Right);
       if (i + 1 < a.cruiseRows) {
         bool sameAltitude = a.cruise[i + 1].pressureAltitudeFt == r.pressureAltitudeFt;
-        hline(sameAltitude ? powerR - 40 : altX, setR, y + rowH, sameAltitude ? 3 : 5);
+        hline(sameAltitude ? powerR - dp(40) : altX, setR, y + rowH, sameAltitude ? 3 : 5);
       }
     }
   }
   hline(setX, W, foot);
   const float usable = litres ? a.usableFuelGal * aircraftfile::litresPerGal : a.usableFuelGal;
-  static char how[96];
+  static char howOf[2][96];
+  char (&how)[96] = howOf[drawer];
   if (isfinite(usable))
     snprintf(how, sizeof(how), "Standard air, at the manual's mass. %.0f %s usable, to dry tanks: no reserve, no climb, no wind.",
              usable, litres ? "L" : "gal");
   else
     snprintf(how, sizeof(how), "Standard air, at the manual's mass. The profile gives no usable fuel.");
-  textFit(b12, setL, H - 17, setR - setL, how, faint);
+  textFit(b12, setL, H - dp(17), setR - setL, how, faint);
 }
 void airframeSection() {
   const AircraftData& a = *flownAircraft;
   // The call sign: the whole row opens its keyboard.
-  constexpr int callH = 64;
-  label(setL, bodyY + 22, "CALL SIGN");
+  constexpr int callH = dp(64);
+  label(setL, bodyY + dp(22), "CALL SIGN");
   if (*callSign)
-    text(k29, setL, bodyY + 54, callSign, ink);
+    text(k29, setL, bodyY + dp(54), callSign, ink);
   else
-    text(b15, setL, bodyY + 50, "None set", faint);
-  text(b13, setR - 24, bodyY + callH / 2 + 5, *callSign ? "Change" : "Set the registration or call sign", dim, Right);
-  iconChevronRight(setR - 6, bodyY + callH / 2, dim);
+    text(b15, setL, bodyY + dp(50), "None set", faint);
+  text(b13, setR - dp(24), bodyY + callH / 2 + dp(5), *callSign ? "Change" : "Set the registration or call sign", dim, Right);
+  iconChevronRight(setR - dp(6), bodyY + callH / 2, dim);
   target(setX, bodyY, W - setX, callH, OpenCallSign);
   int top = bodyY + callH;
-  constexpr int foot = H - 52;
+  constexpr int foot = H - dp(52);
   hline(setX, W, top);
   vline(setMid, top, foot);
   // What the airframe is, in the units its manual gives.
-  int y = top + 24;
-  constexpr int pitch = 29;
+  int y = top + dp(24);
+  constexpr int pitch = dp(29);
   auto mass = [&](float kg) {
     return !isfinite(kg) ? "" : a.massInLb ? fmt("%s lb", thousands(lroundf(kg * aircraftfile::lbPerKg))) : fmt("%s kg", thousands(lroundf(kg)));
   };
   auto gallons = [&](float gal) { return a.fuelInLitres ? fmt("%.0f L", gal * aircraftfile::litresPerGal) : fmt("%.0f gal", gal); };
-  profileRow(setL, setMid - 16, y, "Type designator", a.type);
-  profileRow(setL, setMid - 16, y + pitch, "Engine", a.engine);
-  profileRow(setL, setMid - 16, y + 2 * pitch, "Power",
+  profileRow(setL, setMid - dp(16), y, "Type designator", a.type);
+  profileRow(setL, setMid - dp(16), y + pitch, "Engine", a.engine);
+  profileRow(setL, setMid - dp(16), y + 2 * pitch, "Power",
              a.powerInHp ? fmt("%.0f hp", a.powerKw * aircraftfile::hpPerKw) : fmt("%.1f kW", a.powerKw));
-  profileRow(setL, setMid - 16, y + 3 * pitch, "Red line", isfinite(a.maxRpm) ? fmt("%s rpm", thousands(lroundf(a.maxRpm))) : "");
-  profileRow(setL, setMid - 16, y + 4 * pitch, "Propeller", a.propeller);
-  profileRow(setL, setMid - 16, y + 5 * pitch, "Fuel", a.fuel);
-  int x0 = setMid + 16;
+  profileRow(setL, setMid - dp(16), y + 3 * pitch, "Red line", isfinite(a.maxRpm) ? fmt("%s rpm", thousands(lroundf(a.maxRpm))) : "");
+  profileRow(setL, setMid - dp(16), y + 4 * pitch, "Propeller", a.propeller);
+  profileRow(setL, setMid - dp(16), y + 5 * pitch, "Fuel", a.fuel);
+  int x0 = setMid + dp(16);
   profileRow(x0, setR, y, "Take-off mass", mass(a.massKg));
   profileRow(x0, setR, y + pitch, "Landing mass", mass(isfinite(a.landingMassKg) ? a.landingMassKg : NAN));
   profileRow(x0, setR, y + 2 * pitch, "Wing area",
@@ -838,8 +872,8 @@ void airframeSection() {
                                         : gallons(a.usableFuelGal));
   // Where the profile is from.
   hline(setX, W, foot);
-  text(b13s, setL, foot + 21, a.fromCard ? fmt("From the card " DOT " aircraft/%s.txt", a.id + 3) : "Built into the firmware", ink);
-  textFit(b13, setL, foot + 40, setR - setL, a.manual, dim);
+  text(b13s, setL, foot + dp(21), a.fromCard ? fmt("From the card " DOT " aircraft/%s.txt", a.id + 3) : "Built into the firmware", ink);
+  textFit(b13, setL, foot + dp(40), setR - setL, a.manual, dim);
 }
 void aircraftTab() {
   if (callSignOpen) {
@@ -848,7 +882,7 @@ void aircraftTab() {
   }
   // Putting the figures back as the profile has them clears the pilot's changes: a key in the head, as
   // every clearing key is, the second touch does it.
-  constexpr int resetW = 170;
+  constexpr int resetW = dp(170);
   bool changed = memcmp(&aircraft, &flownAircraft->figures, sizeof(aircraft)) != 0;
   settingsShell("Aircraft", flownAircraft->name, closeX - resetW);
   headKey(closeX, resetW, confirmAircraftReset ? "Confirm reset" : "Reset figures", AircraftReset, 0,
@@ -863,13 +897,14 @@ void aircraftTab() {
     cruiseSection();
   else
     airframeSection();
-  if (profiles::storageError) text(b12, setR, sectionY - 8, "Storage unavailable: changes last until power-off", amber, Right);
+  if (profiles::storageError) text(b12, setR, sectionY - dp(8), "Storage unavailable: changes last until power-off", amber, Right);
 }
 
 // ---- Systems --------------------------------------------------------------------------------
 const char* hexBytes(const uint8_t* bytes, unsigned count) {
   if (!count) return DASH DASH;
-  static char out[28];
+  static char outs[2][28];
+  char (&out)[28] = outs[drawer];
   out[0] = 0;
   for (unsigned i = 0; i < count && i < 8; i++) snprintf(out + 3 * i, sizeof(out) - 3 * i, "%02X ", bytes[i]);
   return out;
@@ -933,6 +968,7 @@ struct SystemLine {
 bool shownMk1b(const PodStatus& pod) {
   static bool known[2] = {false, false};
   bool& k = known[live ? 0 : 1];
+  if (settled) return k;
   if (!*pod.paired)
     k = false;
   else if (pod.fresh())
@@ -949,14 +985,14 @@ SystemLine systemLine(int row, const PodStatus& pod) {
   };
   switch (row) {
     case attitudeRow:
-      return {"Attitude", "BNO085 " DOT " gyro and accelerometer, cabin filter",
+      return {"Attitude", TH_CABIN2 ? "ISM330DHCX " DOT " gyro and accelerometer, cabin filter" : "BNO085 " DOT " gyro and accelerometer, cabin filter",
               pose ? fmt("Bank %.0f" DEG " " DOT " Pitch %s%.0f" DEG, fabsf(cabin.bank),
                          lroundf(cabin.pitch) < 0 ? MINUS : lroundf(cabin.pitch) > 0 ? "+" : "", fabsf(cabin.pitch))
                    : "No feed",
               pose ? "Receiving" : "No data", pose ? good : amber};
     case compassRow: {
       bool magnetic = cabinHeading.source == NorthRef::Magnetic, any = isfinite(cabinHeading.degrees);
-      return {"Compass", "BNO085 " DOT " magnetometer",
+      return {"Compass", TH_CABIN2 ? "MMC5983MA " DOT " magnetometer" : "BNO085 " DOT " magnetometer",
               any ? fmt("%s" DEG " %s", heading3(cabinHeading.degrees), cabinHeading.label()) : "No bearing",
               cabinHeading.disagreement ? "Bearings disagree" : magnetic ? "Magnetic" : any ? "Not calibrated" : "No data",
               magnetic ? good : amber};
@@ -979,6 +1015,11 @@ SystemLine systemLine(int row, const PodStatus& pod) {
               : gps.fresh() ? "Searching"
                             : "No data",
               fix && !trouble ? good : amber};
+    }
+    case trafficRow: {
+      int n = trafficHeard.count(millis());
+      return {"Traffic", "ADSBee 1421 " DOT " ADS-B receiver", !trafficBaud ? "No feed" : n == 1 ? "1 aircraft" : fmt("%d aircraft", n),
+              !trafficBaud ? "No data" : n ? "Receiving" : "Listening", trafficBaud ? good : faint};
     }
     case podStaticRow:
       return podPart(PodLink::Pressure, "Pod static", "BMP585 " DOT " on the pitot-static line",
@@ -1052,7 +1093,8 @@ SystemLine systemLine(int row, const PodStatus& pod) {
       bool failed = __atomic_load_n(&terrain::storeFailed, __ATOMIC_ACQUIRE) ||
                     terrainSelfTest.result == TerrainSelfTest::Failed;
       bool store = terrain::fetch != nullptr;
-      static char phase[16];
+      static char phaseOf[2][16];
+      char (&phase)[16] = phaseOf[drawer];
       snprintf(phase, sizeof(phase), "%s", clearance::phaseName(clearance::Phase(terrainLook.phase)));
       phase[0] = char(toupper(phase[0]));
       return {"Terrain", "Terrain store " DOT " look-ahead and alerts",
@@ -1081,10 +1123,14 @@ SystemLine systemLine(int row, const PodStatus& pod) {
   }
 }
 // The list takes the left of the group, every sensor a row; what is chosen is told in full to its right.
-constexpr int systemsListW = 300, systemsSplit = setX + systemsListW, systemsDetailL = systemsSplit + 17, systemsRowH = 48;
+constexpr int systemsListW = dp(300), systemsSplit = setX + systemsListW, systemsDetailL = systemsSplit + dp(17), systemsRowH = dp(48);
 // The sensor list's own rows: all of them down the page, under the two groups' heads.
-constexpr int systemsHeadH = 26, systemRowH = (H - railTop - 2 * systemsHeadH) / systemRows;
+// On the 7-inch glass a row is a key's height, so one group's rows fill the page, and the groups' heads are two tabs
+// over them, each with a lamp in amber while a sensor of its group wants looking at.
+constexpr int systemsHeadH = wide ? 56 : 26,
+              systemRowH = wide ? (H - railTop - systemsHeadH) / podFirstRow : (H - railTop - 2 * systemsHeadH) / systemRows;
 constexpr int systemRowY(int row) {
+  if (wide) return railTop + systemsHeadH + (row < podFirstRow ? row : row - podFirstRow) * systemRowH;
   return railTop + systemsHeadH * (row < podFirstRow ? 1 : 2) + row * systemRowH;
 }
 // The GPS in detail: the sky as the receiver sees it, how much of it is in the solution and on
@@ -1095,9 +1141,9 @@ void drawSky(int cx, int cy, int radius) {
   circle(cx, cy, radius * .5f, white, 2, .5f);  // 45 degrees up.
   line(cx - radius, cy, cx + radius, cy, white, 2);
   line(cx, cy - radius, cx, cy + radius, white, 2);
-  label(cx, cy - radius - 5, "N", faint, Centre);
+  label(cx, cy - radius - dp(5), "N", faint, Centre);
   if (!gps.hasSky()) {
-    text(b13, cx, cy + 4, gps.fresh() ? "Waiting for the sky" : "No receiver", faint, Centre);
+    text(b13, cx, cy + dp(4), gps.fresh() ? "Waiting for the sky" : "No receiver", faint, Centre);
     return;
   }
   // Unused first, so a used satellite is never hidden under one that is not.
@@ -1108,34 +1154,37 @@ void drawSky(int cx, int cy, int radius) {
       float r = radius * (90 - s.elevation) / 90.f, a = s.azimuth * .017453293f;
       float x = cx + r * sinf(a), y = cy - r * cosf(a);
       if (s.used) {
-        circle(x, y, 4, ice);
-        if (s.dual) circle(x, y, 7, ice, 18, .6f);  // L1 and L5 both.
+        circle(x, y, dp(4), ice);
+        if (s.dual) circle(x, y, dp(7), ice, 18, .6f);  // L1 and L5 both.
       } else if (s.cno)
-        circle(x, y, 3.5f, dim, 32, .7f);  // Heard, not used.
+        circle(x, y, dp(3.5f), dim, 32, .7f);  // Heard, not used.
       else
-        circle(x, y, 1.6f, faint);  // Expected there, not heard.
+        circle(x, y, dp(1.6f), faint);  // Expected there, not heard.
     }
 }
 void drawGpsDetail() {
-  constexpr int cx = systemsDetailL + 62, cy = 198, radius = 60, x1 = systemsDetailL + 150, x2 = setR;
+  constexpr int cx = systemsDetailL + dp(62), cy = dp(198), radius = dp(60), x1 = systemsDetailL + dp(150), x2 = setR;
   drawSky(cx, cy, radius);
   bool sky = gps.hasSky(), fix = gps.hasFix();
   auto figure = [&](int y, const char* name, const char* value, uint16_t c) {
     label(x1, y, name, faint);
-    text(b15s, x1, y + 20, value, c);
+    text(b15s, x1, y + dp(20), value, c);
   };
   // The sky's own used marks, so the count and the dots on the plot always agree.
   unsigned used = 0;
   for (uint8_t i = 0; sky && i < gps.skyCount; ++i) used += gps.sky[i].used;
-  figure(134, "IN USE", sky ? fmt("%u of %u", used, gps.inView()) : gps.fresh() ? fmt("%u", gps.satellites) : DASH DASH,
+  figure(dp(134), "IN USE", sky ? fmt("%u of %u", used, gps.inView()) : gps.fresh() ? fmt("%u", gps.satellites) : DASH DASH,
          gps.fresh() ? ink : faint);
-  figure(176, "L1 + L5", sky && fix ? fmt("%u satellites", gps.dualUsed()) : DASH DASH, sky && fix ? ink : faint);
-  figure(218, "ACCURACY", fix ? fmt(PLUSMINUS "%.1f m " DOT " DOP %.1f", gps.horizontalAccuracyM, gps.pdop) : DASH DASH,
+  figure(dp(176), "L1 + L5", sky && fix ? fmt("%u satellites", gps.dualUsed()) : DASH DASH, sky && fix ? ink : faint);
+  figure(dp(218), "ACCURACY", fix ? fmt(PLUSMINUS "%.1f m " DOT " DOP %.1f", gps.horizontalAccuracyM, gps.pdop) : DASH DASH,
          fix ? ink : faint);
   // A position the panel will not use (GpsPositionCheck, CabinGps.h) is said here, where the receiver's own
   // flags are: there is no fix for the lines above to describe.
+  // With how strong the tone is, so that moving a cable or the antenna can be seen to help.
   const char* integrity = gps.spoofed() ? "Spoofing indicated"
+                          : gps.jammed() && gps.rfAt ? fmt("Jamming " DOT " %u of 255", unsigned(gps.rf[0].jam > gps.rf[1].jam ? gps.rf[0].jam : gps.rf[1].jam))
                           : gps.jammed() ? "Jamming indicated"
+                          : gps.interfered() && gps.rfAt ? fmt("Interference %u of 255", unsigned(gps.rf[0].jam > gps.rf[1].jam ? gps.rf[0].jam : gps.rf[1].jam))
                           : gps.fresh() && gps.valid && gps.position.doubted
                               ? (gps.position.jumped ? "Position jumped" : "Position not moving")
                           : !fix ? DASH DASH
@@ -1143,18 +1192,18 @@ void drawGpsDetail() {
                           : gps.corrected     ? "SBAS"
                           : gps.authenticated ? "OSNMA"
                                               : "Unaugmented";
-  figure(260, "INTEGRITY", integrity,
+  figure(dp(260), "INTEGRITY", integrity,
          gps.jammed() || gps.spoofed() || (gps.fresh() && gps.valid && gps.position.doubted) ? amber : fix ? ink : faint);
   // A legend for the dots, under the sky.
-  circle(systemsDetailL + 6, 284, 4, ice);
-  label(systemsDetailL + 14, 288, "USED", faint);
-  circle(systemsDetailL + 62, 284, 4, ice);
-  circle(systemsDetailL + 62, 284, 7, ice, 18, .6f);
-  label(systemsDetailL + 74, 288, "L1+L5", faint);
-  int y = 322;
+  circle(systemsDetailL + dp(6), dp(284), dp(4), ice);
+  label(systemsDetailL + dp(14), dp(288), "USED", faint);
+  circle(systemsDetailL + dp(62), dp(284), dp(4), ice);
+  circle(systemsDetailL + dp(62), dp(284), dp(7), ice, 18, .6f);
+  label(systemsDetailL + dp(74), dp(288), "L1+L5", faint);
+  int y = dp(322);
   auto row = [&](const char* name, const char* value, uint16_t c = ink) {
     dataRow(systemsDetailL, x2, y, name, value, c);
-    y += 34;
+    y += dp(34);
   };
   const Shown& s = shown;
   const char* where = s.place ? fmt("%.5f  %.5f", s.placeLatitude, s.placeLongitude) : "None yet";
@@ -1173,28 +1222,45 @@ void drawGpsDetail() {
 }
 // The head of a detail: its name, its state with a dot, and a line of what it is.
 void detailHead(const char* name, const char* status, uint16_t statusColour, const char* about, uint16_t aboutColour = dim) {
-  text(k22, systemsDetailL, railTop + 33, name, ink);
-  if (*status) statusRight(setR, railTop + 31, status, statusColour);
-  textFit(b12, systemsDetailL, railTop + 53, setR - systemsDetailL, about, aboutColour);
-  hline(systemsSplit + 1, W, railTop + 67);
+  text(k22, systemsDetailL, railTop + dp(33), name, ink);
+  if (*status) statusRight(setR, railTop + dp(31), status, statusColour);
+  textFit(b12, systemsDetailL, railTop + dp(53), setR - systemsDetailL, about, aboutColour);
+  hline(systemsSplit + 1, W, railTop + dp(67));
 }
 void systemsTab() {
   settingsShell("Systems", "");
   const PodStatus& pod = shownPod();
   vline(systemsSplit, railTop, H);
   // Where each comes from: the panel, or the pod out in the air (its link is the Sensor pod page's).
-  for (int group = 0; group < 2; group++) {
+  const int shownGroup = systemRow >= podFirstRow;
+  for (int group = 0; group < 2 && wide; group++) {
+    int first = group ? podFirstRow : 0, end = group ? int(systemRows) : podFirstRow, x = setX + group * systemsListW / 2;
+    bool shownNow = group == shownGroup, wants = false;
+    for (int i = first; i < end; i++) wants = wants || systemLine(i, pod).colour == amber;
+    if (shownNow) fill(x, railTop, systemsListW / 2, systemsHeadH - 1, selectedFill);
+    if (group) vline(x, railTop, railTop + systemsHeadH - 1);
+    int mid = railTop + systemsHeadH / 2, nameW = textWidth(b15s, "Sensor pod"), left = x + systemsListW / 4 - (group ? nameW : textWidth(b15s, "Panel")) / 2;
+    int nameEnd = textMid(b15s, left, mid, group ? "Sensor pod" : "Panel", shownNow ? ice : ink);
+    if (wants) statusDot(nameEnd + 12, mid, amber);
+    if (shownNow)
+      fill(x, railTop + systemsHeadH - 3, systemsListW / 2, 2, ice);
+    else
+      target(x, railTop, systemsListW / 2, systemsHeadH, SelectSystem, first);
+    hline(setX, systemsSplit, railTop + systemsHeadH - 1);
+  }
+  for (int group = 0; group < 2 && !wide; group++) {
     int y = systemRowY(group ? podFirstRow : 0) - systemsHeadH;
-    label(setL, y + 18, group ? "SENSOR POD" : "PANEL", faint);
+    label(setL, y + dp(18), group ? "SENSOR POD" : "PANEL", faint);
     hline(setX, systemsSplit, y + systemsHeadH - 1);
   }
   for (int i = 0; i < systemRows; i++) {
+    if (wide && (i >= podFirstRow) != shownGroup) continue;
     SystemLine line = systemLine(i, pod);
     int y = systemRowY(i), mid = y + systemRowH / 2 - 1;
     rowGround(setX, y, systemsListW, systemRowH - 1, i == systemRow);
     statusDot(setL + 2, mid, line.colour);
-    textMid(b15s, setL + 16, mid, line.name, i == systemRow ? ice : ink);
-    textMid(b13, systemsSplit - 14, mid, line.value, dim, Right);
+    textMid(b15s, setL + dp(16), mid, line.name, i == systemRow ? ice : ink);
+    textMid(b13, systemsSplit - dp(14), mid, line.value, dim, Right);
     target(setX, y, systemsListW, systemRowH, SelectSystem, i);
   }
   SystemLine line = systemLine(systemRow, pod);
@@ -1202,20 +1268,20 @@ void systemsTab() {
   const auto& r = pod.reply;
   const auto& d = r.diag;
   bool detailed = pod.fresh();
-  int y = railTop + 90;
+  int y = railTop + dp(90);
   auto row = [&](const char* name, const char* value, uint16_t c = ink) {
     dataRow(systemsDetailL, setR, y, name, value, c);
-    y += 33;
+    y += dp(33);
   };
   switch (systemRow) {
     case attitudeRow:
       row("Acceleration, m/sÂ²", vector3(cabin.accel, cabin.accelAt, 2));
       row("Angular rate, rad/s", vector3(cabin.gyro, cabin.gyroAt, 2));
-      row("Linear acceleration, m/sÂ²", vector3(cabin.linear, cabin.linearAt, 2));
-      row("Gravity, m/sÂ²", vector3(cabin.gravity, cabin.gravityAt, 2));
+      if (!TH_CABIN2) row("Linear acceleration, m/sÂ²", vector3(cabin.linear, cabin.linearAt, 2));
+      if (!TH_CABIN2) row("Gravity, m/sÂ²", vector3(cabin.gravity, cabin.gravityAt, 2));
       row("Turn compensation", cabin.ahrsSpeed > 0 ? fmt("%.0f kt along the nose", cabin.ahrsSpeed / .514444f) : "No speed");
       row("Accelerometer trust", fmt("%.2f", cabin.ahrsTrust));
-      row("BNO085 fusion", freshSample(cabin.bnoAt, 500) ? fmt("%+.1f" DEG "  %+.1f" DEG, cabin.bnoBank, cabin.bnoPitch) : "No feed");
+      if (!TH_CABIN2) row("BNO085 fusion", freshSample(cabin.bnoAt, 500) ? fmt("%+.1f" DEG "  %+.1f" DEG, cabin.bnoBank, cabin.bnoPitch) : "No feed");
       // The cross-check (GpsAttitude.h): the bank GPS velocity gives, and how far the shown one is from it.
       row("Bank from GPS velocity",
           !gpsAttitude.checking              ? "Not checking"
@@ -1228,9 +1294,9 @@ void systemsTab() {
       const char* edges[] = {"+X", "+Y", MINUS "X", MINUS "Y"};
       row("Field strength", field ? fmt("%.1f ÂµT", hypotf(hypotf(cabin.field[0], cabin.field[1]), cabin.field[2])) : DASH DASH);
       row("Field XYZ, ÂµT", vector3(cabin.field, cabin.fieldAt, 1));
-      row("Field quality", field ? fmt("%d / 3", int(cabin.fieldQuality)) : DASH DASH);
-      row("Rotation quality", rot ? fmt("%d / 3", int(cabin.magQuality)) : DASH DASH);
-      row("Fused bearing", rot && cabin.magHorizontal ? fmt("%s" DEG, heading3(cabin.magnetic)) : DASH DASH);
+      if (!TH_CABIN2) row("Field quality", field ? fmt("%d / 3", int(cabin.fieldQuality)) : DASH DASH);
+      if (!TH_CABIN2) row("Rotation quality", rot ? fmt("%d / 3", int(cabin.magQuality)) : DASH DASH);
+      if (!TH_CABIN2) row("Fused bearing", rot && cabin.magHorizontal ? fmt("%s" DEG, heading3(cabin.magnetic)) : DASH DASH);
       row("Field bearing", isfinite(localFieldBearing) ? fmt("%s" DEG, heading3(localFieldBearing)) : DASH DASH);
       row("Nose edge", fmt("%s %s", edges[mount.edge], mount.front ? "set" : "default"));
       break;
@@ -1296,6 +1362,26 @@ void systemsTab() {
     case gpsRow:
       drawGpsDetail();
       break;
+    case trafficRow: {
+      // What the receiver hears, to test it by. The aircraft themselves are on the page its key opens.
+      const traffic::Table& t = trafficHeard;
+      uint32_t now = millis();
+      row("Receiver", trafficBaud ? fmt("Answers at %lu baud", (unsigned long)trafficBaud) : "No answer");
+      row("Frames, last second", t.statsAt && now - t.statsAt < 3000 ? fmt("%lu good of %lu", (unsigned long)t.valid, (unsigned long)t.heard) : DASH DASH);
+      int placed = 0, heard = t.count(now);
+      for (const traffic::Aircraft& b : t.list) placed += t.placed(b, now);
+      row("Aircraft", trafficBaud ? fmt("%d", heard) : DASH DASH);
+      row("With a position", heard ? fmt("%d", placed) : DASH DASH);
+      float nm = 0;
+      const traffic::Aircraft* a = shown.place ? t.nearest(shown.placeLatitude, shown.placeLongitude, now, nm) : nullptr;
+      row("Nearest", a ? fmt("%s " DOT " %.1f NM", *a->call ? a->call : "No call sign", nm) : !shown.place && heard ? "Needs our position" : DASH DASH);
+      // The strongest any is heard: what moving the antenna changes.
+      int strongest = -128;
+      for (const traffic::Aircraft& b : t.list)
+        if (t.live(b, now) && b.signalDbm < 0 && b.signalDbm > strongest) strongest = b.signalDbm;
+      row("Strongest signal", strongest > -128 ? fmt("%s%d dBm", MINUS, -strongest) : DASH DASH);
+      break;
+    }
     case podStaticRow:
       row("Pressure", pod.has(PodLink::Pressure) ? fmt("%.2f hPa", r.pressurePa * .01f) : DASH DASH);
       row("Chip temperature", pod.has(PodLink::Pressure) ? celsiusText(r.temperatureCentiC * .01f) : DASH DASH);
@@ -1401,26 +1487,32 @@ void systemsTab() {
     }
   }
   // The foot of the detail: the one setting or test that goes with the system, where it has one.
-  constexpr int foot = H - 64;
+  constexpr int foot = H - dp(64);
   if (systemRow == attitudeRow) {
     // The raw vectors above, with the cabin's pressure and light, five times a second over USB, for a computer.
     hline(systemsSplit + 1, W, foot);
-    settingName(systemsDetailL, foot, 64, "USB data stream", "Vectors, pressure, light, as CSV");
-    offOn(setR, foot + 12, 40, csv, ToggleCsv);
+    settingName(systemsDetailL, foot, dp(64), "USB data stream", "Vectors, pressure, light, as CSV");
+    offOn(setR, foot + dp(12), dp(40), csv, ToggleCsv);
   } else if (systemRow == gpsRow) {
     // Use only the GPS satellites WAAS vouches for. Out of reach of the WAAS satellites that leaves Galileo and
     // BeiDou.
     hline(systemsSplit + 1, W, foot);
-    settingName(systemsDetailL, foot, 64, "WAAS integrity", "Only satellites WAAS vouches for");
-    offOn(setR, foot + 12, 40, gps.wantIntegrity, ToggleWaasIntegrity);
+    settingName(systemsDetailL, foot, dp(64), "WAAS integrity", "Only satellites WAAS vouches for");
+    offOn(setR, foot + dp(12), dp(40), gps.wantIntegrity, ToggleWaasIntegrity);
+  } else if (systemRow == trafficRow) {
+    // The aircraft themselves are a page of their own (TrafficScreen.h).
+    hline(systemsSplit + 1, W, foot);
+    settingName(systemsDetailL, foot, dp(64), "Aircraft list", "Each one heard, and where to look");
+    key(setR - offOnW, foot + dp(12), offOnW, dp(40), "Open", OpenTraffic);
+    target(setR - offOnW, foot + 1, offOnW, H - foot - 1, OpenTraffic);  // The foot's whole height takes the finger.
   } else if (systemRow == terrainRow) {
     // The pilot's test, on the ground: the rules, the phrases and the store checked, then the result shown and
     // said, for the pilot to see and hear.
     bool ground = airGroundState.state != AirGround::Airborne, store = terrain::fetch != nullptr;
     hline(systemsSplit + 1, W, foot);
-    settingName(systemsDetailL, foot, 64, "Self-test", !store ? "Needs the terrain store" : ground ? "Seen and heard" : "On the ground",
+    settingName(systemsDetailL, foot, dp(64), "Self-test", !store ? "Needs the terrain store" : ground ? "Seen and heard" : "On the ground",
                 ink, store && ground ? dim : faint);
-    key(setR - offOnW, foot + 12, offOnW, 40, "Test", TerrainTest, 0, ground && store ? Plain : Disabled);
+    key(setR - offOnW, foot + dp(12), offOnW, dp(40), "Test", TerrainTest, 0, ground && store ? Plain : Disabled);
   }
 }
 
@@ -1434,16 +1526,41 @@ void storeMount(const char* what) {
   logNote("PANEL MOUNT %s edge=%u leveled=%u front=%u", what, unsigned(mount.edge), unsigned(mount.leveled),
           unsigned(mount.front));
   applyCabinMount(mount);
+  startLevelDone = true, startLevelled = false;
   if (!prefsReady || prefs.putBytes("mount", &mount, sizeof(mount)) != sizeof(mount))
     alignmentNote = "Active for this session. Storage unavailable.";
 }
-// Set wings level, from the tap to the save. Still is the gyro under 3 degrees a second for a second with the
-// filter holding an attitude: a hand settling the unit or a tap on its glass is more, an engine idling under
-// it is less (1 degree a second, the old line taken at the instant of the tap, refused a unit in a running
-// car and one still ringing from the tap itself). The level is then taken and kept. It waits 10 s for that,
-// through the attitude coming back after the last level, and says which it is waiting for.
-constexpr uint32_t levelStillMs = 1000, levelGiveUpMs = 10000;
-constexpr float levelStillRate = 3 * DEG_TO_RAD;
+// The level by itself at power-on, once the unit has been still for 3 s and has not moved (Unmoved): taken only when
+// none was ever saved, and for this session only. A saved one is never replaced, however far out the unit reads: until
+// 25 December 2026 one over 20 degrees out was, and a unit switched on lying on its back took that for level, 85
+// degrees from the way it is used.
+constexpr uint32_t startStillMs = 3000;
+constexpr float startStillRate = 1.5f * DEG_TO_RAD;
+void levelAtStart(uint32_t now) {
+  if (startLevelDone) return;
+  if (unmoved.moved || mount.leveled) {
+    startLevelDone = true;
+    return;
+  }
+  bool still = unmoved.holds(now) && gesture == Idle && freshSample(hand.poseAt, 500) && !hand.aligning &&
+               hypotf(hypotf(hand.gyro[0], hand.gyro[1]), hand.gyro[2]) <= startStillRate;
+  if (!still) {
+    startSteadySince = 0;
+    return;
+  }
+  if (!startSteadySince) startSteadySince = now ? now : 1;
+  if (now - startSteadySince < startStillMs) return;
+  startLevelDone = true;
+  logNote("PANEL MOUNT level at start-up, not stored: attitude read pitch %+.1f bank %+.1f before it, none saved", hand.pitch, hand.bank);
+  mount.level(hand.rawPose);
+  startLevelled = true;
+  applyCabinMount(mount);
+}
+// Set wings level, from the tap to the save. Steady is the attitude within SteadyPose's few degrees of its own
+// average for a second and a half: a hand holding the unit as still as it can is, and so is one with an engine idling
+// under it. The average is what is taken and kept, so the hand's shake is not. It waits 10 s for that, through
+// the attitude coming back after the last level, and says which it is waiting for.
+constexpr uint32_t levelStillMs = 1500, levelGiveUpMs = 10000;
 bool levelWaitingForAttitude() {
   return !freshSample(hand.poseAt, 500) || hand.aligning;
 }
@@ -1452,23 +1569,21 @@ void observeLevel() {
   if (now - levelStartedAt >= levelGiveUpMs) {
     gesture = Idle;
     alignmentNote = levelWaitingForAttitude() ? "Not set: no attitude from the sensor."
-                                              : "Not set: the unit kept moving. Rest it and tap again.";
+                    : underWayLive()          ? "Not set: hold straight and level, and tap again."
+                                              : "Not set: the unit kept moving. Hold it steadier and tap again.";
     return;
   }
-  bool still = !levelWaitingForAttitude() && hypotf(hypotf(hand.gyro[0], hand.gyro[1]), hand.gyro[2]) <= levelStillRate;
-  if (!still) {
-    levelSteadySince = 0;
-    return;
-  }
-  if (!levelSteadySince) levelSteadySince = now ? now : 1;
-  if (now - levelSteadySince < levelStillMs) return;
+  if (levelWaitingForAttitude()) return levelSteady.clear();
+  // In the air a turn is as steady as straight flight, and would be saved as level: not while turning.
+  if (underWayLive() && !(fabsf(cabin.turnRate) < 1)) return levelSteady.clear();
+  if (levelSteady.add(hand.rawPose, now) < levelStillMs) return;
   // What the level was taken from: the attitude read before it (how far the old level was from this one),
   // how long after the tap, and the weight the filter was giving the accelerometer. On the road test
   // a level saved a second after the unit was put down, the attitude still 12 degrees from where it came to
   // rest, left the horizon 7 degrees nose up for the drive, and nothing in the log said the level was early.
   logNote("PANEL MOUNT level taken %.1f s after the tap: attitude read pitch %+.1f bank %+.1f before it, accelerometer weight %.2f",
           (now - levelStartedAt) * .001f, hand.pitch, hand.bank, cabin.ahrsTrust);
-  mount.level(hand.rawPose);
+  mount.level(levelSteady.pose());
   gesture = Idle;
   alignmentNote = "Level saved.";
   storeMount("level");
@@ -1562,7 +1677,8 @@ CalibrationLine calibrationLine(int row) {
   switch (row) {
     case LevelCal: {
       bool working = gesture == Levelling;
-      return {"Level reference", working ? "Working" : mount.leveled ? "Saved" : "Not set", working ? ice : mount.leveled ? good : dim};
+      return {"Level reference", working ? "Working" : startLevelled ? "Set at start-up" : mount.leveled ? "Saved" : "Not set",
+              working || startLevelled ? ice : mount.leveled ? good : dim};
     }
     case NoseCal: {
       bool nosing = gesture == Raise || gesture == Lower;
@@ -1603,14 +1719,14 @@ int calibrationSteps(int y, const char* const* steps, int count, int now) {
   for (int i = 0; i < count; i++) {
     uint16_t c = now < 0 ? ink : i < now ? faint : i == now ? ice : ink;
     text(k17, systemsDetailL, y, fmt("%d", i + 1), now == i ? ice : faint);
-    textFit(b15, systemsDetailL + 22, y, setR - systemsDetailL - 22, steps[i], c);
-    y += 26;
+    textFit(faceFor(setR - systemsDetailL - dp(22), steps[i], b15), systemsDetailL + dp(22), y, setR - systemsDetailL - dp(22), steps[i], c);
+    y += dp(26);
   }
   return y;
 }
 void calibrateTab() {
   // Reset is the group's own key, in the head beside Close; the second touch does it.
-  constexpr int resetW = 190;
+  constexpr int resetW = dp(190);
   settingsShell("Calibrate", "", closeX - resetW);
   headKey(closeX, resetW, confirmClear ? "Confirm reset" : "Reset level and nose", ClearMount, 0, confirmClear ? Danger : Plain);
   bool pose = freshSample(hand.poseAt, 500);
@@ -1618,14 +1734,14 @@ void calibrateTab() {
 
   // The list: a row each, as tall as the page allows, its state under its name.
   vline(systemsSplit, railTop, H);
-  constexpr int rowH = (H - railTop) / calibrationRows;
+  constexpr int rowH = (H - headH) / calibrationRows;
   for (int i = 0; i < calibrationRows; i++) {
     CalibrationLine line = calibrationLine(i);
     int y = railTop + i * rowH, mid = y + rowH / 2 - 1;
     rowGround(setX, y, systemsListW, rowH - 1, i == calibrationRow);
-    statusDot(setL + 2, mid - 9, line.colour);
-    textMid(b15s, setL + 16, mid - 9, line.name, i == calibrationRow ? ice : ink);
-    textMid(b13, setL + 16, mid + 13, line.state, line.colour == good ? dim : line.colour);
+    statusDot(setL + 2, mid - dp(9), line.colour);
+    textMid(b15s, setL + dp(16), mid - dp(9), line.name, i == calibrationRow ? ice : ink);
+    textMid(b13, setL + dp(16), mid + dp(13), line.state, line.colour == good ? dim : line.colour);
     target(setX, y, systemsListW, rowH, SelectCalibration, i);
   }
 
@@ -1633,15 +1749,15 @@ void calibrateTab() {
   // beside it, and not said again.
   CalibrationLine line = calibrationLine(calibrationRow);
   line.state = "";
-  constexpr int stepsY = railTop + 100, keyH = 44, keyY = H - 16 - keyH, keyW = setR - systemsDetailL, half = keyW / 2;
+  constexpr int stepsY = railTop + dp(100), keyH = finger(44), keyY = H - dp(16) - keyH, keyW = setR - systemsDetailL, half = keyW / 2;
   int y = 0;
   auto row = [&](const char* name, const char* value, uint16_t c = ink) {
     dataRow(systemsDetailL, setR, y, name, value, c);
-    y += 33;
+    y += dp(33);
   };
   // A note from the last attempt, under the readings: what went wrong, or what was saved.
   auto note = [&](const char* words, uint16_t c) {
-    if (words && *words) textFit(b13, systemsDetailL, keyY - 14, keyW, words, c);
+    if (words && *words) textFit(b13, systemsDetailL, keyY - dp(14), keyW, words, c);
   };
   auto footKey = [&](int x0, int w, const char* name, Action action, KeyStyle style) {
     key(systemsDetailL + x0, keyY, w, keyH, name, action, 0, style);
@@ -1651,17 +1767,18 @@ void calibrateTab() {
       detailHead("Level reference", line.state, line.colour, "The attitude that reads level. Relative yaw is zeroed with it.");
       bool levelling = gesture == Levelling;
       static const char* const steps[] = {"Rest the unit in its level-flight attitude.", "Set wings level.",
-                                          "Keep it still for a second."};
-      y = calibrationSteps(stepsY, steps, 3, levelling ? 2 : -1) + 22;
+                                          "Hold it steady for two seconds."};
+      y = calibrationSteps(stepsY, steps, 3, levelling ? 2 : -1) + dp(22);
       label(systemsDetailL, y, "NOW READS", faint);
-      y += 30;
+      y += dp(30);
       bool reads = pose && !hand.aligning;
       row("Pitch", reads ? fmt("%+.1f" DEG, hand.pitch) : DASH DASH);
       row("Roll", reads ? fmt("%+.1f" DEG, hand.bank) : DASH DASH);
       note(levelling                   ? (levelWaitingForAttitude() ? "Waiting for the attitude sensor."
-                                          : !levelSteadySince        ? "Hold the unit still."
-                                                                     : "Measuring. Keep it still.")
+                                          : levelSteady.since && millis() - levelSteady.since >= 300 ? "Measuring. Hold it steady."
+                                                                                                     : "Hold the unit steady.")
            : gesture == Idle && noteAbout(alignmentNote, true) ? alignmentNote
+           : startLevelled                                     ? "Taken at start-up, for this session. Set wings level to keep one."
                                                                : "",
            levelling ? ice : !strncmp(alignmentNote, "Not set", 7) || !strncmp(alignmentNote, "Active", 6) ? amber : dim);
       footKey(0, keyW, levelling ? "Cancel" : "Set wings level", LevelMount, levelling ? Selected : gesture == Idle ? Plain : Disabled);
@@ -1671,9 +1788,9 @@ void calibrateTab() {
       detailHead("Nose direction", line.state, line.colour, "Which edge of the unit faces forward.");
       static const char* const steps[] = {"Identify nose.", "Raise the forward edge 15" DEG " or more.", "Lower it back to level."};
       int now = gesture == Raise ? 1 : gesture == Lower ? 2 : -1;
-      y = calibrationSteps(stepsY, steps, 3, now) + 22;
+      y = calibrationSteps(stepsY, steps, 3, now) + dp(22);
       label(systemsDetailL, y, "SAVED", faint);
-      y += 30;
+      y += dp(30);
       row("Turned from the sensor's axes", mount.front ? fmt("%d" DEG, mount.edge * 90) : "Not chosen", mount.front ? ink : dim);
       bool levelling = gesture == Levelling;
       // What happened last, or why the key is off.
@@ -1693,34 +1810,42 @@ void calibrateTab() {
       detailHead("Compass", line.state, line.colour, "Swung once where the unit is installed, for the iron near it.");
       static const char* const steps[] = {"Swing compass, on level ground.", "Turn slowly through a full circle.",
                                           "It finishes by itself."};
-      y = calibrationSteps(stepsY, steps, 3, c.swing ? (c.swing->coveredDeg() >= 360 ? 2 : 1) : -1) + 22;
+      y = calibrationSteps(stepsY, steps, 3, c.swing ? (c.swing->coveredDeg() >= 360 ? 2 : 1) : -1) + dp(22);
       if (c.swing) {
         // How far round, as a bar: the circle to close.
         label(systemsDetailL, y, "THE CIRCLE", faint);
-        fill(systemsDetailL, y + 10, keyW, 6, keyFill);
-        fill(systemsDetailL, y + 10, keyW * constrain(c.swing->coveredDeg(), 0, 360) / 360, 6, ice);
-        y += 46;
+        fill(systemsDetailL, y + dp(10), keyW, dp(6), keyFill);
+        fill(systemsDetailL, y + dp(10), keyW * constrain(c.swing->coveredDeg(), 0, 360) / 360, dp(6), ice);
+        y += dp(46);
         bool tilted = c.swing->tiltSpreadDeg() > compass::Swing::maxTiltSpreadDeg;
         row("Samples", thousands(long(c.swing->taken)));
         row("Tilt spread", fmt("%.1f" DEG, c.swing->tiltSpreadDeg()), tilted ? amber : ink);
-        note(!c.model ? "Needs a GPS position: the world's field there." : tilted ? "Too much tilt: keep to level ground." : "",
+        note(!c.model && !TH_CABIN2 ? "Needs a GPS position: the world's field there." : tilted ? "Too much tilt: keep to level ground." : "",
              amber);
         footKey(0, half + 1, "Cancel", CompassSwing, Selected);
         footKey(half, keyW - half, "Fit now", CompassFit, c.swing->enough() ? Plain : Disabled);
       } else if (c.kept) {
         label(systemsDetailL, y, "INSTALLED", faint);
-        y += 30;
+        y += dp(30);
         row("Offset", fmt("%.0f uT", compassInstall.offsetUt()));
+        if (TH_CABIN2) row("Earth's field", compassInstall.measured() ? "Measured in the swing" : "From the position");
         row("Scatter", fmt("%.1f" DEG, compassInstall.errorDeg));
         row("Field strength", isfinite(installedHeading.horizontalRatio) ? fmt("%.0f%% of the model's", installedHeading.horizontalRatio * 100)
                                                                        : DASH DASH);
         note(compassNote, compassStorageError ? amber : dim);
         footKey(0, half + 1, "Swing again", CompassSwing, pose ? Plain : Disabled);
         footKey(half, keyW - half, confirmCompassClear ? "Confirm clear" : "Clear", CompassClear, confirmCompassClear ? Danger : Plain);
+      } else if (TH_CABIN2) {
+        // The compass is given raw: there is nothing of the sensor's own to grade or save.
+        label(systemsDetailL, y, "NOW READS", faint);
+        y += dp(30);
+        row("Field strength", c.field ? fmt("%.1f uT", hypotf(hypotf(hand.field[0], hand.field[1]), hand.field[2])) : "No feed");
+        note(compassNote, amber);
+        footKey(0, keyW, "Swing compass", CompassSwing, pose ? Plain : Disabled);
       } else {
         // The sensor's own calibration, graded 0 to 3, and its Save from a field graded 2.
         label(systemsDetailL, y, "THE SENSOR'S OWN", faint);
-        y += 30;
+        y += dp(30);
         row("Field", c.field ? fmt("%d/3", int(hand.fieldQuality)) : DASH DASH, c.field && hand.fieldQuality >= 2 ? ink : dim);
         row("Rotation", c.rot ? fmt("%d/3", int(hand.magQuality)) : DASH DASH, c.rot && hand.magQuality >= 2 ? ink : dim);
         note(compassNote, amber);
@@ -1733,9 +1858,9 @@ void calibrateTab() {
       detailHead("Pitot zero", line.state, line.colour, "The probe's reading in still air, taken off every one after.");
       static const char* const steps[] = {"Stop, with the probe out of any wind.", "Zero pitot.", "Confirm still air."};
       bool busy = zeroBusy(pod);
-      y = calibrationSteps(stepsY, steps, 3, busy ? 2 : confirmZero ? 2 : -1) + 22;
+      y = calibrationSteps(stepsY, steps, 3, busy ? 2 : confirmZero ? 2 : -1) + dp(22);
       label(systemsDetailL, y, "ZERO", faint);
-      y += 30;
+      y += dp(30);
       bool has = pod.fresh() && isfinite(pod.reply.zeroCounts);
       row("Saved", has ? fmt("%.1f counts", pod.reply.zeroCounts) : pod.fresh() ? "None" : DASH DASH, has ? ink : dim);
       // Where the zero stands, over the key: refused, sent, collecting, saved or why it failed.
@@ -1751,9 +1876,9 @@ void calibrateTab() {
       // panel installed.
       detailHead("Picture position", line.state, line.colour, "Where the picture sits on the glass.");
       static const char* const steps[] = {"With the panel installed, look at its left edge.", "Shift until no strip shows there."};
-      y = calibrationSteps(stepsY, steps, 2, -1) + 22;
+      y = calibrationSteps(stepsY, steps, 2, -1) + dp(22);
       label(systemsDetailL, y, "SHIFT", faint);
-      y += 30;
+      y += dp(30);
       row("Left of where the glass puts it", fmt("%d px", pictureLead));
       key(systemsDetailL, keyY, half + 1, keyH, "Left", PictureNudge, 0, pictureLead < pictureLeadMax ? Plain : Disabled, true);
       key(systemsDetailL + half, keyY, keyW - half, keyH, "Right", PictureNudge, 1, pictureLead > 0 ? Plain : Disabled, true);
@@ -1767,45 +1892,45 @@ void podTab() {
   settingsShell("Sensor pod", "");
   const PodStatus& pod = shownPod();
   const auto& r = pod.reply;
-  constexpr int nameH = 64, top = railTop;
+  constexpr int nameH = wide ? 62 : 64, top = railTop;
   if (!*pod.paired) {
     // The pods in range, a row each, with the key that pairs it.
-    textMid(b15s, setL, top + 24, "Nearby pods", ink);
-    statusRight(setR, top + 29, podStorageError ? "Storage unavailable" : !pod.ready ? "Radio starting" : "Searching", podStorageError ? amber : ice);
-    hline(setX, W, top + 48);
+    textMid(b15s, setL, top + dp(24), "Nearby pods", ink);
+    statusRight(setR, top + dp(29), podStorageError ? "Storage unavailable" : !pod.ready ? "Radio starting" : "Searching", podStorageError ? amber : ice);
+    hline(setX, W, top + dp(48));
     memcpy(displayedPods, pod.nearby, sizeof(displayedPods));
-    if (!pod.count) text(b15, setL, top + 84, "Looking for a powered sensor pod.", dim);
+    if (!pod.count) text(b15, setL, top + dp(84), "Looking for a powered sensor pod.", dim);
     for (unsigned i = 0; i < pod.count && i < 3; i++) {
-      int y = top + 49 + 72 * i;
-      iconRadio(setL + 12, y + 30, ice);
-      text(k22, setL + 40, y + 33, displayedPods[i].id, ink);
-      text(b13, setL + 40, y + 54, fmt("Signal %d dBm", displayedPods[i].rssi), dim);
-      key(controlX, y + 12, controlW, 48, "Pair", PairPod, i, Selected);
-      hline(setX, W, y + 71);
+      int y = top + dp(49) + dp(72) * i;
+      iconRadio(setL + dp(12), y + dp(30), ice);
+      text(k22, setL + dp(40), y + dp(33), displayedPods[i].id, ink);
+      text(b13, setL + dp(40), y + dp(54), fmt("Signal %d dBm", displayedPods[i].rssi), dim);
+      key(controlX, y + dp(12), controlW, dp(48), "Pair", PairPod, i, Selected);
+      hline(setX, W, y + dp(71));
     }
-    text(b13, setL, H - 18, "A paired pod reconnects on its own whenever it has power.", dim);
+    text(b13, setL, H - dp(18), "A paired pod reconnects on its own whenever it has power.", dim);
     return;
   }
   // The pod as a thing paired: its name and whether it is answering, the link's health, its sensors and whether
   // each works, and the key that forgets it. What they read is in Systems, where a tap on one opens it.
   bool up = pod.fresh();
-  iconRadio(setL + 12, top + 28, up ? ice : dim);
-  textMid(k22, setL + 40, top + nameH / 2, live ? pod.paired : "Simulated pod", ink);
+  iconRadio(setL + dp(12), top + dp(28), up ? ice : dim);
+  textMid(k22, setL + dp(40), top + nameH / 2, live ? pod.paired : "Simulated pod", ink);
   const char* link = podStorageError    ? "Storage unavailable"
                      : !pod.ready       ? "Radio starting"
                      : up               ? "Receiving"
                      : pod.incompatible ? "Version mismatch"
                      : pod.connected    ? "Waiting for data"
                                         : "Reconnecting";
-  statusRight(setR, top + nameH / 2 + 5, link, up ? good : amber);
+  statusRight(setR, top + nameH / 2 + dp(5), link, up ? good : amber);
   hline(setX, W, top + nameH);
   constexpr int low = top + nameH;
   vline(setMid, low + 1, H);
-  label(setL, low + 26, "LINK");
-  int y = low + 52;
+  label(setL, low + dp(26), "LINK");
+  int y = low + dp(52);
   auto row = [&](const char* name, const char* value, uint16_t c = ink) {
-    dataRow(setL, setMid - 16, y, name, value, c);
-    y += 30;
+    dataRow(setL, setMid - dp(16), y, name, value, c);
+    y += dp(30);
   };
   // The signal as last read, kept once the pod goes quiet: what a lost link had before it went.
   row("Signal", pod.signalDbm < 0 ? fmt("%d dBm", pod.signalDbm) : DASH DASH, up ? ink : dim);
@@ -1818,8 +1943,8 @@ void podTab() {
   // The pod's own account of itself, in every reply (PodLink::Health): how long it has run, what started it,
   // the starts no one asked for (a watchdog, a panic, a brownout) and the step its loop was at, and how often
   // it has had to start its sensors' bus again. A pod from before 12 December 2026 sends none of it.
-  y += 34;
-  label(setL, y - 26, "POD");
+  y += dp(34);
+  label(setL, y - dp(26), "POD");
   const PodLink::Health& h = r.health;
   bool told = up && h.sent();
   if (up) {
@@ -1827,7 +1952,8 @@ void podTab() {
     row("Up for", fmt("%lu:%02lu:%02lu", s / 3600, s / 60 % 60, s % 60));
   } else
     row("Up for", DASH DASH);
-  static char started[24];
+  static char startedOf[2][24];
+  char (&started)[24] = startedOf[drawer];
   snprintf(started, sizeof(started), "%s", told ? PodLink::resetName(h.resetReason - 1) : up ? "Not reported" : DASH DASH);
   started[0] = char(toupper(started[0]));
   row("Last start", started, told && PodLink::unaskedReset(h.resetReason - 1) ? amber : told ? ink : dim);
@@ -1837,29 +1963,29 @@ void podTab() {
       told && h.busRecoveries ? amber : ink);
   // Its sensors, in the Systems list's order, each with the word Systems gives it: working, no data, or never
   // seen on this pod. Each row opens the sensor in Systems.
-  constexpr int sensorX = setMid + 16, sensorRowH = 40;
-  label(sensorX, low + 26, "SENSORS");
+  constexpr int sensorX = setMid + dp(16), sensorRowH = wide ? 54 : 40;
+  label(sensorX, low + dp(26), "SENSORS");
   for (int i = podFirstRow; i < systemRows; i++) {
     SystemLine line = systemLine(i, pod);
-    int y0 = low + 36 + (i - podFirstRow) * sensorRowH, mid = y0 + sensorRowH / 2;
+    int y0 = low + (wide ? 38 : 36) + (i - podFirstRow) * sensorRowH, mid = y0 + sensorRowH / 2;
     statusDot(sensorX + 2, mid - 1, line.colour);
-    textMid(b15s, sensorX + 16, mid, line.name, ink);
-    text(b13, setR - 22, mid + 4, line.status, line.colour, Right);
-    iconChevronRight(setR - 6, mid, dim);
+    textMid(b15s, sensorX + dp(16), mid, line.name, ink);
+    text(b13, setR - dp(22), mid + dp(4), line.status, line.colour, Right);
+    iconChevronRight(setR - dp(6), mid, dim);
     hline(sensorX, setR, y0 + sensorRowH);
     target(setMid + 1, y0, W - setMid - 1, sensorRowH, OpenSystemRow, i);
   }
   // Pairing: one pod at a time. Forgetting it takes a second tap, and a touch on anything else between forgets
   // the first.
-  constexpr int keyX = sensorX, keyW = setR - keyX, keyY = H - 16 - 44;
+  constexpr int keyX = sensorX, keyW = setR - keyX, keyY = wide ? 524 : H - 16 - 44;
   if (!live) {
     // The simulator's pod is not one to forget: the key is the paired pod's, and it is not shown here.
-    text(b13, keyX, keyY - 14, "The simulator's pod, an MK1-B.", dim);
-    key(keyX, keyY, keyW, 44, "Forget pod", ForgetPod, 0, Disabled);
+    text(b13, keyX, keyY - dp(14), "The simulator's pod, an MK1-B.", dim);
+    key(keyX, keyY, keyW, finger(44), "Forget pod", ForgetPod, 0, Disabled);
     return;
   }
-  text(b13, keyX, keyY - 14, "Reconnects whenever it has power.", dim);
-  key(keyX, keyY, keyW, 44, confirmForget ? "Confirm forget" : "Forget pod", ForgetPod, 0, confirmForget ? Danger : Plain);
+  text(b13, keyX, keyY - dp(14), "Reconnects whenever it has power.", dim);
+  key(keyX, keyY, keyW, finger(44), confirmForget ? "Confirm forget" : "Forget pod", ForgetPod, 0, confirmForget ? Danger : Plain);
 }
 
 // ---- Blackbox -------------------------------------------------------------------------------
@@ -1914,22 +2040,22 @@ void blackboxTab() {
     rowGround(setX, y, systemsListW, systemsRowH - 1, i == blackboxRow);
     if (i == 0) {
       statusDot(setL + 2, mid, stateColour);
-      textMid(b15s, setL + 16, mid, "This session", i == blackboxRow ? ice : ink);
-      textMid(b13, systemsSplit - 14, mid, clockText(frameNow / 1000, false), dim, Right);
+      textMid(b15s, setL + dp(16), mid, "This session", i == blackboxRow ? ice : ink);
+      textMid(b13, systemsSplit - dp(14), mid, clockText(frameNow / 1000, false), dim, Right);
     } else {
       const Summary& s = sessions[i - 1];
       statusDot(setL + 2, mid, abnormalEnd(s.end) ? amber : faint);
-      textMid(b15s, setL + 16, mid, sessionName(s), i == blackboxRow ? ice : ink);
-      textMid(b13, systemsSplit - 14, mid, clockText(s.seconds, false), dim, Right);
+      textMid(b15s, setL + dp(16), mid, sessionName(s), i == blackboxRow ? ice : ink);
+      textMid(b13, systemsSplit - dp(14), mid, clockText(s.seconds, false), dim, Right);
     }
     target(setX, y, systemsListW, systemsRowH, SelectSession, i);
   }
-  if (!count) text(b13, setL + 16, railTop + systemsRowH + 30, now == MemoryOnly ? "No card in the panel." : "No earlier sessions.", faint);
+  if (!count) text(b13, setL + dp(16), railTop + systemsRowH + dp(30), now == MemoryOnly ? "No card in the panel." : "No earlier sessions.", faint);
 
-  int y = railTop + 90;
+  int y = railTop + dp(90);
   auto row = [&](const char* name, const char* value, uint16_t c = ink) {
     dataRow(systemsDetailL, setR, y, name, value, c);
-    y += 33;
+    y += dp(33);
   };
   if (blackboxRow == 0) {
     Summary s = current;
@@ -1954,12 +2080,12 @@ void blackboxTab() {
     if (b.restarts) row("Restarts", fmt("%lu since power-on", (unsigned long)b.restarts), amber);
     // The session's keys, side by side along the foot of the detail: a mark for later, and the earlier
     // sessions deleted, which takes a second tap.
-    constexpr int keyY = H - 16 - 44, keyX = systemsDetailL, keysW = setR - keyX, half = keysW / 2;
-    key(keyX, keyY, half + 1, 44, "Mark", MarkLog);
+    constexpr int keyY = H - dp(16) - finger(44), keyX = systemsDetailL, keysW = setR - keyX, half = keysW / 2;
+    key(keyX, keyY, half + 1, finger(44), "Mark", MarkLog);
     if (confirmDelete)
-      key(keyX + half, keyY, keysW - half, 44, "Confirm delete", DeleteLogs, 0, Danger);
+      key(keyX + half, keyY, keysW - half, finger(44), "Confirm delete", DeleteLogs, 0, Danger);
     else
-      key(keyX + half, keyY, keysW - half, 44, "Delete earlier", DeleteLogs, 0, count && writing ? Plain : Disabled);
+      key(keyX + half, keyY, keysW - half, finger(44), "Delete earlier", DeleteLogs, 0, count && writing ? Plain : Disabled);
     return;
   }
   const Summary& s = sessions[blackboxRow - 1];
@@ -1980,7 +2106,7 @@ void blackboxTab() {
                                          : "None");
   row("Marks", s.marks ? fmt("%u", s.marks) : "None");
   if (s.end == Crash && s.crashPc) row("Crashed at", fmt("0x%08lx", (unsigned long)s.crashPc), amber);
-  if (!s.live) text(b12, systemsDetailL, H - 16, "Simulator only: no live sensors in this session.", faint);
+  if (!s.live) text(b12, systemsDetailL, H - dp(16), "Simulator only: no live sensors in this session.", faint);
 }
 
 void drawSettings() {

@@ -24,7 +24,12 @@
 struct BoardPower {
   enum State : uint8_t { NoReading, NoBattery, Charging, Charged, OnBattery, Idle, Fault };
   static constexpr uint8_t address = 0x2f, blockBytes = 11;
-  static constexpr uint32_t pollMs = 2000, staleMs = 5000;
+#if TH_CABIN2
+  static constexpr uint32_t pollMs = 2000, restPollMs = 10000;  // `restPollMs`: with its page shut.
+#else
+  static constexpr uint32_t pollMs = 2000, restPollMs = pollMs;  // Read only with its page open.
+#endif
+  static constexpr uint32_t staleMs = restPollMs * 5 / 2;  // Two reads missed.
   static constexpr uint16_t floatingMv = 4370;  // At or above, on USB: nothing in the socket.
   static constexpr uint16_t cellBackMv = 4340;  // Below, a cell again: above any charged cell's 4.33 V.
   uint8_t raw[blockBytes] = {};
@@ -34,6 +39,13 @@ struct BoardPower {
   uint16_t pinMv = 0, cellMv = 0;
   uint8_t percent = 0, charger = 0xff, led = 0xff;
   bool bigEndian = false;
+  // The panel on its cell and the cell nearly down: BATTERY LOW (noticeSensors, PanelActions.h). Three polls
+  // in a row on the cell under 3.65 V, so a moment's load is not it; over once two in a row are on USB or at
+  // 3.80 V. The controller reads about 0.1 V high, and the panel has no booster: its 3.3 V supply sags with the
+  // cell at about 3.4 V. Worked out from that and a lithium cell's usual curve, not measured on ours.
+  static constexpr uint16_t lowMv = 3650, wellMv = 3800;
+  bool runningLow = false;
+  uint8_t lowPolls = 0, wellPolls = 0;
 
   static uint32_t word(const uint8_t* b, bool big) {
     return big ? uint32_t(b[0]) << 24 | uint32_t(b[1]) << 16 | uint32_t(b[2]) << 8 | b[3]
@@ -61,10 +73,14 @@ struct BoardPower {
     State polled = classify();
     if (shown == NoReading || !fresh(now) || polled == last) shown = polled;
     last = polled;
+    lowPolls = polled == OnBattery && cellMv < lowMv ? (lowPolls < 3 ? lowPolls + 1 : 3) : 0;
+    wellPolls = polled != OnBattery || cellMv >= wellMv ? (wellPolls < 2 ? wellPolls + 1 : 2) : 0;
+    if (lowPolls == 3) runningLow = true;
+    if (wellPolls == 2) runningLow = false;
     at = now ? now : 1;
   }
   bool fresh(uint32_t now) const { return at && now - at < staleMs; }
-  bool low() const { return led == 4; }
+  bool low() const { return led == 4 || runningLow; }
   State state(uint32_t now) const { return fresh(now) ? shown : NoReading; }
   // What one block says, before two polls agree.
   State classify() const {

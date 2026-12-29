@@ -118,6 +118,8 @@ struct FlightDirector {
   // had not reached.
   static constexpr float escapeTurnMarginFt = 150, escapeGlideMarginFt = 300, escapeUnflownS = 30;
   static constexpr float escapeFlownBank = 10;
+  static constexpr float glidePitch = -3;
+  static constexpr float escapeBlindPitch = 7;  // The most nose-up an escape asks for without an airspeed, degrees.
   // Over the caution's own level clearance, before an escape may level off: room for a gust and the
   // ground a little further on, so levelling off does not bring the caution straight back.
   static constexpr float escapeLevelMarginFt = 100;
@@ -267,6 +269,17 @@ struct FlightDirector {
     verticalRevertedAt = 0;
     on = true;
     return true;
+  }
+  // A glide with no airspeed to fly it by: the pitch there is, and never above about best glide's own, 3 degrees down:
+  // held level, the simulated aircraft slowed to 70 kt, 4 over its stall. No altitude is held and none climbed to: that
+  // took it from 93 to 62 kt in 24 s, the box asking for 11 degrees nose up.
+  void holdGlidePitch(const FdInputs& in) {
+    vertical = Pitch;
+    verticalRevertedAt = 0;
+    verticalWas = nothingToResume;
+    pitchReference = isfinite(in.pitch) ? fminf(in.pitch, glidePitch) : glidePitch;
+    aimedAltitude = selectedAltitude;
+    on = true;
   }
   void setAltitude(int feet) {
     selectedAltitude = int(limit(lroundf(feet / 100.f) * 100, minAltitude, maxAltitude));
@@ -566,8 +579,11 @@ struct FlightDirector {
         float rate = isfinite(in.escapeClimbFpm) ? in.escapeClimbFpm : climbLimit;
         rateTarget = rate;
         command = pitchSmooth + limit(atanf(rate / (knots * 101.269f)) * 57.29578f - pathNow, -6, 6);
+        // With no airspeed the stall is not seen coming: the nose no higher than a light aircraft's best climb
+        // holds it. Unbounded, and the power left at cruise, the rate was held down to the stall in 49 s.
+        command = fminf(command, escapeBlindPitch);
       } else
-        command = fmaxf(pitchReference, pitchSmooth);
+        command = fminf(fmaxf(pitchReference, pitchSmooth), escapeBlindPitch);
     } else if (vertical == Glide) {
       // Too fast: nose up; too slow: nose down, as far as it takes. The trend damps it.
       speedTarget = in.glideKt;

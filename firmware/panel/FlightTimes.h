@@ -87,7 +87,8 @@ struct TakeoffWatch {
       return;
     }
     if (settled) armed = true;
-    since(fastSince, armed && fastest > fastKt, now);
+    // With no airspeed, a take-off into a wind is under the flying speed over the ground: airborne says it (AirGround).
+    since(fastSince, armed && (fastest > fastKt || (airborne && !driving && !isfinite(iasKt))), now);
     if (fastSince && now - fastSince >= holdMs) {
       flying = true;
       armed = false;

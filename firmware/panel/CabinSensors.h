@@ -43,7 +43,7 @@ void applyCabinMount(const Mount& mount);
 // Speed along the nose (true airspeed preferred, else GPS groundspeed) in m/s.
 // Pass NAN when neither is available. Expires after 1.5 s without an update.
 void setAttitudeSpeed(float metresPerSecond, float checkMetresPerSecond = NAN, float pathDeg = NAN,
-                      float gpsMetresPerSecond = NAN);
+                      float gpsMetresPerSecond = NAN, float rateMetresPerSecond = -1);
 struct CabinPressure {
   float hPa = 0, altitudeFt = 0, temperatureC = 0;
   uint32_t at = 0;
@@ -52,6 +52,9 @@ inline bool freshSample(uint32_t at, uint32_t maxAge) {
   return at && millis() - at < maxAge;
 }
 void beginCabinSensors();
+void keepCabinBias(uint32_t now);  // The cabin unit v2 only (CabinMotion2.h).
+void cabinStillBias(float dps[3]);  // The same: what is being taken off the gyro as its error at rest.
+float cabinMotionCelsius();         // The same: its motion chip's temperature.
 // On the bench (USB jbenchp): the barometer's correction of its own pressure switched off, as a disturbed write did to
 // the pod's. From the loop, which is what reads it.
 void spoilCabinBarometer();
@@ -71,6 +74,7 @@ struct ImuStart {
   // had not asked for (with why, by the sensor's own account: imuResetName).
   uint32_t overflows = 0, ringFull = 0, lineErrors = 0, ownResets = 0;
   uint8_t resetCause = 0;
+  uint32_t longestGap = 0;  // The longest the motion chip waited to be read, ms (cabin unit v2).
 };
 // The attitude sensor's serial port is open, and its clocks are to stay as they are (TickWatch.h).
 inline volatile bool imuPortOpen = false;

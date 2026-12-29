@@ -192,6 +192,23 @@ void apply(const Record& r, uint32_t now) {
     gsKt = g.valid ? g.knots : NAN;
     flight.forward = g.valid ? speed : 0;
     g.keepEpoch(ubxReadUs());
+  } else if (r.type == "TRFC" || r.type == "TRFN") {
+    // The aircraft it heard, each as it was recorded: a second apart when near, five when not.
+    uint32_t icao = uint32_t(f.getWhole(r, "ICAO"));
+    traffic::Aircraft a;
+    for (const traffic::Aircraft& b : trafficHeard.list)
+      if (b.at && b.icao == icao) a = b;
+    a.icao = icao, a.at = now ? now : 1, a.frames = 1;
+    if (r.type == "TRFN") {
+      auto call = f.columns.at("TRFN").find("Call");
+      if (call != f.columns.at("TRFN").end()) snprintf(a.call, sizeof(a.call), "%s", r.values[call->second].c_str());
+    } else {
+      unsigned flags = unsigned(f.get(r, "Flg"));
+      a.airborne = flags & 1, a.placed = flags & 2, a.hasAltitude = flags & 4, a.hasTrack = flags & 8, a.hasSpeed = flags & 16, a.hasRate = flags & 32;
+      a.latitude = f.getWhole(r, "Lat"), a.longitude = f.getWhole(r, "Lng");
+      a.altitudeFt = int(f.get(r, "PAlt")), a.rateFpm = int(f.get(r, "VRat")), a.speedKt = int(f.get(r, "GS")), a.trackDeg = int(f.get(r, "Trk"));
+    }
+    trafficHeard.keep(a);
   } else if (r.type == "POD") {
     // The sensors the pod has (Known): which of them the panel then had (Sens) is the holes' to say.
     linkUp = f.get(r, "Conn") > 0;

@@ -2,15 +2,12 @@
 // cursor, and a curtain down to the ground where the log was above it. MapLibre GL draws it; the pictures come
 // from the web by where the map looks (OpenFreeMap's streets, Esri's imagery, Mapzen's terrain on AWS).
 
-import { before, valueAt, show } from "./model.js";
+import { before, valueAt, trackScale, relativeText } from "./model.js";
 
 const STREETS = "https://tiles.openfreemap.org/styles/dark";
 const IMAGERY = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
 const TERRAIN = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png";
 const NIGHT = "#03060a";
-// Magnitude: one hue, dark to light on a dark map. Polarity: blue and red about a grey middle.
-const SEQUENTIAL = ["#1757ac", "#2370cd", "#338ced", "#6aabf1", "#9dc8f7", "#cce3fd", "#f3f8ff"];
-const DIVERGING = ["#338ced", "#5f9fe6", "#8fb3d9", "#8a8f96", "#dc9a95", "#e77a76", "#eb6263"];
 const PLAIN = "#9be3ff";
 const AIRBORNE = 45;  // Metres above the ground before a curtain is hung: under it, GPS height is the road's.
 
@@ -151,6 +148,10 @@ export class TrackMap {
       paint: { "line-color": NIGHT, "line-width": ["interpolate", ["linear"], ["zoom"], 8, 4, 16, 9], "line-opacity": 0.85 } });
     map.addLayer({ id: "th-track", type: "line", source: "track", layout: { "line-cap": "round", "line-join": "round" },
       paint: { "line-color": ["get", "c"], "line-width": ["interpolate", ["linear"], ["zoom"], 8, 2, 16, 4.5] } });
+    // Other aircraft: where each has been, and its mark at the time looked at.
+    map.addSource("traffic", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+    map.addLayer({ id: "th-traffic", type: "line", source: "traffic", layout: { "line-cap": "round", "line-join": "round" },
+      paint: { "line-color": ["get", "c"], "line-width": ["get", "w"], "line-opacity": 0.8 } }, "th-track-case");
     const craft = document.createElement("div");
     craft.className = "craft";
     craft.innerHTML = `<svg viewBox="-13 -13 26 26"><path d="M0 -12 L9 10 L0 5 L-9 10 Z" fill="#9be3ff" stroke="#03060a" stroke-width="2" stroke-linejoin="round"/></svg>`;
@@ -177,6 +178,10 @@ export class TrackMap {
     for (const p of this.pins) p.remove();
     this.pins = [];
     const k = session.track;
+    this.chosen = null;
+    this.trafficPaths();
+    this.others?.forEach((m) => m.marker.remove());
+    this.others = new Map();
     if (!k.t.length) { this.craft.remove(); this.paint(); return; }
     // Where each alert began and where the pod was lost, on the track.
     const pin = (t, cls, title) => {
@@ -228,28 +233,10 @@ export class TrackMap {
     this.paint();
   }
 
-  scale() {
-    const k = this.session.track, s = this.series;
-    if (!s) return null;
-    const values = new Float64Array(k.t.length);
-    const sorted = [];
-    for (let i = 0; i < k.t.length; i++) { values[i] = valueAt(s, k.t[i], s.age ?? 3); if (ok(values[i])) sorted.push(values[i]); }
-    if (!sorted.length) return null;
-    sorted.sort((a, b) => a - b);
-    // The scale runs between the 2nd and 98th hundredths, so one wild sample does not flatten the rest.
-    let lo = sorted[Math.floor(sorted.length * 0.02)], hi = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.98))];
-    const diverging = Boolean(this.lane?.zero) && lo < 0 && hi > 0;
-    if (diverging) { const m = Math.max(-lo, hi); lo = -m; hi = m; }
-    if (hi - lo < 1e-9) hi = lo + 1;
-    const ramp = diverging ? DIVERGING : SEQUENTIAL;
-    const bin = (v) => (ok(v) ? Math.min(ramp.length - 1, Math.max(0, Math.floor((v - lo) / (hi - lo) * ramp.length))) : -1);
-    return { values, lo, hi, ramp, bin, diverging };
-  }
-
   paint() {
     if (!this.map || !this.session) return;
     const map = this.map, k = this.session.track;
-    const scale = this.series ? this.scale() : null;
+    const scale = this.series ? trackScale(k, this.series, this.lane) : null;
     const features = [], walls = [];
     const colourAt = (i) => { if (!scale) return PLAIN; const b = scale.bin(scale.values[i]); return b < 0 ? "#62758a" : scale.ramp[b]; };
     // Runs of one colour, broken where the receiver lost its fix for more than 3 s.
@@ -286,7 +273,47 @@ export class TrackMap {
       unit: this.lane?.unit ?? this.series.unit ?? "", lo: scale.lo, hi: scale.hi, ramp: scale.ramp });
   }
 
+  choose(aircraft) { this.chosen = aircraft; this.trafficPaths(); this.moveTraffic(this.at); }
+  setPlaces() {}
+  zoom(by) { this.map?.zoomTo(this.map.getZoom() + Math.log2(by)); }
+
+  trafficPaths() {
+    const features = [];
+    for (const a of this.session?.traffic ?? []) {
+      const path = [];
+      for (let i = 0; i < a.t.length; i++) if (ok(a.lat[i])) path.push([a.lon[i], a.lat[i]]);
+      if (path.length > 1) features.push({ type: "Feature", properties: a === this.chosen ? { c: "#e76624", w: 2.5 } : { c: "#62758a", w: 1.2 }, geometry: { type: "LineString", coordinates: path } });
+    }
+    this.map?.getSource("traffic")?.setData({ type: "FeatureCollection", features });
+  }
+  /** The aircraft heard at that time, each a mark that turns with its track. */
+  moveTraffic(t) {
+    if (!this.map || !this.session || !this.others) return;
+    const here = new Set();
+    for (const p of this.session.trafficAt(t)) {
+      here.add(p.a);
+      let m = this.others.get(p.a);
+      if (!m) {
+        const el = document.createElement("button");
+        el.className = "other";
+        el.innerHTML = '<svg viewBox="-13 -13 26 26"><path d="M0 -10 L8 9 L0 4 L-8 9 Z" stroke-width="2" stroke-linejoin="round"/></svg><span></span>';
+        el.addEventListener("click", (e) => { e.stopPropagation(); this.hooks.onAircraft?.(p.a === this.chosen ? null : p.a); });
+        m = { el, marker: new maplibregl.Marker({ element: el }) };
+        this.others.set(p.a, m);
+      }
+      m.el.classList.toggle("near", Boolean(p.near));
+      m.el.classList.toggle("alerted", Boolean(p.alerted));
+      m.el.classList.toggle("chosen", p.a === this.chosen);
+      m.el.querySelector("svg").style.rotate = `${(ok(p.track) ? p.track : 0) - this.map.getBearing()}deg`;
+      m.el.querySelector("span").textContent = `${p.a.call || p.a.hex} ${relativeText(p)}`;
+      m.marker.setLngLat([p.lon, p.lat]).addTo(this.map);
+    }
+    for (const [a, m] of this.others) if (!here.has(a)) m.marker.remove();
+  }
+
   setCursor(t, { follow = true } = {}) {
+    this.at = t;
+    this.moveTraffic(t);
     const k = this.session?.track;
     if (!k || !k.t.length || !this.map) return;
     let i = before(k.t, t);
@@ -352,5 +379,3 @@ export class TrackMap {
 
   resize() { this.map?.resize(); }
 }
-
-export { show };

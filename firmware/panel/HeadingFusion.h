@@ -23,6 +23,7 @@
 //   blamed the pilot is told they disagree, and the compass is shown, as a standby compass would be.
 //
 // Free of the panel, for the desktop checks (tests/HeadingChecks.cpp).
+#include <initializer_list>
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -836,7 +837,8 @@ struct HeadingFusion {
   const char* chip() const {
     switch (verdict) {
       case Disagree: return "HDG DISAGREE";
-      case CompassOut: return compassRef.valid() ? "HDG GPS" : nullptr;
+      // By the track only while there is one: indoors, or before the first fix, it is the gyro's, and its box says EST.
+      case CompassOut: return compassRef.valid() && source == Gps ? "HDG GPS" : nullptr;
       // Only while there is a compass to be the heading's: with none (a field off the model, as in a car), the
       // heading is the gyro's from where the track left it, and its box says EST.
       case GpsOut: return compassRef.valid() && !compassOut ? "HDG COMPASS" : nullptr;
@@ -850,7 +852,9 @@ struct HeadingFusion {
         snprintf(out, size, "Compass %.0f\xC2\xB0 from GPS track \xC2\xB7 cross-check the standby compass", fabsf(apart));
         break;
       case CompassOut:
-        if (isfinite(apart) && fabsf(apart) >= 5)
+        if (source != Gps)
+          snprintf(out, size, "Compass %s, no GPS track \xC2\xB7 heading carried by the gyro", compassWhy ? compassWhy : "left out");
+        else if (isfinite(apart) && fabsf(apart) >= 5)
           snprintf(out, size, "Compass %s, %.0f\xC2\xB0 off \xC2\xB7 heading from GPS track", compassWhy ? compassWhy : "left out",
                    fabsf(apart));
         else

@@ -121,7 +121,7 @@ The tool cannot check:
 | SIM | [Simulator](../systems/simulator.md) | Not yet |
 | PHN | [Phone link](../systems/phone-link.md) | Not yet |
 | CMP | [Phone companion](../systems/companion.md) | Not yet |
-| TFC | [Traffic](../systems/traffic.md) | Not yet |
+| TFC | [Traffic](../systems/traffic.md) | Numbered |
 
 To number a system: mark its page, tag its tests, list what is not proven in [Requirements not yet proven](requirements-open.md), change its row here to "Numbered", and run `python tools/trace.py --write`.
 
@@ -138,20 +138,21 @@ The tests were matched to the rules on 2026-12-10. About 200 small tests were wr
 <!-- trace:start -->
 | System | Requirements | Proven by the desktop checks | Proven only by a test run by hand | Proven in part | No test | Next number |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Sensors](../systems/sensors.md) | 181 | 100 | 0 | 61 | 20 | SNS-185 |
-| [Alerting](../systems/alerting.md) | 194 | 141 | 2 | 40 | 11 | ALR-206 |
+| [Sensors](../systems/sensors.md) | 193 | 111 | 0 | 62 | 20 | SNS-197 |
+| [Alerting](../systems/alerting.md) | 210 | 156 | 2 | 41 | 11 | ALR-222 |
 | [Navigation: airspace](../systems/navigation/airspace.md) | 51 | 33 | 1 | 8 | 9 | ASP-052 |
-| **All of them** | **426** | **274** | **3** | **109** | **40** | |
+| [Traffic](../systems/traffic.md) | 22 | 22 | 0 | 0 | 0 | TFC-023 |
+| **All of them** | **476** | **322** | **3** | **111** | **40** | |
 
 Sensors, proven only by a test run by hand: none.
 
-Sensors, proven in part: SNS- 001, 002, 003, 004, 010, 011, 012, 017, 018, 019, 022, 025, 028, 030, 031, 034, 037, 038, 042, 043, 046, 050, 051, 052, 053, 054, 132, 133, 169, 055, 056, 057, 058, 060, 062, 064, 067, 068, 069, 070, 121, 122, 078, 080, 083, 084, 091, 095, 096, 164, 148, 102, 103, 104, 105, 165, 108, 109, 110, 111, 112.
+Sensors, proven in part: SNS- 001, 002, 003, 004, 010, 011, 012, 189, 017, 018, 019, 022, 025, 028, 030, 031, 034, 037, 038, 042, 043, 046, 050, 051, 052, 053, 054, 132, 133, 169, 055, 056, 057, 058, 060, 062, 064, 067, 068, 069, 070, 121, 122, 078, 080, 083, 084, 091, 095, 096, 164, 148, 102, 103, 104, 105, 165, 108, 109, 110, 111, 112.
 
 Sensors, no test: SNS- 134, 061, 071, 072, 113, 118, 119, 077, 092, 093, 094, 097, 098, 099, 145, 146, 147, 101, 106, 107.
 
 Alerting, proven only by a test run by hand: ALR- 060, 068.
 
-Alerting, proven in part: ALR- 001, 002, 003, 005, 007, 009, 019, 020, 021, 022, 024, 025, 027, 047, 171, 172, 061, 066, 069, 081, 083, 088, 176, 115, 116, 123, 128, 134, 138, 146, 148, 149, 150, 183, 184, 157, 159, 182, 162, 167.
+Alerting, proven in part: ALR- 001, 002, 003, 005, 007, 009, 019, 020, 021, 022, 024, 025, 027, 047, 171, 172, 061, 066, 208, 069, 081, 083, 088, 176, 115, 116, 123, 128, 134, 138, 146, 148, 149, 150, 183, 184, 157, 159, 182, 162, 167.
 
 Alerting, no test: ALR- 006, 026, 049, 177, 114, 118, 121, 144, 152, 154, 158.
 
@@ -161,7 +162,13 @@ Navigation: airspace, proven in part: ASP- 006, 015, 021, 028, 049, 034, 036, 04
 
 Navigation: airspace, no test: ASP- 001, 002, 007, 008, 024, 030, 039, 044, 045.
 
-Not yet numbered: Flight display (FLT), Terrain awareness (TER), Terrain requirements (TRQ), Navigation (NAV), Navigation: radio (RAD), Guidance (GDN), Guidance: approach data (APD), Guidance: the plate reader (PLT), Engine-out glide (GLD), Aircraft profile (ACP), Blackbox (BBX), Simulator (SIM), Phone link (PHN), Phone companion (CMP), Traffic (TFC).
+Traffic, proven only by a test run by hand: none.
+
+Traffic, proven in part: none.
+
+Traffic, no test: none.
+
+Not yet numbered: Flight display (FLT), Terrain awareness (TER), Terrain requirements (TRQ), Navigation (NAV), Navigation: radio (RAD), Guidance (GDN), Guidance: approach data (APD), Guidance: the plate reader (PLT), Engine-out glide (GLD), Aircraft profile (ACP), Blackbox (BBX), Simulator (SIM), Phone link (PHN), Phone companion (CMP).
 <!-- trace:end -->
 
 ## Retired numbers

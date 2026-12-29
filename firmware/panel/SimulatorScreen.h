@@ -10,16 +10,19 @@
 // Nothing is drawn that cannot be used now. A control that would be greyed out with a line saying
 // why is left out instead, and the page says the state once, in its head.
 
-constexpr int simSplit = 448, simRowH = 108, simCaptionH = 36;
+constexpr int simSplit = dp(448), simRowH = dp(108), simCaptionH = dp(36);
 // The faults: a strip of tabs, one a sensor (simFaultGroupNames), and rows for the largest group. A group with
-// fewer leaves the rows under its last empty.
-constexpr int simFaultsX = simSplit + 1, simTabsTop = headH + simCaptionH, simTabsH = 45, simFaultsTop = simTabsTop + simTabsH;
-constexpr int simFaultH = (H - simFaultsTop) / simFaultRows();
-constexpr int simStopW = 148, simClearW = 96;
+// fewer leaves the rows under its last empty. The strip takes what the rows leave.
+// On the 7-inch glass every row is a key's height: the faults take the caption's room too, how many have failed is
+// said in the page's head, and Clear all is a key of it.
+constexpr int simFaultsX = simSplit + 1, simTabsTop = wide ? headH : headH + simCaptionH, simFaultH = wide ? 54 : 39,
+              simFaultsTop = H - simFaultRows() * simFaultH, simTabsH = simFaultsTop - simTabsTop;
+constexpr int simStopW = dp(148), simClearW = dp(96);
 static_assert(headH + 4 * simRowH == H, "four rows of controls fill the page");
-static_assert(simFaultsTop + simFaultRows() * simFaultH == H, "the largest group's faults fill their column");
+static_assert(simTabsH >= dp(43), "the strip of tabs is tall enough to touch");
 // Each tab as wide as its name asks; the last takes what is left.
-constexpr int simTabW[simFaultGroupCount] = {72, 46, 44, 58, 56, W - simFaultsX - 72 - 46 - 44 - 58 - 56};
+constexpr int simTabW[simFaultGroupCount] = {dp(72), dp(46), dp(44), dp(58), dp(56),
+                                             W - simFaultsX - dp(72) - dp(46) - dp(44) - dp(58) - dp(56)};
 static_assert(simTabW[simFaultGroupCount - 1] >= 44, "the last tab is wide enough to touch");
 constexpr int simTabX(int group) {
   int x = simFaultsX;
@@ -55,8 +58,8 @@ inline void simCell(int x, int y, int w, int h, const char* name, Action action,
 // strip its cells go in. Returns the strip's top.
 inline int simRow(int row, const char* name, const char* words, uint16_t wordsColour = dim) {
   int y = simRowY(row);
-  label(16, y + 23, name);
-  if (words && *words) text(b13, simSplit - 16, y + 23, words, wordsColour, Right);
+  label(dp(16), y + dp(23), name);
+  if (words && *words) text(b13, simSplit - dp(16), y + dp(23), words, wordsColour, Right);
   hline(0, simSplit, y + simCaptionH);
   if (row < 3) hline(0, simSplit, y + simRowH);
   return y + simCaptionH;
@@ -66,8 +69,8 @@ inline int simRow(int row, const char* name, const char* words, uint16_t wordsCo
 // row is one touch that starts it and shows the flight display.
 void drawSimulatorStart() {
   constexpr int top = headH, rowsTop = top + simCaptionH, rowH = (H - rowsTop) / 2;
-  label(16, top + 23, "START FLYING");
-  text(b13, W - 16, top + 23, "Over the terrain here", dim, Right);
+  label(dp(16), top + dp(23), "START FLYING");
+  text(b13, W - dp(16), top + dp(23), "Over the terrain here", dim, Right);
   hline(0, W, rowsTop);
   struct Start {
     const char *name, *about;
@@ -77,11 +80,12 @@ void drawSimulatorStart() {
   for (int i = 0; i < 2; i++) {
     int y = rowsTop + i * rowH, mid = y + rowH / 2;
     if (i) hline(0, W, y);
-    text(k22, 24, mid - 4, starts[i].name, ink);
-    text(b13, 24, mid + 20, starts[i].about, dim);
+    text(k22, dp(24), mid - dp(4), starts[i].name, ink);
+    text(b13, dp(24), mid + dp(20), underWayLive() ? "Not on the move: it takes the place of the aircraft's own sensors" : starts[i].about, dim);
+    if (underWayLive()) continue;
     // The mark of something that starts flying, as on Fly and Direct-to.
-    fill(W - 24 - 56, mid - 28, 56, 56, navInk);
-    iconPlay(W - 24 - 28, mid, night, 1.5f);
+    fill(W - dp(24) - dp(56), mid - dp(28), dp(56), dp(56), navInk);
+    iconPlay(W - dp(24) - dp(28), mid, night, 1.5f);
     target(0, y, W, rowH, SimStart, i);
   }
 }
@@ -128,15 +132,16 @@ void drawSimulatorControls() {
     changed += *simFault(i) != simFaultNormal(i);
     failed += *simFault(i) && !simFaultNormal(i);
   }
-  label(x + 16, headH + 23, "SENSOR FAULTS");
-  if (changed) {
+  if (!wide) label(x + dp(16), headH + dp(23), "SENSOR FAULTS");
+  if (wide) {
+  } else if (changed) {
     // Back to how the simulator starts: nothing failed, and the link with its holes.
     vline(W - simClearW, headH + 1, simTabsTop);
     textMid(b15s, W - simClearW / 2, headH + simCaptionH / 2 + 1, "Clear all", ink, Centre);
     target(W - simClearW, headH, simClearW, simCaptionH, ClearFaults);
-    if (failed) text(b13, W - simClearW - 14, headH + 23, fmt("%d failed", failed), amber, Right);
+    if (failed) text(b13, W - simClearW - dp(14), headH + dp(23), fmt("%d failed", failed), amber, Right);
   } else
-    text(b13, W - 16, headH + 23, "None failed", dim, Right);
+    text(b13, W - dp(16), headH + dp(23), "None failed", dim, Right);
   hline(x, W, simTabsTop);
   // The tabs: the one shown is washed, as a key in use is; one with a fault set says so in amber, shown or not.
   for (int g = 0; g < simFaultGroupCount; g++) {
@@ -147,7 +152,7 @@ void drawSimulatorControls() {
       fill(tx + (g ? 1 : 0), simTabsTop + 1, tw - (g ? 1 : 0), simTabsH - 1, selectedFill);
       fill(tx + (g ? 1 : 0), simFaultsTop - 2, tw - (g ? 1 : 0), 2, ice);
     }
-    if (set) fill(tx + (g ? 1 : 0), simTabsTop + 1, tw - (g ? 1 : 0), 3, amber);
+    if (set) fill(tx + (g ? 1 : 0), simTabsTop + 1, tw - (g ? 1 : 0), dp(3), amber);
     if (g) vline(tx, simTabsTop + 1, simFaultsTop);
     textMid(b13s, tx + tw / 2, simTabsTop + simTabsH / 2 + 1, simFaultGroupNames[g], set ? amber : shown ? ice : ink, Centre);
     target(tx, simTabsTop, tw, simTabsH, FaultGroup, g);
@@ -162,12 +167,12 @@ void drawSimulatorControls() {
     bool on = *simFault(i), failure = on && !simFaultNormal(i);
     if (failure) {
       fill(x, ry + 1, W - x, simFaultH - 1, rgb(0x241C0E));
-      fill(x, ry + 1, 3, simFaultH - 1, amber);
+      fill(x, ry + 1, dp(3), simFaultH - 1, amber);
     }
-    textMid(b15s, x + 16, ry + simFaultH / 2, simFaultNames[i].name, failure ? amber : ink, Left);
-    textMid(b13, x + 138, ry + simFaultH / 2, simFaultNames[i].what, dim, Left);
+    textMid(faceFor(dp(138) - dp(16) - 8, simFaultNames[i].name, b15s, b13s), x + dp(16), ry + simFaultH / 2, simFaultNames[i].name, failure ? amber : ink, Left);
+    textMid(b13, x + dp(138), ry + simFaultH / 2, simFaultNames[i].what, dim, Left);
     // The switch shows it; the whole row takes the touch.
-    constexpr int switchW = 38;
+    constexpr int switchW = dp(38);
     int sx = W - 2 * switchW;
     vline(sx, ry + 1, ry + simFaultH);
     vline(sx + switchW, ry + 1, ry + simFaultH);
@@ -189,8 +194,16 @@ void drawSimulator() {
   if (live)
     pageHead("SIMULATOR", "Off " DOT " the cabin's sensors fly the display", CloseSimulator);
   else {
-    int room = headKey(closeX, simStopW, "Stop simulator", UseLive);
-    pageHead("SIMULATOR", simStateWords(), CloseSimulator, room, simStateColour());
+    int room = headKey(closeX, simStopW, "Stop simulator", UseLive), failed = 0, changed = 0;
+    for (int i = 0; i < simFaultCount; i++) {
+      changed += *simFault(i) != simFaultNormal(i);
+      failed += *simFault(i) && !simFaultNormal(i);
+    }
+    // Back to how the simulator starts: nothing failed, and the link with its holes.
+    if (wide && changed) room = headKey(room, simClearW + 24, "Clear all faults", ClearFaults);
+    const char* state = simStateWords();
+    if (wide && failed) state = fmt("%s " DOT " %d sensor fault%s", state, failed, failed == 1 ? "" : "s");
+    pageHead("SIMULATOR", state, CloseSimulator, room, wide && failed ? amber : simStateColour());
   }
   if (live)
     drawSimulatorStart();

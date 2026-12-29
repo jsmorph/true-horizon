@@ -32,7 +32,7 @@ fi
 flags=(-std=c++17 -O1 -UNDEBUG -Wall -Wno-unused-function
        -I "$root/tests/host" -I "$root/firmware/libraries/PodLink/src" ${coverage[@]+"${coverage[@]}"})
 cd "$root"
-for name in InstrumentChecks AhrsChecks MagChecks CompassChecks HeadingChecks NavDataChecks GuidanceChecks TawsConformance SimValidation ApproachChecks AirspaceChecks RenderScreens PhoneLinkChecks QrChecks GroundChecks PodChecks; do
+for name in InstrumentChecks AhrsChecks MagChecks CompassChecks HeadingChecks NavDataChecks GuidanceChecks TawsConformance SimValidation ApproachChecks AirspaceChecks RenderScreens PhoneLinkChecks QrChecks GroundChecks PodChecks CabinV2Checks; do
   "${cxx[@]}" "${flags[@]}" -o "$out/$name" "tests/$name.cpp"
   if [ "$name" = AirspaceChecks ]; then
     # Relative paths: the store reader, like the panel's, takes a path of under 128 characters.
@@ -46,6 +46,13 @@ for name in InstrumentChecks AhrsChecks MagChecks CompassChecks HeadingChecks Na
   else
     "$out/$name"
   fi
+done
+# The same screens and presses laid out for the 7-inch glass, 1024 x 600, each in a folder of its own for its recording: the
+# bench build's, and the cabin unit v2's, which is the one that is flown.
+for unit in 0 1; do
+  mkdir -p "$out/wide$unit"
+  "${cxx[@]}" "${flags[@]}" -DTH_PANEL7=2 -DTH_CABIN2=$unit -I "$root/firmware/libraries/CabinV2/src" -o "$out/wide$unit/RenderScreens" tests/RenderScreens.cpp
+  "$out/wide$unit/RenderScreens"
 done
 # The terrain store's checksums, between the tool that writes them and the reader the panel has: a small
 # store written as before the sums and read; sealed by tools/terrain.py and read again, every sum checked and
@@ -84,7 +91,7 @@ done
 flights=(dep-bfi dep-goaround dep-mode3 dep-slow dep-engine dep-baro pae-touch-go bfi-rnav-14r pae-low-slow
          pae-sink-rate pae-go-around pae-high-fast class-b direct-past map-turn abn-gps-final abn-pitot-climb
          abn-static-desc abn-link-final abn-laser-final abn-baro-300 abn-baro-cold abn-baro-hot abn-baro-drift
-         abn-baro-gps abn-engine-flat sys-baro sys-glide sys-map sys-mute sys-jump ups-director ups-stall-off ups-spiral ups-inverted ups-secondary std- pattern-kawo
+         abn-baro-gps abn-engine-flat sys-warnend sys-baro sys-glide sys-map sys-mute sys-jump ups-director ups-stall-off ups-spiral ups-inverted ups-secondary std- pattern-kawo
          xwind-kawo xwind-hdg pae-step-early wind-shear pae-circle cov-sea-rnp-arcs cov-pae-dme-arc cov-inverted cov-vertical
          cov-att-disagree cov-terrain-fail cov-fd-revert ups-nose-high ups-knife-edge abn-att-climb abn-jam-final flt-)
 "${cxx[@]}" -std=c++17 -O1 -UNDEBUG -w -I "$root/tests/host" -I "$root/firmware/libraries/PodLink/src" \
@@ -112,6 +119,14 @@ for f in "$out"/ci-timeline-alone/*.tsv; do
   }
 done
 echo "Flown alone, $(ls "$out"/ci-timeline-alone/*.tsv | wc -l) flights went as they did in the pool."
+# The cabin unit v2, laid out for its glass, on the flights that fail its sensors one by one and those on traffic.
+"${cxx[@]}" -std=c++17 -O1 -UNDEBUG -w -I "$root/tests/host" -I "$root/firmware/libraries/PodLink/src" \
+  -I "$root/firmware/libraries/CabinV2/src" -DTH_PANEL7=2 -DTH_CABIN2=1 -o "$out/FlightsV2" tests/Flights.cpp
+"$out/FlightsV2" web/data/terrain.bin - - only=flt-,std-,wind-shear,cov-sea-rnp-arcs,abn-engine-flat > "$out/flights-v2.log" 2>&1 || {
+  grep -E "^FAIL" "$out/flights-v2.log"
+  exit 1
+}
+tail -1 "$out/flights-v2.log"
 # And the flights written as text (tests/scenarios, read by tests/flights/Scenarios.h), over the same region.
 "$out/Flights" web/data/terrain.bin - - "scenario=$(ls tests/scenarios/*.txt | paste -sd, -)" > "$out/scenarios-ci.log" 2>&1 || {
   grep -E "^FAIL" "$out/scenarios-ci.log"

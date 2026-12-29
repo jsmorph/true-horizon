@@ -109,6 +109,11 @@ jobs:
             python3 tools/version.py --stamp
             arduino-cli compile --profile "$board" --build-path ".build/$board" "firmware/$board"
           done
+          # The cabin unit v2: the same sketch for the 7-inch panel, and its wiring check.
+          flags="-DTH_PANEL7=2 -DTH_CABIN2=1"
+          arduino-cli compile --profile panel --build-property "compiler.cpp.extra_flags=$flags" \
+            --build-property "compiler.S.extra_flags=$flags" --build-path .build/cabin2 firmware/panel
+          arduino-cli compile --profile check --build-path .build/cabin-v2-check firmware/cabin-v2-check
 
   android:
     needs: verify

@@ -17,21 +17,25 @@ except ImportError:
     np = None
 
 
+SIZES = {w * h * 2: (w, h) for w, h in ((800, 480), (1024, 600))}  # A dump's length says which glass it is of.
+
+
 def convert(job):
     dump, out = job
     raw = Path(dump).read_bytes()
+    w, h = SIZES[len(raw)]
     if np is not None:
         v = np.frombuffer(raw, dtype="<u2")
         r, g, b = v >> 11, (v >> 5) & 63, v & 31
         rgb = np.stack([r << 3 | r >> 2, g << 2 | g >> 4, b << 3 | b >> 2], axis=-1).astype(np.uint8)
-        Image.fromarray(rgb.reshape(480, 800, 3), "RGB").save(out)
+        Image.fromarray(rgb.reshape(h, w, 3), "RGB").save(out)
         return
-    rgb = bytearray(800 * 480 * 3)
-    for i in range(800 * 480):
+    rgb = bytearray(w * h * 3)
+    for i in range(w * h):
         v = raw[2 * i] | raw[2 * i + 1] << 8
         r, g, b = v >> 11, v >> 5 & 63, v & 31
         rgb[3 * i : 3 * i + 3] = bytes((r << 3 | r >> 2, g << 2 | g >> 4, b << 3 | b >> 2))
-    Image.frombytes("RGB", (800, 480), bytes(rgb)).save(out)
+    Image.frombytes("RGB", (w, h), bytes(rgb)).save(out)
 
 
 def main():

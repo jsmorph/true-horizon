@@ -1,7 +1,14 @@
 // Desktop checks for the cabin attitude filter. Build with any C++17 compiler.
+#include "Arduino.h"
 #include "../firmware/panel/Ahrs.h"
+#include "../firmware/panel/CabinGps.h"
 #include "../firmware/panel/GpsAttitude.h"
 #include "../firmware/panel/ImuProcessing.h"
+#include "../firmware/panel/AttitudeSpeed.h"
+#include "../firmware/panel/HeadingFusion.h"
+#include "../firmware/libraries/CabinV2/src/CabinV2Motion.h"
+#include <deque>
+#include <random>
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -17,6 +24,7 @@
     }                                                                                    \
   } while (0)
 
+uint32_t hostMillis = 0;
 namespace {
 constexpr float rad = 0.017453292519943295f;
 constexpr float g = AttitudeFilter::gravity;
@@ -227,8 +235,8 @@ int main() {
   CHECK(compensated.worstBank < 1.0f);
   CHECK(uncompensated.worstBank < 1.0f);
   // Proves part of SNS-002.
-  // A speed that came and went: the push is then taken for gravity, and the wings drift level. The failure
-  // the speed exists to prevent.
+  // A speed that came and went: the push cannot be taken out, and the gyro alone carries the attitude until the turn
+  // ends. Taken for gravity, as it was, it levelled the wings: 16 degrees out in a 15 degree turn.
   {
     AttitudeFilter filter;
     CoordinatedTurn turn{15, speed, 3};
@@ -241,7 +249,7 @@ int main() {
       if (t >= 0) worst = fmaxf(worst, fabsf(bankOf(filter.q) - bankOf(truth.aircraft)));
     }
     std::printf("15 deg turn, speed lost: worst error %.2f\n", worst);
-    CHECK(worst > 5.0f);
+    CHECK(worst < 1.5f);
   }
 
   // Steep 45 degree turn for two minutes.
@@ -763,6 +771,42 @@ int main() {
   }
   // Proves SNS-124.
   {
+    // Powered up in a hand holding it as still as it can: a degree of shake at 1 to 3 Hz, up to 6 deg/s and
+    // never under the old 0.5. Found within 5 s, and no horizon lost once it is, tilted about by 25 degrees.
+    AttitudeFilter filter;
+    const float dt = 0.01f, tau = 2 * 3.14159265f;
+    auto pose = [&](float t) {
+      float slow = t < 5 ? 0 : 25 * rad * sinf((t - 5) * .8f);
+      return about(1, 0, 0, slow + .4f * rad * sinf(tau * 1.3f * t)) * about(0, 1, 0, .3f * rad * sinf(tau * 2.1f * t + 1)) *
+             about(0, 0, 1, .2f * rad * sinf(tau * 3.1f * t + 2));
+    };
+    float foundAt = NAN, worst = 0, quietest = 1e9f;
+    int lost = 0;
+    bool was = true;
+    for (int i = 0; i < 3000; i++) {
+      float t = i * dt;
+      Rotation now = pose(t), step = now.inverse() * pose(t + dt);
+      Rotation force = rotateVector(now.inverse(), 0, 0, g);
+      float gyro[3] = {2 * step.x / dt, 2 * step.y / dt, 2 * step.z / dt}, accel[3] = {force.x, force.y, force.z};
+      filter.update(gyro, accel, 0, straight, dt);
+      if (!isfinite(foundAt) && filter.foundStill) foundAt = t;
+      if (t > 5) lost += filter.aligning() && !was, worst = fmaxf(worst, fabsf(bankOf(filter.q) - bankOf(pose(t + dt))));
+      was = filter.aligning();
+      quietest = fminf(quietest, sqrtf(gyro[0] * gyro[0] + gyro[1] * gyro[1] + gyro[2] * gyro[2]) / rad);
+    }
+    std::printf("in a hand: found at %.1f s, lost %d times, worst bank error %.2f, never under %.1f deg/s\n", foundAt, lost, worst, quietest);
+    CHECK(foundAt < 5 && !lost && worst < 2);
+    // A gentle turn is no hand: 7 degrees of bank at 100 kt, for two minutes, is never found still.
+    AttitudeFilter turning;
+    const float bank = 7 * rad, w = g * tanf(bank) / 51.4f;
+    for (int i = 0; i < 12000; i++) {
+      float gyro[3] = {0, -w * sinf(bank), -w * cosf(bank)}, accel[3] = {0, 0, g / cosf(bank)};
+      turning.update(gyro, accel, 0, straight, dt);
+      CHECK(!turning.foundStill);
+    }
+  }
+  // Proves SNS-124.
+  {
     // Restarted in a 25 degree turn with no speed: aligning while it turns. Rolled out straight and held 3 s,
     // the attitude is found, and the next turn keeps its horizon, right.
     struct Schedule {
@@ -941,6 +985,246 @@ int main() {
     std::printf("0.6 s lost in a 45 degree turn: %.1f s with no attitude after, the bank within %.1f degrees\n", blank,
                 worst);
     CHECK(blank < .1f && worst < 3);
+  }
+
+  // Proves SNS-190.
+  // The receiver indoors, on echoes: a 3D fix whose speed wanders to 60 kt and back while the unit lies still, with
+  // the receiver's own estimate of its error at 4 kt and more (28 December 2026). None of it reaches the horizon.
+  // Ungated the nose was drawn up and down by several degrees; and a good receiver's speed goes on being used.
+  {
+    auto lying = [&](bool gated) {
+      ImuProcessor p;
+      p.setMount(Mount{});
+      GpsVelocityGate gate;
+      CabinGps gps;
+      gps.packets = 1, gps.valid = true, gps.fixType = 3;
+      uint32_t now = 1000, seed = 3;
+      auto noise = [&] { return ((seed = seed * 1664525u + 1013904223u) >> 8 & 0xffff) / 32768.f - 1; };
+      float worst = 0;
+      for (int i = 0; i < 12000; i++, now += 10) {
+        float t = i * .01f;
+        hostMillis = now, gps.updated = now;
+        gps.knots = t < 10 ? 0 : fabsf(35 * sinf(t * .11f) + 25 * sinf(t * .37f));
+        gps.speedAccuracyKt = t < 10 ? .8f : 5 + 2 * sinf(t);
+        gps.velocityPoor = gated && gate.step(gps, now);
+        float speed = gps.hasVelocity() ? gps.knots * .514444f : NAN;
+        p.setSpeed(speed, now, speed, NAN, speed);
+        p.accelerometer(.02f * noise(), .02f * noise(), g + .02f * noise(), uint64_t(now) * 1000, now);
+        p.gyroscope(.0005f * noise(), .0005f * noise(), .0005f * noise(), uint64_t(now) * 1000 + 400, now);
+        if (t > 10) worst = fmaxf(worst, fabsf(p.read().pitch));
+      }
+      return worst;
+    };
+    float before = lying(false), after = lying(true);
+    std::printf("lying still under a wandering GPS speed: the nose %.1f degrees out ungated, %.2f gated\n", before, after);
+    CHECK(before > 3 && after < .5f);
+    // The gate: poor at once, good again after two seconds of it, never flickering between.
+    GpsVelocityGate gate;
+    CabinGps gps;
+    gps.packets = 1, gps.valid = true, gps.fixType = 3;
+    auto at = [&](uint32_t now, float kt) {
+      hostMillis = now, gps.updated = now, gps.speedAccuracyKt = kt;
+      return gate.step(gps, now);
+    };
+    CHECK(at(1000, 1.9f) && at(2900, 1.9f) && !at(3000, 1.9f));  // Poor until it has proved good.
+    CHECK(!at(3000, 1.9f) && !at(3200, 2.9f) && at(3400, 3.1f) && at(3600, 2.5f) && at(5000, 2.5f));
+    CHECK(at(5200, 1.5f) && at(7000, 1.5f) && !at(7300, 1.5f));
+    CHECK(at(7400, NAN));
+  }
+
+  // Proves SNS-192, SNS-193.
+  // No airspeed, as in the cabin unit flown by itself: the filter, the heading's reference and the speed given to the
+  // filter, each fed by the others, through turns in a wind and with the GPS lost in one. 100 kt true, level turns.
+  {
+    struct Flown {
+      ImuProcessor p;
+      compass::HeadingFusion heading;
+      AttitudeSpeed speed;
+      std::mt19937 random{5};
+      std::normal_distribution<float> noise{0, 1};
+      struct Report {
+        uint32_t at;
+        float north, east;
+      };
+      std::deque<Report> late;  // The receiver's fifth of a second.
+      Report last{};
+      CabinImu shown;
+      bool byAir, fix = true;
+      float windKt, bank = 0, course = 0, kt = 100, worst = 0;
+      uint32_t now = 1000, epoch = 1;
+      int steps = 0;
+      Flown(bool byAir, float windKt) : byAir(byAir), windKt(windKt) { p.setMount(Mount{}); }
+      void fly(float seconds, float bankRate = 0, float ktPerSecond = 0) {
+        for (int i = 0; i < seconds * 100; i++, steps++, now += 10) {
+          const float dt = .01f, V = kt * .514444f;
+          bank += bankRate * dt, kt += ktPerSecond * dt;
+          float w = g * tanf(bank * rad) / V, c = cosf(bank * rad), s = sinf(bank * rad);
+          course += w / rad * dt;
+          if (steps % 20 == 0)
+            late.push_back({now + 150, kt * cosf(course * rad) + windKt + .3f * noise(random), kt * sinf(course * rad) + .3f * noise(random)});
+          while (late.size() && int32_t(now - late.front().at) >= 0) last = late.front(), late.pop_front(), epoch++;
+          bool have = fix && last.at;
+          float knots = hypotf(last.north, last.east), track = fmodf(atan2f(last.east, last.north) / rad + 360, 360);
+          if (steps % 3 == 0) {
+            if (byAir) {
+              AttitudeSpeed::Input in;
+              in.velocity = have, in.knots = knots, in.track = track, in.airborne = true;
+              in.windFound = heading.windActive, in.windN = heading.windN, in.windE = heading.windE;
+              in.windVariance = (heading.P[1][1] + heading.P[2][2]) / 2;
+              speed.update(in, now);
+              p.setSpeed(speed.knots * .514444f, now, NAN, have ? 0 : NAN, have ? knots * .514444f : NAN, speed.rateKnots * .514444f);
+            } else {
+              float v = have ? knots * .514444f : NAN;
+              p.setSpeed(v, now, NAN, have ? 0 : NAN, v);
+            }
+            compass::HeadingInputs in;
+            in.now = now, in.gyroYaw = shown.poseAt ? shown.yaw : NAN, in.bank = shown.bank, in.pitch = shown.pitch, in.variation = 0;
+            in.fix = have, in.epoch = epoch, in.fixAt = last.at, in.track = track, in.knots = knots;
+            in.trackSigma = .5f, in.speedSigmaKt = .4f, in.airborne = true, in.onGround = false;
+            heading.update(in);
+          }
+          float side = -w * V;
+          p.accelerometer(ktPerSecond * .514444f + .02f * noise(random), g * s + side * c + .02f * noise(random), g * c - side * s + .02f * noise(random), uint64_t(now) * 1000, now);
+          p.gyroscope(bankRate * rad + .0007f * noise(random), -w * s + .0007f * noise(random), -w * c + .0007f * noise(random), uint64_t(now) * 1000 + 400, now);
+          shown = p.read();
+          worst = fmaxf(worst, fmaxf(fabsf(shown.bank - bank), fabsf(shown.pitch)));
+        }
+      }
+      float over(float seconds, float bankRate = 0, float ktPerSecond = 0) {
+        worst = 0;
+        fly(seconds, bankRate, ktPerSecond);
+        return worst;
+      }
+    };
+    float second[2], next[2], lost[2], still[2];
+    for (int byAir = 0; byAir < 2; byAir++) {
+      Flown a(byAir, 40);
+      a.fly(60), a.fly(5, 6), a.fly(60);
+      second[byAir] = a.over(60);
+      a.fly(5, -6), a.fly(240);
+      next[byAir] = a.over(5, -4);
+      next[byAir] = fmaxf(next[byAir], a.over(60));
+      Flown b(byAir, 15);
+      b.fly(60), b.fly(5, 4), b.fly(10);
+      b.fix = false;
+      lost[byAir] = b.over(120, 0, -.08f);
+      Flown c(byAir, 0);
+      still[byAir] = c.over(60);
+      still[byAir] = fmaxf(still[byAir], c.over(20, 0, 2));
+      still[byAir] = fmaxf(still[byAir], c.over(20, 0, -2));
+    }
+    std::printf("no airspeed, 40 kt of wind: a 30 degree turn's second minute %.1f degrees out by the groundspeed, %.1f by the air's; the next turn %.1f and %.1f\n"
+                "the GPS lost in a 20 degree turn, two minutes: %.1f with no speed, %.1f with it held; no wind, level, gaining and losing 40 kt %.1f and %.1f\n",
+                second[0], second[1], next[0], next[1], lost[0], lost[1], still[0], still[1]);
+    CHECK(second[0] > 5 && second[1] < 1.5f && next[1] < 2.5f);
+    CHECK(lost[1] < 4 && still[1] < 1.5f);
+    // Held only in the air, and as long as dead reckoning goes on.
+    AttitudeSpeed s;
+    AttitudeSpeed::Input in;
+    in.velocity = in.airborne = true, in.knots = 90;
+    s.update(in, 1000);
+    CHECK(s.knots == 90 && s.rateKnots == 90);
+    in.velocity = false, in.rough = true, in.knots = 40;
+    s.update(in, 2000);
+    CHECK(s.knots == 90 && isnan(s.rateKnots));  // A poor speed is not taken over a held one.
+    in.rough = false;
+    s.update(in, 1000 + AttitudeSpeed::holdMs - 1);
+    CHECK(s.knots == 90);
+    s.update(in, 1000 + AttitudeSpeed::holdMs);
+    CHECK(isnan(s.knots));
+    s.update(in, 3000);
+    in.airborne = false;
+    s.update(in, 4000);
+    CHECK(isnan(s.knots));
+    in.rough = true;
+    s.update(in, 5000);
+    CHECK(isnan(s.knots));  // On the ground a poor speed is none.
+  }
+  // Proves SNS-196.
+  // A chip stuck on one reading, with a correction taken off that moves with its temperature: counted as the chip gave
+  // it, the attitude goes within a second and a half.
+  {
+    ImuProcessor p;
+    p.setMount(Mount{});
+    p.countsOwn = true;
+    std::mt19937 random(5);
+    std::normal_distribution<float> noise(0, 1);
+    uint32_t now = 1000, stuckAt = 0, last = 0;
+    float gyro[3], accel[3];
+    for (int i = 0; i < 1500; i++, now += 10) {
+      if (i < 1000)
+        for (int k = 0; k < 3; k++) gyro[k] = .001f * noise(random), accel[k] = (k == 2 ? g : 0) + .02f * noise(random);
+      else if (!stuckAt)
+        stuckAt = now;
+      p.reported(gyro, accel);
+      p.accelerometer(accel[0], accel[1], accel[2], uint64_t(now) * 1000, now);
+      p.gyroscope(gyro[0] - i * 1e-6f, gyro[1], gyro[2], uint64_t(now) * 1000 + 400, now);
+      last = p.read().poseAt;
+    }
+    CHECK(stuckAt && last >= stuckAt && last - stuckAt <= 1500);
+  }
+  // Proves SNS-194.
+  // Driven off before it had rested, its gyro 0.8 deg/s out on each axis: the filter learns the error while it moves, and at the
+  // first stop the rest is found and taken off. Both at once tilted the horizon 5 degrees; now the filter gives its own back.
+  {
+    float tilt[2];
+    for (int told = 0; told < 2; told++) {
+      ImuProcessor p;
+      p.setMount(Mount{});
+      cabin2::StillBias rest;
+      std::mt19937 random(5);
+      std::normal_distribution<float> noise(0, 1);
+      uint32_t now = 1000;
+      tilt[told] = 0;
+      for (int i = 0; i < 30000; i++, now += 10) {
+        float speed = i < 18000 ? 3 : 0, gyro[3], accel[3];
+        for (int k = 0; k < 3; k++) gyro[k] = (.8f + .04f * noise(random)) * rad, accel[k] = (k == 2 ? g : 0) + .02f * noise(random);
+        rest.update(gyro, accel, 20, speed);
+        if (rest.stepped && told) p.restFound(rest.step);
+        rest.stepped = false;
+        p.setSpeed(speed, now, speed, NAN, speed);
+        p.accelerometer(accel[0], accel[1], accel[2], uint64_t(now) * 1000, now);
+        p.gyroscope(gyro[0] - rest.bias[0], gyro[1] - rest.bias[1], gyro[2] - rest.bias[2], uint64_t(now) * 1000 + 400, now);
+        CabinImu shown = p.read();
+        if (i > 18000) tilt[told] = fmaxf(tilt[told], fmaxf(fabsf(shown.bank), fabsf(shown.pitch)));
+      }
+    }
+    std::printf("the first stop after three minutes driven with 0.8 deg/s of gyro error: %.1f degrees out, %.1f with the filter told\n", tilt[0], tilt[1]);
+    CHECK(tilt[0] > 3 && tilt[1] < 1);
+  }
+  // And found at a first rest, before the filter has learned any of it: there is nothing to give back. Parked 90 s, then
+  // straight and level at 97 kt for five minutes. Given back all the same it was 4 degrees of bank, and stayed.
+  for (bool kept : {false, true}) {
+    ImuProcessor p;
+    p.setMount(Mount{});
+    cabin2::StillBias rest;
+    float error = .8f;
+    if (kept) {
+      cabin2::RestTable t;
+      float was[3] = {.8f * rad, .8f * rad, .8f * rad};
+      t.learn(35, was);
+      rest.restore(t);
+      error = .4f;
+    }
+    std::mt19937 random(5);
+    std::normal_distribution<float> noise(0, 1);
+    uint32_t now = 1000;
+    float bank = NAN;
+    for (int i = 0; i < 41500; i++, now += 10) {
+      float speed = i < 3000 ? NAN : i < 9000 ? 0 : i < 11500 ? 50 * (i - 9000) / 2500.f : 50, gyro[3], accel[3];
+      float shake = i < 9000 ? 1 : 6;
+      for (int k = 0; k < 3; k++)
+        gyro[k] = (error + .04f * shake * noise(random)) * rad, accel[k] = (k == 2 ? g : !k && i >= 9000 && i < 11500 ? 2 : 0) + .02f * shake * noise(random);
+      rest.update(gyro, accel, kept ? 5 : 15, speed);
+      if (rest.stepped) p.restFound(rest.step);
+      rest.stepped = false;
+      p.setSpeed(speed, now, NAN, NAN, speed);
+      p.accelerometer(accel[0], accel[1], accel[2], uint64_t(now) * 1000, now);
+      p.gyroscope(gyro[0] - rest.bias[0], gyro[1] - rest.bias[1], gyro[2] - rest.bias[2], uint64_t(now) * 1000 + 400, now);
+      bank = p.read().bank;
+    }
+    std::printf("the rest found on the ramp, %s: bank %.1f after five minutes level\n", kept ? "0.4 deg/s from what was kept" : "nothing kept", bank);
+    CHECK(fabsf(bank) < .5f);
   }
 
   // Proves SNS-171.

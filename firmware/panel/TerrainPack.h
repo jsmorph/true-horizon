@@ -8,6 +8,7 @@
 // them, and what fails is never used: a chunk is read once more, and failing again it is a failed read, the
 // store is `faulty` and the panel says TERRAIN FAIL. A wrong height in a store that reads without error is
 // the one fault the look-ahead cannot notice by itself. A store built before the sums reads as it did.
+#include "CardRead.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -304,7 +305,7 @@ inline const void* loadTable(const char* name, const char* magic, size_t size, u
   if (readRaw(f, head, sizeof(head)) == sizeof(head) && !memcmp(head, magic, 4) && head[4] == 1 && !head[5]) {
     memcpy(&n, head + 8, 4);
     data = n && n < most ? malloc(size_t(n) * size) : nullptr;
-    if (data && readRaw(f, data, size_t(n) * size) != size_t(n) * size) {
+    if (data && cardread::read(fileno(f), data, size_t(n) * size, sizeof(head)) != size_t(n) * size) {
       free(data);
       data = nullptr;
     }

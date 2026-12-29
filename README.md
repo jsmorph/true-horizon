@@ -115,7 +115,7 @@ A pilot directs the work and uses artificial intelligence to write software. [Ho
 | Cabin case v1 (open tray) | Printed and in use. |
 | Cabin case v2 (closed) | Fit checked in a computer-aided design model. Not printed. |
 | Android app ([app/android](app/android/README.md)) | Builds and runs. A real phone paired with a panel and took its stream on the bench. Everything else is measured on emulators. |
-| Traffic reception, radio navigation and landing aids | Not built. [Traffic](docs/systems/traffic.md) · [radio navigation](docs/systems/navigation/radio-navigation.md) |
+| Radio navigation and landing aids | Not built. [radio navigation](docs/systems/navigation/radio-navigation.md) |
 | In the air | **Not flown.** |
 
 The [plan](docs/certification/README.md) covers portable flight trials, an uncertified product and a possible FAA application for non-required safety enhancing equipment (NORSEE). Approval for installation is a separate goal.

@@ -6,6 +6,7 @@
 // PanelSound.cpp runs the output in its own task. The desktop renderer stubs these.
 bool beginSound();
 // Says the phrase recorded for this alert text (VoiceClips.h). False when there is none.
+// Several phrases with + between them are said one after another: "TRAFFIC+CLOCK 2+TRAFFIC HIGH".
 // `interrupt` cuts off what is playing; otherwise a request while playing is ignored.
 bool sayPhrase(const char* text, bool interrupt);
 // The phrases as they are in the program now, against the checksum they were built with (VoiceClips.h):

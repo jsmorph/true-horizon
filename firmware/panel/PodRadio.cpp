@@ -1,4 +1,6 @@
 #include "PodRadio.h"
+#include "BlackboxNote.h"
+#include "Board.h"
 #include "PodReplies.h"
 #include "RadioRoom.h"
 #include <WiFi.h>
@@ -228,9 +230,22 @@ void hearRadio() {
 }
 
 void run(void*) {
+  // The lines to the radio chip: clock, command, four of data, reset.
+#if TH_PANEL7
+  WiFi.setPins(18, 19, 17, 16, 15, 14, 32);  // The CrowPanel 7-inch, from Elecrow's V1.2 schematic.
+#else
   WiFi.setPins(53, 54, 52, 51, 50, 49, 20);
+#endif
   WiFi.persistent(false);
-  while (!WiFi.mode(WIFI_STA)) delay(1000);
+  // Each try that fails keeps some of the internal memory (seen with no chip answering, 48 KB free falling to 8): tried for
+  // ever, a radio chip that is missing or has no program would in time take the card's and the display's.
+  for (int tries = 1; !WiFi.mode(WIFI_STA); tries++) {
+    if (tries >= 8) {
+      logNote("PANEL RADIO the radio chip does not answer: no pod and no phone until the next power-up");
+      vTaskSuspend(nullptr);
+    }
+    delay(1000);
+  }
   // The pod is on one fixed channel, so this radio is told that is the only one there is.
   // Otherwise every association begins with a sweep of all of them, which took 2.3 of the
   // 2.6 seconds it needed to join.
@@ -271,7 +286,7 @@ void run(void*) {
     portEXIT_CRITICAL(&lock);
     if (*selected)
       stream(selected, revision);
-    else
+    else if (podSearch)
       discover(revision);
     delay(*selected ? 60 : 250);
   }

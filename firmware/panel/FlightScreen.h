@@ -3,9 +3,9 @@
 // lower shelf and the navigation bar.
 
 // The outside view runs to the foot of the screen: the bar floats over it, glass as the tapes are.
-constexpr int CX = 400, CY = 176, horizonBottom = H;
-constexpr float PPD = 5, HPD = 7.2f, focal = 286.5f;  // Pixels per degree: pitch, heading. Focal length.
-constexpr uint16_t warningRed = rgb(0xE5484D);  // A warning's red.
+constexpr int CX = W / 2, CY = dp(176), horizonBottom = H;
+constexpr float PPD = W / 160.f, HPD = dp(7.2f), focal = 57.3f * PPD;  // Pixels per degree: pitch, heading. Focal length.
+constexpr uint16_t warningRed = rgb(wide ? 0xD33B40 : 0xE5484D);  // A warning's red; white on it is 4.7 to 1 on the 7-inch.
 
 // What the display shows this frame, from the cabin sensors or from the simulator.
 struct Shown {
@@ -32,6 +32,8 @@ struct Shown {
   HeightSource heightSource;
   double heightFt;
   bool laserExpected;
+  bool anyTrack;  // A groundspeed and a track, rough or not (CabinGps::hasAnyTrack): for what is not to stop in the air.
+  bool underWay;  // Fast enough over the ground for the path marker, the track's mark and times to go.
   bool position;  // A GPS fix now.
   double latitude, longitude;
   // Somewhere to measure from (Position.h): the fix, the last position on the ground, or dead
@@ -253,9 +255,10 @@ void observe() {
     speedTrend.step(s.ias && liveIas >= 20, liveIas, millis());
     s.iasPill = speedTrend.showing;
     s.iasTrendKt = speedTrend.sixSeconds();
-    s.gs = gps.hasFix();
+    s.gs = gps.hasVelocity();
     s.gsKt = gps.knots;
     s.trk = gps.hasTrack();
+    s.anyTrack = gps.hasAnyTrack();
     s.track = gps.track;
     s.turn = freshSample(cabin.turnAt, 200) && freshSample(cabin.poseAt, 200);
     s.turnRate = cabin.turnRate;
@@ -287,10 +290,10 @@ void observe() {
     p.latitude = gps.latitude;
     p.longitude = gps.longitude;
     p.accuracyM = gps.horizontalAccuracyM;
-    p.groundKt = s.position ? gps.knots : NAN;
+    p.groundKt = s.gs ? gps.knots : NAN;
     p.trackTrue = s.trk ? gps.track : NAN;
     p.tasKt = s.tas ? s.tasKt : NAN;
-    p.climbFpm = s.position ? gps.climbFpm : NAN;
+    p.climbFpm = s.gs ? gps.climbFpm : NAN;
     p.headingTrue = headingTrue;
     p.remembered = lastFix.known;
     p.rememberedLatitude = lastFix.latitude;
@@ -314,15 +317,18 @@ void observe() {
     } else if (isfinite(headingTrue) && k.source != PositionSource::None && !k.flying) {
       s.course = s.courseFromNose = true;
       s.courseTrue = headingTrue;
-      s.courseKt = s.position ? gps.knots : 0;
+      s.courseKt = s.gs ? gps.knots : 0;
     }
     if (!s.course) s.courseTrue = s.courseKt = NAN;
   }
+  // From 20 kt, and until under 17: a street's 37 km/h had the path marker and the time to go blinking.
+  static bool underWay = false;
+  s.underWay = underWay = (s.gs ? s.gsKt : s.courseKt) >= (underWay ? 17 : 20);
   s.gpsAglFt = gpsAglFt;
   heightKeeper.update(s.agl.feet, gpsAglFt, millis());
   s.heightSource = heightKeeper.source;
   s.heightFt = heightKeeper.feet;
-  s.laserExpected = heightKeeper.laserExpected;
+  s.laserExpected = heightKeeper.laserExpected && (s.sim || *framePod.paired);  // With no pod there is no laser to miss.
   shown = s;
   NavNow n{};
   n.nm = n.bearing = n.turn = n.eteMin = n.desiredTrack = n.crossTrackNm = n.alongNm = n.drift = n.view = NAN;
@@ -355,7 +361,7 @@ void observe() {
       if (s.course && isfinite(n.bearing)) n.turn = turnTo(n.bearing, s.courseTrue);
       // Past the waypoint the distance grows again: a time to it would count down while flying away.
       n.passed = isfinite(g.alongNm) && g.alongNm < 0;
-      if (s.courseKt >= 20 && !n.passed) n.eteMin = n.nm / s.courseKt * 60;
+      if (s.underWay && s.courseKt > 0 && !n.passed) n.eteMin = n.nm / s.courseKt * 60;
       // Against the nose when the heading can carry it, else against the track: steering
       // the mark to the centre is right either way.
       n.view = isfinite(n.drift) && isfinite(n.turn) ? n.turn + n.drift
@@ -383,15 +389,27 @@ constexpr unsigned sheetStrength = 22;
 // is its place.
 // Under them all, on the same 8-pixel margins and 6 under the shelf, the bar's four: the Menu key, the clock, the nav
 // panel and the Direct-to key (drawBar).
-constexpr Sheet speedSheet{8, 8, 96, 362}, outsideAirSheet{8, 376, 96, 26}, telemetrySheet{112, 352, 576, 50},
-    altitudeSheet{696, 8, 96, 338}, heightSheet{696, 352, 96, 50}, menuSheet{8, 408, 64, 64}, clockSheet{80, 408, 152, 64},
-    navSheet{240, 408, 480, 64}, directSheet{728, 408, 64, 64};
+constexpr int glassEdge = 8, tapeW = dp(96), barKeyW = dp(64), barSheetY = H - glassEdge - barKeyW, clockW = dp(152) & ~3, shelfGap = dp(6);
+constexpr int shelfH = dp(50), shelfY = barSheetY - shelfGap - shelfH, airH = dp(26), airY = barSheetY - shelfGap - airH;
+constexpr int viewLeft = glassEdge + tapeW + glassEdge, viewRight = W - viewLeft;  // Between the tapes, clear of them.
+constexpr int navX = glassEdge + barKeyW + glassEdge + clockW + glassEdge;
+constexpr Sheet speedSheet{glassEdge, glassEdge, tapeW, airY - shelfGap - glassEdge}, outsideAirSheet{glassEdge, airY, tapeW, airH},
+    telemetrySheet{viewLeft, shelfY, viewRight - viewLeft, shelfH}, altitudeSheet{W - glassEdge - tapeW, glassEdge, tapeW, shelfY - shelfGap - glassEdge},
+    heightSheet{W - glassEdge - tapeW, shelfY, tapeW, shelfH}, menuSheet{glassEdge, barSheetY, barKeyW, barKeyW},
+    clockSheet{glassEdge + barKeyW + glassEdge, barSheetY, clockW, barKeyW}, navSheet{navX, barSheetY, W - 2 * glassEdge - barKeyW - navX, barKeyW},
+    directSheet{W - glassEdge - barKeyW, barSheetY, barKeyW, barKeyW};
+constexpr bool sheetsAligned(const Sheet& s) { return s.x % 4 == 0 && s.w % 4 == 0; }
+static_assert(sheetsAligned(speedSheet) && sheetsAligned(telemetrySheet) && sheetsAligned(altitudeSheet) && sheetsAligned(menuSheet) &&
+                  sheetsAligned(clockSheet) && sheetsAligned(navSheet) && sheetsAligned(directSheet),
+              "the horizon's tint is written four pixels at a time");
 // Where the instruments end and the bar begins: nothing of the view's own (the ladder, the course, the path) is
 // drawn below it.
 constexpr int barTop = menuSheet.y;
 const Sheet* activeSheets[8];
 int activeSheetCount = 0;
-bool horizonTinted = false;  // This frame's horizon already carries the tint of the active sheets.
+thread_local bool sheetsLater = false;  // The view is opening: the panels are tinted over it afterwards.
+inline int sheetsNow() { return sheetsLater ? 0 : activeSheetCount; }
+thread_local bool horizonTinted = false;  // This frame's horizon already carries the tint of the active sheets.
 
 // Sky and ground colour by distance from the horizon, plain and under glass, in 16 dither
 // phases so the gradients do not band in RGB565. Indexed [glass][row & 3][distance][column & 3].
@@ -401,9 +419,12 @@ bool horizonTinted = false;  // This frame's horizon already carries the tint of
 constexpr int skyReach = 320, groundReach = 272;  // The gradients are flat beyond these.
 using HorizonLut = uint16_t[4][skyReach + groundReach][4];
 HorizonLut* horizonLut = nullptr;
+// The 7-inch build has a second pair for when the terrain is drawn over the ground: the ground there is the haze
+// the terrain ends in (Terrain.h), so no brown line shows between its far edge and the sky.
+constexpr int horizonLuts = TH_PANEL7 == 2 ? 4 : 2;
 bool horizonLutReady = false;
 void buildHorizonLut() {
-  if (!horizonLut) horizonLut = static_cast<HorizonLut*>(psram::take(2 * sizeof(HorizonLut)));
+  if (!horizonLut) horizonLut = static_cast<HorizonLut*>(psram::take(horizonLuts * sizeof(HorizonLut)));
   struct Stop {
     float at;
     uint32_t colour;
@@ -411,9 +432,12 @@ void buildHorizonLut() {
   static const Stop sky[] = {{0, 0xA9DBF8}, {11, 0x3A7DB3}, {49, 0x164577}, {153, 0x0A2247}, {306, 0x040A17}};
   static const Stop ground[] = {{0, 0x3B2D20}, {30, 0x221A13}, {254, 0x0B0907}, {255, 0x0B0907}};
   static const uint8_t bayer[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
-  for (int i = 0; i < skyReach + groundReach; i++) {
+  static const Stop hazed[] = {{0, 0x34423A}, {30, 0x34423A}, {254, 0x34423A}, {255, 0x34423A}};
+  for (int each = 0; each < horizonLuts * (skyReach + groundReach); each++) {
+    int i = each % (skyReach + groundReach), pair = each / (skyReach + groundReach) & ~1;
+    if (each / (skyReach + groundReach) & 1) continue;  // Its own, under glass, is made with it.
     int d = i - skyReach;
-    const Stop* stops = d < 0 ? sky : ground;
+    const Stop* stops = d < 0 ? sky : pair ? hazed : ground;
     int last = d < 0 ? 4 : 3;
     float at = d < 0 ? -d - .5f : d + .5f;
     int k = 0;
@@ -433,8 +457,8 @@ void buildHorizonLut() {
       g = g < 0 ? 0 : g > 63 ? 63 : g;
       b = b < 0 ? 0 : b > 31 ? 31 : b;
       uint16_t colour = uint16_t(r << 11 | g << 5 | b);
-      horizonLut[0][p >> 2][i][p & 3] = colour;
-      horizonLut[1][p >> 2][i][p & 3] = mix(colour, glassTint, sheetStrength);
+      horizonLut[pair][p >> 2][i][p & 3] = colour;
+      horizonLut[pair + 1][p >> 2][i][p & 3] = mix(colour, glassTint, sheetStrength);
     }
   }
   horizonLutReady = true;
@@ -462,7 +486,7 @@ constexpr int stripFade = 76;  // Rows at the top that darken toward the edge, b
 // changes too slowly to see within four pixels, so one block of four is repeated for as long
 // as its centre stays at the same distance. Near it every pixel is placed exactly.
 // `fade` darkens the stretch toward the top edge of the screen.
-inline void horizonRun(uint16_t* row, int x0, int x1, int32_t d, int32_t step, const uint16_t (*lut)[4], unsigned fade) {
+GLASS_HOT inline void horizonRun(uint16_t* row, int x0, int x1, int32_t d, int32_t step, const uint16_t (*lut)[4], unsigned fade) {
   constexpr int exactAbove = -13, exactBelow = 2, last = skyReach + groundReach - 1;  // The glow and the edge.
   constexpr uint16_t edge = rgb(0x020409);
   const int32_t stride = 4 * step, toCentre = step + (step >> 1);
@@ -512,7 +536,16 @@ inline void horizonRun(uint16_t* row, int x0, int x1, int32_t d, int32_t step, c
       for (uint16_t& each : c) each = mix(each, edge, fade);
     PixelPair first = c[0] | uint32_t(c[1]) << 16, second = c[2] | uint32_t(c[3]) << 16;
     PixelPair* out = reinterpret_cast<PixelPair*>(row + x);
-    for (int n = blocks; n--; out += 2) {
+    int n = blocks;
+#if TH_PANEL7 == 2
+    if (n >= 6) {  // Four of them a store, from a whole one's boundary.
+      alignas(16) uint32_t whole[4] = {first, second, first, second};
+      for (; uintptr_t(out) & 15; out += 2, n--) out[0] = first, out[1] = second;
+      vec::fill(reinterpret_cast<uint16_t*>(out), n >> 1, reinterpret_cast<const uint16_t*>(whole));
+      out += (n >> 1) * 4, n &= 1;
+    }
+#endif
+    for (; n--; out += 2) {
       out[0] = first;
       out[1] = second;
     }
@@ -520,30 +553,59 @@ inline void horizonRun(uint16_t* row, int x0, int x1, int32_t d, int32_t step, c
     d += blocks * stride;
   }
 }
-void drawSkyAndGround(const Attitude& att) {
+// `covered`: the terrain is drawn over the ground next, so well below the horizon one colour does for it.
+GLASS_HOT void drawSkyAndGround(const Attitude& att, bool covered = false) {
   if (!horizonLutReady) buildHorizonLut();
+  const HorizonLut* lut = horizonLut + (covered && horizonLuts == 4 ? 2 : 0);
   int32_t step = int32_t(lroundf(att.sn * 65536));
   int top = clipT > 0 ? clipT : 0, bottom = clipB < horizonBottom ? clipB : horizonBottom;
   for (int y = top; y < bottom; y++) {
     int32_t d = int32_t(lroundf(att.below(0, y) * 65536));
     uint16_t* row = frame + y * W;
     unsigned fade = y < stripFade ? unsigned((stripFade - y) * 18 / stripFade) : 0;
+#if TH_PANEL7 == 2
+    int from = 0, to = 0;  // Under the terrain: 60 px below the horizon and on.
+    if (covered) {
+      constexpr int32_t deep = 60 * 65536;
+      float at = step ? (float(deep) - float(d)) / float(step) : d > deep ? -1e9f : 1e9f;
+      int edge = at < 0 ? 0 : at > W ? W : int(at);
+      if (step >= 0) from = (edge + 8) & ~7, to = W;
+      else to = edge & ~7;
+      if (step == 0) from = d > deep ? 0 : W;
+      if (to - from < 64) from = to = 0;
+    }
+    auto horizonRun = [&](uint16_t* row, int x0, int x1, int32_t d, int32_t step, const uint16_t (*tiles)[4], unsigned fade) {
+      if (from == to) return ::horizonRun(row, x0, x1, d, step, tiles, fade);
+      // In the run's own colours: under a panel its glass, which stays wherever the terrain has nothing to draw.
+      const uint16_t* tile = tiles[skyReach + 60];
+      int a = x0 > from ? x0 : from, b = x1 < to ? x1 : to;
+      for (; a < b && a & 7; a++) row[a] = tile[a & 3];
+      if (b - a >= 8) {
+        alignas(16) uint16_t whole[8] = {tile[0], tile[1], tile[2], tile[3], tile[0], tile[1], tile[2], tile[3]};
+        vec::fill(row + a, (b - a) >> 3, whole);
+        a += (b - a) & ~7;
+      }
+      for (; a < b; a++) row[a] = tile[a & 3];
+      if (x0 < from) ::horizonRun(row, x0, x1 < from ? x1 : from, d, step, tiles, fade);
+      if (x1 > to) ::horizonRun(row, x0 > to ? x0 : to, x1, d, step, tiles, fade);
+    };
+#endif
     int x = 0;
-    for (int k = 0; k < activeSheetCount; k++) {
+    for (int k = 0; k < sheetsNow(); k++) {
       const Sheet& sheet = *activeSheets[k];
       if (y < sheet.y || y >= sheet.y + sheet.h) continue;
       // Rows through the rounded ends are tinted between the corners; `sheet` blends the corners.
       int inset = y < sheet.y + sheetRadius || y >= sheet.y + sheet.h - sheetRadius ? sheetRadius : 0;
-      horizonRun(row, x, sheet.x + inset, d, step, horizonLut[0][y & 3], fade);
-      horizonRun(row, sheet.x + inset, sheet.x + sheet.w - inset, d, step, horizonLut[1][y & 3], fade);
+      horizonRun(row, x, sheet.x + inset, d, step, lut[0][y & 3], fade);
+      horizonRun(row, sheet.x + inset, sheet.x + sheet.w - inset, d, step, lut[1][y & 3], fade);
       x = sheet.x + sheet.w - inset;
     }
-    horizonRun(row, x, W, d, step, horizonLut[0][y & 3], fade);
+    horizonRun(row, x, W, d, step, lut[0][y & 3], fade);
   }
   horizonTinted = true;
 }
 // A glass panel over the horizon.
-inline void sheet(const Sheet& s) {
+GLASS_HOT inline void sheet(const Sheet& s) {
   if (horizonTinted) {
     for (int corner = 0; corner < 4; corner++) {
       Clip only(corner & 1 ? s.x + s.w - sheetRadius : s.x, corner & 2 ? s.y + s.h - sheetRadius : s.y, sheetRadius,
@@ -555,8 +617,8 @@ inline void sheet(const Sheet& s) {
   box(s.x, s.y, s.w, s.h, white, 3, 1);
   span(s.x + sheetRadius, s.x + s.w - sheetRadius, s.y, white, 2);
 }
-inline bool underSheet(int x, int y) {
-  for (int k = 0; k < activeSheetCount; k++) {
+GLASS_HOT inline bool underSheet(int x, int y) {
+  for (int k = 0; k < sheetsNow(); k++) {
     const Sheet& s = *activeSheets[k];
     if (x >= s.x && x < s.x + s.w && y >= s.y && y < s.y + s.h) return true;
   }
@@ -693,7 +755,7 @@ void drawTunnel();
 bool tunnelShown();
 void drawBox();
 // FdTunnel.h: the seconds held in the box, over the nose, and whether they are showing.
-constexpr int heldCountY = CY - 27, heldCountHalfW = 18, heldCountHalfH = 8;
+constexpr int heldCountY = CY - dp(27), heldCountHalfW = dp(18), heldCountHalfH = dp(8);
 void drawHeldCount();
 bool heldCountShown();
 void stepHeldCount(const Shown& s, const Attitude& att);
@@ -920,6 +982,15 @@ inline bool courseInView(float turn, float& vx) {
   vx = focal * tanf(turn * 0.0174532925f);
   return true;
 }
+// Where the beacon's name is written: over it, kept whole in the view. On the 7-inch glass a beacon near the edge has
+// its name moved in, where the tape cut its first letters; as the beacon leaves the view, the name goes with it.
+inline void beaconNameAt(const Attitude& att, float vx, const char* ident, float& lx, float& ly) {
+  att.screen(vx, -dp(19.f), lx, ly);
+  if (!wide) return;
+  float half = textWidth(ladderFigures, ident, 1.2f) / 2.f + 6, least = viewLeft + half, most = viewRight - half;
+  if (lx < least) lx = least + fminf(0, lx - viewLeft);
+  else if (lx > most) lx = most + fmaxf(0, lx - viewRight);
+}
 // Each frame, before the terrain's signs are placed: the name the beacon draws, so no sign's
 // name lands on it and the waypoint's own post stands without one (Terrain.h).
 inline void tellBeaconName(const Attitude& att) {
@@ -928,17 +999,17 @@ inline void tellBeaconName(const Attitude& att) {
   b.on = navNow.valid && !director.valid && courseInView(navNow.view, vx);
   if (!b.on) return;
   float lx, ly;
-  att.screen(vx, -19, lx, ly);
+  beaconNameAt(att, vx, leg.to.ident, lx, ly);
   b.x = int(lroundf(lx));
   b.y = int(lroundf(ly));
-  b.halfWidth = textWidth(b12, leg.to.ident, 1.2f) / 2;
+  b.halfWidth = textWidth(ladderFigures, leg.to.ident, 1.2f) / 2;
 }
 // The vertical speed's pill beside the altitude's reading (drawVerticalSpeed): where its right edge is, its
 // height, and its width for a rate.
-constexpr int vsPillRight = 691, vsPillH = 24;
+constexpr int vsPillRight = altitudeSheet.x - dp(5), vsPillH = dp(24);
 inline int vsPillWidth(long rate) {
   const char* figure = rate ? fmt("%s%ld", rate > 0 ? "+" : MINUS, labs(rate)) : "0";
-  return 10 + (rate ? 14 : 0) + textWidth(k17, figure) + 4 + textWidth(b12, "FPM", 1.3f) + 9;
+  return dp(10) + (rate ? dp(14) : 0) + textWidth(k17, figure) + dp(4) + textWidth(b12, "FPM", 1.3f) + dp(9);
 }
 inline long vsShownRate(const Shown& s) { return s.vs ? lroundf(s.vsFpm / 50) * 50 : 0; }
 // The time to the selected altitude (altitudeToGo), when there is one, opens the pill on its outer side, so the
@@ -947,7 +1018,7 @@ inline long vsShownRate(const Shown& s) { return s.vs ? lroundf(s.vsFpm / 50) * 
 // (any to 1,950 fpm either way), so neither the time running down nor the rate changing moves it or the pill's
 // edge. Opening and closing, the pill slides.
 inline const char* clockText(float seconds);  // Below.
-inline int vsTimeSlot() { return textWidth(k14, altitudeToGo.shown >= 600 ? "00:00" : "0:00"); }
+inline int vsTimeSlot() { return textWidth(flightFigures, altitudeToGo.shown >= 600 ? "00:00" : "0:00"); }
 inline int vsPillWidest() {
   static int widest = 0;
   if (!widest)
@@ -959,105 +1030,130 @@ inline int vsPillWidest() {
 inline int vsTimeWidth(long rate) {
   float p = altitudeToGo.presence;
   int slack = vsPillWidest() > vsPillWidth(rate) ? vsPillWidest() - vsPillWidth(rate) : 0;
-  return p > 0 ? int(lroundf(p * p * (3 - 2 * p) * (slack + vsTimeSlot() + 16))) : 0;
+  return p > 0 ? int(lroundf(p * p * (3 - 2 * p) * (slack + vsTimeSlot() + dp(16)))) : 0;
 }
 // The left edge of the pill beside the speed's reading: the load factor's (drawLoad), in a place of its own
 // under the reading, so it does not move as the reading's figures change.
-constexpr int iasPillLeft = 109;
+constexpr int iasPillLeft = speedSheet.x + speedSheet.w + dp(5);
 // The load factor's pill (drawLoad).
-constexpr int loadPillY = CY + vsPillH / 2 + 4;
+constexpr int loadPillY = CY + vsPillH / 2 + dp(4);
 inline const char* loadFigure(float g) { return fmt("%s%.1f", g < -.05f ? MINUS : "", fabsf(g)); }
-inline int loadPillWidth(float g) { return 10 + textWidth(k17, loadFigure(g)) + 4 + textWidth(b12, "G", 1.3f) + 9; }
+inline int loadPillWidth(float g) { return dp(10) + textWidth(k17, loadFigure(g)) + dp(4) + textWidth(b12, "G", 1.3f) + dp(9); }
 // And the places in the middle of the view no sign may stand on: the aircraft symbol, the path
 // marker where placePathMarker puts it, the flight director's box and its count of seconds held. On a final the box flies over the threshold's post, and its name sat on the box. And the
 // pitch ladder's figures, where drawLadder puts them: in a flare at Aspen the field's name lay on the "10".
 inline void tellClearOf(const Shown& s, const Attitude& att) {
   terrain::ClearOf* c = terrain::clearOf;
   int n = 0;
-  c[n++] = {CX, CY + 3, 84, 12};  // wingOut, and a little.
-  if (s.gs && s.vs && s.gsKt >= 20) {
+  c[n++] = {CX, CY + dp(3), dp(84), dp(12)};  // wingOut, and a little.
+  if (s.gs && s.vs && s.underWay) {
     float angle = atanf(s.vsFpm / (s.gsKt * 101.269f)) * 57.2957795f, x, y, drift = navNow.drift;
     float side = isfinite(drift) ? focal * tanf(fmaxf(-25, fminf(25, drift)) * 0.0174532925f) : 0;
     att.screen(side, -angle * PPD, x, y);
-    c[n++] = {int(lroundf(x)), int(lroundf(y)) - 4, 24, 14};
+    c[n++] = {int(lroundf(x)), int(lroundf(y)) - dp(4), dp(24), dp(14)};
   }
   int bx, by, half;
-  if (directorBoxAt(bx, by, half)) c[n++] = {bx, by, half + 4, half + 4, true};
-  if (heldCountShown()) c[n++] = {CX, heldCountY, heldCountHalfW + 4, heldCountHalfH + 4};
+  if (directorBoxAt(bx, by, half)) c[n++] = {bx, by, half + dp(4), half + dp(4), true};
+  if (heldCountShown()) c[n++] = {CX, heldCountY, heldCountHalfW + dp(4), heldCountHalfH + dp(4)};
   // The vertical speed's pill, beside the altitude's reading.
   if (s.vsPill) {
     int vsWidth = vsPillWidth(vsShownRate(s)) + vsTimeWidth(vsShownRate(s));
-    c[n++] = {vsPillRight - vsWidth / 2, CY, vsWidth / 2 + 4, vsPillH / 2 + 4};
+    c[n++] = {vsPillRight - vsWidth / 2, CY, vsWidth / 2 + dp(4), vsPillH / 2 + dp(4)};
   }
   if (s.loadPill) {
     int loadWidth = loadPillWidth(s.g);
-    c[n++] = {iasPillLeft + loadWidth / 2, loadPillY + vsPillH / 2, loadWidth / 2 + 4, vsPillH / 2 + 4};
+    c[n++] = {iasPillLeft + loadWidth / 2, loadPillY + vsPillH / 2, loadWidth / 2 + dp(4), vsPillH / 2 + dp(4)};
   }
   for (int p = -90; p <= 90 && s.att; p += 10) {
     if (!p || fabsf(p - s.pitch) > 28) continue;
     for (int side = -1; side <= 1; side += 2) {
       float x, y;
-      att.screen(side * 48, -p * PPD, x, y);
-      if (x > 310 && x < 490 && y > 106 && y < 306 && n < terrain::clearOfCapacity)
-        c[n++] = {int(lroundf(x)), int(lroundf(y)), 9, 7, true};
+      att.screen(side * dp(48), -p * PPD, x, y);
+      if (x > CX - dp(90) && x < CX + dp(90) && y > CY - dp(70) && y < CY + dp(130) && n < terrain::clearOfCapacity)
+        c[n++] = {int(lroundf(x)), int(lroundf(y)), dp(9), dp(7), true};
     }
   }
   terrain::clearOfCount = n;
 }
+// The night round words on the bare outside view, drawn before them, so that they read on the horizon's glow as on the sky.
+// Two pixels all round: with one, a thin stroke was still lost in the light beside it. RenderScreens measures each
+// (checkReadable), over the glow, snow, water and red and amber ground.
+constexpr int8_t haloRound[4][2] = {{-2, -1}, {1, -2}, {2, 1}, {-1, 2}};  // A turned square: every side with four draws.
+inline void haloMid(const Font& f, int x, int y, const char* words, Align align, float tracking = 0, unsigned a = 31) {
+  for (const auto& at : haloRound) textMid(f, x + at[0], y + at[1], words, night, align, tracking, a);
+}
+// Words on the heading strip, whose own shade is too thin for the quiet inks when the nose is well down and the
+// horizon's glow is behind them. By their baseline, as the heads are set. On the 7-inch glass only.
+// Nose down by 8 degrees or banked by 20: short of that the high sky is behind them, and no halo is drawn.
+inline bool glowAtStrip() { return wide && (shown.pitch < -8 || fabsf(shown.bank) > 20); }
+inline int stripWords(const Font& f, int x, int base, const char* words, uint16_t c, Align align, float tracking = 0) {
+  if (glowAtStrip())
+    for (const auto& at : haloRound) text(f, x + at[0], base + at[1], words, night, align, tracking, 31);
+  return text(f, x, base, words, c, align, tracking);
+}
+bool waypointTouch(int x, int y, int& left, int& top);  // Below: where the waypoint's mark takes a finger.
 void drawCourse(const Attitude& att, float turn, const char* ident) {
   float vx;
   if (!courseInView(turn, vx)) return;
   float diamond[8];
-  att.screen(vx, -8, diamond[0], diamond[1]);
-  att.screen(vx + 4.5f, -3, diamond[2], diamond[3]);
-  att.screen(vx, 2, diamond[4], diamond[5]);
-  att.screen(vx - 4.5f, -3, diamond[6], diamond[7]);
+  att.screen(vx, -dp(8.f), diamond[0], diamond[1]);
+  att.screen(vx + dp(4.5f), -dp(3.f), diamond[2], diamond[3]);
+  att.screen(vx, dp(2.f), diamond[4], diamond[5]);
+  att.screen(vx - dp(4.5f), -dp(3.f), diamond[6], diamond[7]);
   polygon(diamond, 4, navInk);
-  if (director.on) target(int(lroundf(diamond[0])) - 20, int(lroundf(diamond[1])) - 14, 40, 40, GoToWaypoint);
+  int touchX, touchY;
+  if (wide && director.on && !drawer && waypointTouch(int(lroundf((diamond[0] + diamond[4]) / 2)), int(lroundf((diamond[1] + diamond[5]) / 2)), touchX, touchY)) target(touchX, touchY, 60, 60, GoToWaypoint);
+  if (!wide && director.on) target(int(lroundf(diamond[0])) - finger(40) / 2, int(lroundf(diamond[1])) - (wide ? 24 : 14), finger(40), finger(40), GoToWaypoint);
   // With the flight director's bars up the name would sit under them, and the bar below
   // already carries it.
   if (director.valid) return;
   float lx, ly;
-  att.screen(vx, -19, lx, ly);
-  textMid(b12, int(lroundf(lx)), int(lroundf(ly)), ident, navInk, Centre, 1.2f);
+  beaconNameAt(att, vx, ident, lx, ly);
+  if (wide) haloMid(ladderFigures, int(lroundf(lx)), int(lroundf(ly)), ident, Centre, 1.2f);
+  textMid(ladderFigures, int(lroundf(lx)), int(lroundf(ly)), ident, navInk, Centre, 1.2f);
 }
 bool alertCovers(int x0, int y0, int x1, int y1);  // Below: the banner, its line or the glide's notice is there.
+bool sheetCuts(int x0, int y0, int x1, int y1);    // Below: a sheet open over the view would cut it.
 bool windCovers(int x0, int y0, int x1, int y1);   // Below: the wind's figures under the wings are there.
-void drawLadder(const Attitude& att, float pitch) {
-  if (!rowsVisible(98, 314)) return;
-  Clip window(300, 98, 200, 216);
+GLASS_HOT void drawLadder(const Attitude& att, float pitch) {
+  if (!rowsVisible(CY - dp(78), CY + dp(138))) return;
+  Clip window(CX - dp(100), CY - dp(78), dp(200), dp(216));
   for (int p = -90; p <= 90; p += 10) {
     if (!p || fabsf(p - pitch) > 28) continue;
     float y = -p * PPD, ax, ay, bx, by;
     // A rung the alert would cover a piece of is left out whole: its figures cut by the banner's edge, or
     // its line alone beside it, read as fragments.
-    att.screen(-56, y, ax, ay);
-    att.screen(56, y, bx, by);
-    int rx0 = int(fminf(ax, bx)), ry0 = int(fminf(ay, by)) - 8, rx1 = int(fmaxf(ax, bx)), ry1 = int(fmaxf(ay, by)) + 8;
-    if (alertCovers(rx0, ry0, rx1, ry1) || windCovers(rx0, ry0, rx1, ry1)) continue;
+    att.screen(-dp(56), y, ax, ay);
+    att.screen(dp(56), y, bx, by);
+    int rx0 = int(fminf(ax, bx)), ry0 = int(fminf(ay, by)) - dp(8), rx1 = int(fmaxf(ax, bx)), ry1 = int(fmaxf(ay, by)) + dp(8);
+    if (alertCovers(rx0, ry0, rx1, ry1) || windCovers(rx0, ry0, rx1, ry1) || sheetCuts(rx0 + dp(4), ry0, rx1 - dp(4), ry1)) continue;
     if (p > 0) {
-      att.screen(-36, y, ax, ay);
-      att.screen(36, y, bx, by);
+      att.screen(-dp(36), y, ax, ay);
+      att.screen(dp(36), y, bx, by);
       line(ax, ay, bx, by, ink, 22);
     } else {
-      for (float x = -36; x < 36; x += 9) {
+      for (float x = -dp(36); x < dp(36); x += dp(9)) {
         att.screen(x, y, ax, ay);
-        att.screen(fminf(x + 5, 36), y, bx, by);
+        att.screen(fminf(x + dp(5), dp(36)), y, bx, by);
         line(ax, ay, bx, by, ink, 22);
       }
     }
     const char* number = fmt("%d", abs(p));
     for (int side = -1; side <= 1; side += 2) {
-      att.screen(side * 48, y, ax, ay);
-      if (ax > 310 && ax < 490 && ay > 106 && ay < 306)
-        textMid(b12, int(lroundf(ax)), int(lroundf(ay)), number, ink, Centre, 0, 26);
+      att.screen(side * dp(48), y, ax, ay);
+      if (ax > CX - dp(90) && ax < CX + dp(90) && ay > CY - dp(70) && ay < CY + dp(130))
+        {
+          if (wide) haloMid(ladderFigures, int(lroundf(ax)), int(lroundf(ay)), number, Centre, 0, 27);
+          textMid(ladderFigures, int(lroundf(ax)), int(lroundf(ay)), number, ink, Centre, 0, 26);
+        }
     }
   }
 }
 // The sky pointer: on the roll scale's circle, always toward the sky. `over`: drawn again over the alert
 // banner, ringed in the night's colour, for when it is upside down and the banner sits where it points.
+constexpr float rollRadius = dp(100.f);
 void drawSkyPointer(float bank, bool over) {
-  constexpr float radius = 100;
+  constexpr float radius = rollRadius;
   float a = -bank * 0.0174532925f, s = sinf(a), c = cosf(a);
   auto at = [&](float x, float y, float* o) {
     o[0] = CX + x * c - y * s;
@@ -1065,20 +1161,20 @@ void drawSkyPointer(float bank, bool over) {
   };
   float pointer[6];
   if (over) {
-    at(0, -radius - 1.5f, pointer);
-    at(8, -radius + 14.5f, pointer + 2);
-    at(-8, -radius + 14.5f, pointer + 4);
+    at(0, -radius - dp(1.5f), pointer);
+    at(dp(8.f), -radius + dp(14.5f), pointer + 2);
+    at(-dp(8.f), -radius + dp(14.5f), pointer + 4);
     polygon(pointer, 3, night, 26);
   }
-  at(0, -radius + 2.5f, pointer);
-  at(5, -radius + 11.5f, pointer + 2);
-  at(-5, -radius + 11.5f, pointer + 4);
+  at(0, -radius + dp(2.5f), pointer);
+  at(dp(5.f), -radius + dp(11.5f), pointer + 2);
+  at(-dp(5.f), -radius + dp(11.5f), pointer + 4);
   polygon(pointer, 3, ink);
 }
-void drawRollScale(float bank, bool slipValid, float slipDeg) {
-  constexpr float radius = 100;
-  if (!rowsVisible(CY - 114, CY + 114)) return;  // The pointer can be anywhere on the circle.
-  if (rowsVisible(CY - 112, CY - 46)) {
+GLASS_HOT void drawRollScale(float bank, bool slipValid, float slipDeg) {
+  constexpr float radius = rollRadius;
+  if (!rowsVisible(CY - dp(114), CY + dp(114))) return;  // The pointer can be anywhere on the circle.
+  if (rowsVisible(CY - dp(112), CY - dp(46))) {
     // The scale itself never moves: its points are worked out once.
     constexpr int arcSteps = 30, tickCount = 10;
     static const int8_t ticks[tickCount] = {-60, -45, -30, -20, -10, 10, 20, 30, 45, 60};
@@ -1091,7 +1187,7 @@ void drawRollScale(float bank, bool slipValid, float slipDeg) {
         arcAt[i][1] = CY - radius * cosf(a);
       }
       for (int i = 0; i < tickCount; i++) {
-        float a = ticks[i] * 0.0174532925f, s = sinf(a), c = cosf(a), outer = radius + (abs(ticks[i]) % 30 ? 5 : 9);
+        float a = ticks[i] * 0.0174532925f, s = sinf(a), c = cosf(a), outer = radius + (abs(ticks[i]) % 30 ? dp(5) : dp(9));
         tickAt[i][0] = CX + radius * s;
         tickAt[i][1] = CY - radius * c;
         tickAt[i][2] = CX + outer * s;
@@ -1101,7 +1197,7 @@ void drawRollScale(float bank, bool slipValid, float slipDeg) {
     }
     for (int i = 0; i < arcSteps; i++) stroke(arcAt[i][0], arcAt[i][1], arcAt[i + 1][0], arcAt[i + 1][1], .65f, ink, 25);
     for (const auto& t : tickAt) stroke(t[0], t[1], t[2], t[3], .65f, ink, 25);
-    const float index[] = {CX, CY - radius - 1.f, CX - 4.5f, CY - radius - 9.f, CX + 4.5f, CY - radius - 9.f};
+    const float index[] = {CX, CY - radius - 1.f, CX - dp(4.5f), CY - radius - dp(9.f), CX + dp(4.5f), CY - radius - dp(9.f)};
     outline(index, 3, ink, 25);
   }
   // The sky pointer stays under the zenith; the slip brick rides below it.
@@ -1112,22 +1208,22 @@ void drawRollScale(float bank, bool slipValid, float slipDeg) {
   };
   drawSkyPointer(bank, false);
   if (!slipValid) return;
-  float shift = fmaxf(-14, fminf(14, slipDeg * 1.6f)), brick[8];
-  turn(shift - 6, -radius + 14, brick[0], brick[1]);
-  turn(shift + 6, -radius + 14, brick[2], brick[3]);
-  turn(shift + 6, -radius + 17, brick[4], brick[5]);
-  turn(shift - 6, -radius + 17, brick[6], brick[7]);
+  float shift = fmaxf(-dp(14.f), fminf(dp(14.f), slipDeg * dp(1.6f))), brick[8];
+  turn(shift - dp(6), -radius + dp(14), brick[0], brick[1]);
+  turn(shift + dp(6), -radius + dp(14), brick[2], brick[3]);
+  turn(shift + dp(6), -radius + dp(17), brick[4], brick[5]);
+  turn(shift - dp(6), -radius + dp(17), brick[6], brick[7]);
   polygon(brick, 4, ink);
 }
 // This aircraft: two slim gold wings, drawn like the path marker (a line with a dark halo and round
 // ends), each turning down toward the middle, and a gold dot between them for the nose: the point
 // that is put on the horizon, on a pitch line or in the director's box when there is no path marker
 // to fly there. It is small enough to sit inside the marker's ring when the two agree.
-constexpr float wingOut = 78, wingIn = 34, wingTip = 27, wingDrop = 7, noseDot = 2.4f;
+constexpr float wingOut = dp(78.f), wingIn = dp(34.f), wingTip = dp(27.f), wingDrop = dp(7.f), noseDot = dp(2.4f);
 void drawAircraftSymbol() {
-  if (!rowsVisible(CY - 5, CY + int(wingDrop) + 4)) return;
+  if (!rowsVisible(CY - dp(5), CY + int(wingDrop) + dp(4))) return;
   for (int pass = 0; pass < 2; pass++) {
-    float hw = pass ? 1.2f : 2.7f;
+    float hw = pass ? dp(1.2f) : dp(2.7f);
     uint16_t c = pass ? gold : night;
     unsigned a = pass ? opaque : 19;
     for (int sd = -1; sd <= 1; sd += 2) {
@@ -1138,8 +1234,8 @@ void drawAircraftSymbol() {
 }
 // The nose, last: over the path marker, whose fin crosses it a few degrees nose-up.
 void drawNoseDot() {
-  if (!rowsVisible(CY - 5, CY + 5)) return;
-  circle(CX, CY, noseDot + 1.5f, night, 19);
+  if (!rowsVisible(CY - dp(5), CY + dp(5))) return;
+  circle(CX, CY, noseDot + dp(1.5f), night, 19);
   circle(CX, CY, noseDot, gold);
 }
 // Pitch and bank as small quiet figures, only while the aircraft is not straight and level: the bank
@@ -1162,33 +1258,38 @@ struct AttitudeFigures {
   }
 };
 AttitudeFigures attitudeFigures;
+extern thread_local float pathMarkerX, pathMarkerY;  // Below: the flight path marker's place.
 void drawAttitudeFigures(float bankNow) {
   auto quiet = [](int x, int y, const char* words, Align align, float a) {
-    textMid(b13, x + 1, y + 1, words, night, align, 0, unsigned(a * 16));
-    textMid(b13, x, y, words, ink, align, 0, unsigned(a * 25));
+    if (wide) haloMid(ladderFigures13, x, y, words, align, 0, unsigned(a * a * 31));  // Going, the night goes first.
+    else textMid(ladderFigures13, x + 1, y + 1, words, night, align, 0, unsigned(a * 16));
+    textMid(ladderFigures13, x, y, words, ink, align, 0, unsigned(a * (wide ? 28 : 25)));
   };
   const AttitudeFigures& f = attitudeFigures;
   if (f.bank.lit > 0) {
-    float r = 74, a = bankNow * 0.0174532925f;
+    float r = dp(74.f), a = bankNow * 0.0174532925f;
+    // The larger figure lies along the pointer's radius in a steep bank: in by what its width takes, clear of the slip bar.
+    if (wide) r -= 12 * fminf(1, fabsf(sinf(a)) * 1.3f);
     int x = int(lroundf(CX - r * sinf(a))), y = int(lroundf(CY - r * cosf(a)));
     // Not on the director's box, the thing to fly, which an escape's climb can bring up under the pointer.
     const char* words = fmt("%d" DEG, abs(f.bank.value));
-    int bx, by, half, w = textWidth(b13, words) / 2 + 2;
-    bool onBox = boxUpset() < .5f && directorBoxAt(bx, by, half) && abs(x - bx) < w + half + 4 && abs(y - by) < 10 + half + 4;
-    if (!onBox && rowsVisible(y - 8, y + 8)) quiet(x, y, words, Centre, smoothStep(f.bank.lit));
+    int bx, by, half, w = textWidth(ladderFigures13, words) / 2 + 2;
+    bool onBox = boxUpset() < .5f && directorBoxAt(bx, by, half) && abs(x - bx) < w + half + dp(4) && abs(y - by) < dp(10) + half + dp(4);
+    if (wide && isfinite(pathMarkerY) && fabsf(x - pathMarkerX) < w + dp(20) && fabsf(y - pathMarkerY) < dp(20)) onBox = true;  // Nor on the path marker.
+    if (!onBox && rowsVisible(y - (wide ? 14 : 8), y + (wide ? 14 : 8))) quiet(x, y, words, Centre, smoothStep(f.bank.lit));
   }
-  if (f.pitch.lit > 0 && rowsVisible(CY - 8, CY + 8)) {
-    int v = f.pitch.value, x = int(CX + wingOut + 9), bx, by, half;
+  if (f.pitch.lit > 0 && rowsVisible(CY - (wide ? 14 : 8), CY + (wide ? 14 : 8))) {
+    int v = f.pitch.value, x = int(CX + wingOut + dp(9)), bx, by, half;
     const char* words = fmt("%s%d" DEG, v > 0 ? "+" : v < 0 ? MINUS : "", abs(v));
-    int w = textWidth(b13, words);
-    bool onBox = boxUpset() < .5f && directorBoxAt(bx, by, half) && x - 2 < bx + half + 4 && x + w + 2 > bx - half - 4 && abs(CY - by) < 10 + half + 4;
+    int w = textWidth(ladderFigures13, words);
+    bool onBox = boxUpset() < .5f && directorBoxAt(bx, by, half) && x - 2 < bx + half + dp(4) && x + w + 2 > bx - half - dp(4) && abs(CY - by) < dp(10) + half + dp(4);
     if (!onBox) quiet(x, CY, words, Left, smoothStep(f.pitch.lit));
   }
 }
 // Flight path marker: where the aircraft is going, against the horizon. It sits off the
 // nose by the drift when the compass can show that. Where it is this frame, for the alert banner to
 // keep clear of (alertTop); NAN when it is not drawn.
-float pathMarkerX = NAN, pathMarkerY = NAN;
+thread_local float pathMarkerX = NAN, pathMarkerY = NAN;
 // Placed before anything is drawn, as the banner's place (alertTop) is found from it and the ladder keeps
 // clear of the banner.
 void placePathMarker(const Attitude& att, float gsKt, float vsFpm, float drift) {
@@ -1201,16 +1302,16 @@ void drawPathMarker() {
   uint16_t c = director.on ? mix(ink, good, unsigned(lroundf(boxLit() * .5f * opaque))) : ink;
   // A dark surround wide enough to part it from the horizon line: in still air and level flight it
   // lies on that line, between the wings, white on white, and was not seen at all.
-  constexpr float ring = 7, wing = 18, halo = 3, line = 1.15f;
+  constexpr float ring = dp(7.f), wing = dp(18.f), halo = dp(3.f), line = dp(1.15f);
   constexpr unsigned dark = 27;
   circle(x, y, ring, night, dark, halo);
   stroke(x - wing, y, x - ring - 1, y, halo, night, dark);
   stroke(x + ring + 1, y, x + wing, y, halo, night, dark);
-  stroke(x, y - ring - 1, x, y - ring - 7, halo, night, dark);
+  stroke(x, y - ring - 1, x, y - ring - dp(7), halo, night, dark);
   circle(x, y, ring, c, opaque, line);
   stroke(x - wing, y, x - ring - 1, y, line, c);
   stroke(x + ring + 1, y, x + wing, y, line, c);
-  stroke(x, y - ring - 1, x, y - ring - 7, line, c);
+  stroke(x, y - ring - 1, x, y - ring - dp(7), line, c);
 }
 // ---- Tapes ----------------------------------------------------------------------------------
 inline void tickH(int x, int w, float y, uint16_t c, unsigned a) {
@@ -1234,11 +1335,17 @@ inline bool waitingWord(const char* word) {
   return !strcmp(word, "WAIT") || !strcmp(word, "LINKING") || !strcmp(word, "NO POD") || !strcmp(word, "NO SENSOR") ||
          !strcmp(word, "SEEK POD");
 }
-constexpr int tapeTop = 34, tapeHeight = 284;
-constexpr int labelInset = 8;  // A figure is gone before the edge of its window would cut it.
+// Of those, one that may be found at any moment. With no pod paired nothing is being looked for, and the light ran down
+// the speed's rail for the whole of a flight.
+inline bool seekingWord(const char* word) {
+  return waitingWord(word) && strcmp(word, "NO POD") && strcmp(word, "NO SENSOR");
+}
+constexpr int tapeTop = dp(34), tapeHeight = H - dp(196);
+constexpr float tapeKt = dp(3.f), tapeFt = dp(.3f);  // Pixels to a knot and to a foot: the tapes, their sheets' ribbons and the drags.
+constexpr int labelInset = dp(8);  // A figure is gone before the edge of its window would cut it.
 // A source that is still being found: a short light runs down the instrument's rail.
 void acquiring(int x, uint32_t now) {
-  constexpr int length = 44;
+  constexpr int length = dp(44);
   int head = tapeTop + int((now / 5) % unsigned(tapeHeight + length));
   Clip window(x, tapeTop, 2, tapeHeight);
   for (int i = 0; i < length; i++) {
@@ -1303,13 +1410,13 @@ inline void heldEdge(const float* box, int axis) {
 // A bug on a tape's scale edge, notched toward the scale: the altitude's on the left edge of its tape
 // (`toward` 1), the speed's on the right edge of its own (-1). In two convex halves.
 inline void tapeBug(float edge, float y, int toward, uint16_t c, unsigned a) {
-  float e = edge, in = edge + 7 * toward, notch = edge + 5 * toward;
-  const float upper[] = {e, y - 9, in, y - 9, in, y - 4, notch, y, e, y};
-  const float lower[] = {e, y + 9, in, y + 9, in, y + 4, notch, y, e, y};
+  float e = edge, in = edge + dp(7) * toward, notch = edge + dp(5) * toward;
+  const float upper[] = {e, y - dp(9), in, y - dp(9), in, y - dp(4), notch, y, e, y};
+  const float lower[] = {e, y + dp(9), in, y + dp(9), in, y + dp(4), notch, y, e, y};
   polygon(upper, 5, c, a);
   polygon(lower, 5, c, a);
 }
-void drawSpeedTape(const Shown& s) {
+GLASS_HOT void drawSpeedTape(const Shown& s) {
   constexpr int x = speedSheet.x, w = speedSheet.w;
   sheet(speedSheet);
   drawSpeedHead();
@@ -1317,45 +1424,45 @@ void drawSpeedTape(const Shown& s) {
   // A word at the foot of the tape (IAS DISAGREE, or the outside air's stand-in): the scale stops above it,
   // as the altitude tape's does for CABIN STATIC.
   bool footWord = s.ias && (alerts.iasDisagree || (s.tas && airTempStandIn));
-  const int scaleH = footWord ? 297 - tapeTop : tapeHeight;
+  const int scaleH = footWord ? H - dp(183) - tapeTop : tapeHeight;
   if (s.ias) {
     Clip window(x, tapeTop, w, scaleH);
     float v = fmaxf(0, s.iasShownKt);
     for (int k = int(ceilf((v - 50) / 5)) * 5; k <= v + 50; k += 5) {
       if (k < 0) continue;
-      float y = CY - (k - v) * 3;
-      unsigned a = fade(y, tapeTop, tapeTop + scaleH, 28, opaque);
-      if (fabsf(y - CY) > 23) tickH(x + w - 8 - (k % 10 ? 6 : 11), k % 10 ? 6 : 11, y, ink, a * 22 / 32);
-      if (k % 10 == 0 && fabsf(y - CY) > 30 && rowsVisible(int(y) - 10, int(y) + 11))
-        textMid(b15, x + w - 26, int(lroundf(y)), fmt("%d", k), ink, Right, 0,
-                fade(y, tapeTop + labelInset, tapeTop + scaleH - labelInset, 24, 24));
+      float y = CY - (k - v) * tapeKt;
+      unsigned a = fade(y, tapeTop, tapeTop + scaleH, dp(28), opaque);
+      if (fabsf(y - CY) > dp(23)) tickH(x + w - dp(8) - (k % 10 ? dp(6) : dp(11)), k % 10 ? dp(6) : dp(11), y, ink, a * 22 / 32);
+      if (k % 10 == 0 && fabsf(y - CY) > dp(30) && rowsVisible(int(y) - dp(10), int(y) + dp(11)))
+        textMid(tapeFigures, x + w - dp(26), int(lroundf(y)), fmt("%d", k), ink, Right, 0,
+                fade(y, tapeTop + labelInset, tapeTop + scaleH - labelInset, dp(24), 24));
     }
     auto band = [&](float lo, float hi, uint16_t c) {
-      int top = int(lroundf(CY - (hi - v) * 3)), bottom = int(lroundf(CY - (lo - v) * 3));
+      int top = int(lroundf(CY - (hi - v) * tapeKt)), bottom = int(lroundf(CY - (lo - v) * tapeKt));
       if (top < tapeTop) top = tapeTop;
       if (bottom > tapeTop + scaleH) bottom = tapeTop + scaleH;
-      if (bottom > top) rounded(x + w - 4, top, 3, bottom - top, 1, c);
+      if (bottom > top) rounded(x + w - dp(4), top, dp(3), bottom - top, 1, c);
     };
     band(aircraft.stallKt, aircraft.cautionKt, good);
     band(aircraft.cautionKt, aircraft.neverExceedKt, amber);
     band(aircraft.neverExceedKt, aircraft.neverExceedKt + 120, danger);
     // The white arc, flaps fully out, inside the green as on the instrument it stands for.
     {
-      int top = int(lroundf(CY - (aircraft.flapsLimitKt - v) * 3)), bottom = int(lroundf(CY - (aircraft.flapsStallKt - v) * 3));
+      int top = int(lroundf(CY - (aircraft.flapsLimitKt - v) * tapeKt)), bottom = int(lroundf(CY - (aircraft.flapsStallKt - v) * tapeKt));
       if (top < tapeTop) top = tapeTop;
       if (bottom > tapeTop + scaleH) bottom = tapeTop + scaleH;
-      if (bottom > top) rounded(x + w - 8, top, 3, bottom - top, 1, white, 26);
+      if (bottom > top) rounded(x + w - dp(8), top, dp(3), bottom - top, 1, white, 26);
     }
     // References: a gold letter and a tick toward the scale. Not under the value box, and not cut
     // by the window's edge.
     auto reference = [&](float kt, const char* name, float shown) {
-      float y = CY - (kt - v) * 3;
-      if (shown < .02f || fabsf(y - CY) <= 26 || y <= tapeTop + 12 || y >= tapeTop + scaleH - 12) return;
-      if (!rowsVisible(int(y) - 8, int(y) + 9)) return;
+      float y = CY - (kt - v) * tapeKt;
+      if (shown < .02f || fabsf(y - CY) <= dp(26) || y <= tapeTop + dp(12) || y >= tapeTop + scaleH - dp(12)) return;
+      if (!rowsVisible(int(y) - dp(8), int(y) + dp(9))) return;
       unsigned a = unsigned(shown * opaque);
-      int end = textMid(b12, x + 12, int(lroundf(y)), name, gold, Left, 0, a);
-      int from = end + 3, to = x + 36;
-      tickH(from, to - from > 6 ? to - from : 6, y, gold, a * 26 / 32);
+      int end = textMid(b12, x + dp(12), int(lroundf(y)), name, gold, Left, 0, a);
+      int from = end + dp(3), to = x + dp(36);
+      tickH(from, to - from > dp(6) ? to - from : dp(6), y, gold, a * 26 / 32);
     };
     reference(aircraft.rotateKt, "R", speedRefs.rotate);
     reference(aircraft.vyKt, "Y", speedRefs.climb);
@@ -1365,58 +1472,59 @@ void drawSpeedTape(const Shown& s) {
     // The bugs, held at the tape's end when off the scale. The director's own speed (FLC with none selected,
     // a glide, an escape's climb) in magenta, only where it is not the selected one; over it the selected
     // speed in ice, green once held. No box around either: corners and frames mean only the director's box.
-    auto bugAt = [&](float kt) { return fmaxf(tapeTop + 10, fminf(tapeTop + scaleH - 10, CY - (kt - v) * 3)); };
+    auto bugAt = [&](float kt) { return fmaxf(tapeTop + dp(10), fminf(tapeTop + scaleH - dp(10), CY - (kt - v) * tapeKt)); };
     bool own = director.on && isfinite(director.speedTarget) &&
                !(director.speedSet() && fabsf(director.speedTarget - director.selectedSpeed) < .5f);
     if (own) {
       float y = bugAt(director.speedTarget);
       // Gone with the box in a recovery (ALR-115), as the director's notches are.
-      if (rowsVisible(int(y) - 10, int(y) + 11))
+      if (rowsVisible(int(y) - dp(10), int(y) + dp(11)))
         tapeBug(x + w - 1.f, y, -1, directorInk(), unsigned(guidance.presence * (1 - boxUpset()) * opaque));
     }
     if (director.speedSet()) {
       float y = bugAt(director.selectedSpeed);
-      if (rowsVisible(int(y) - 10, int(y) + 11)) tapeBug(x + w - 1.f, y, -1, mix(ice, good, unsigned(guidance.speed.lit * opaque)), opaque);
+      if (rowsVisible(int(y) - dp(10), int(y) + dp(11))) tapeBug(x + w - 1.f, y, -1, mix(ice, good, unsigned(guidance.speed.lit * opaque)), opaque);
     }
-  } else if (waitingWord(word))
-    acquiring(x + w - 4, frameNow);
-  const float box[] = {15, 156.75f, 82, 156.75f, 96, 176, 82, 195.25f, 15, 195.25f, 13.75f, 194, 13.75f, 158};
-  if (rowsVisible(148, 220)) {  // The value box and, without a value, the reason under it.
+  } else if (seekingWord(word))
+    acquiring(x + w - dp(4), frameNow);
+  const float box[] = {x + dp(7.f), CY - dp(19.25f), x + dp(74.f), CY - dp(19.25f), x + w - 8.f, CY, x + dp(74.f), CY + dp(19.25f), x + dp(7.f), CY + dp(19.25f), x + dp(5.75f), CY + dp(18.f), x + dp(5.75f), CY - dp(18.f)};
+  if (rowsVisible(CY - dp(28), CY + dp(44))) {  // The value box and, without a value, the reason under it.
     polygon(box, 7, rgb(0x03060B));
     outline(box, 7, ink, 20);
     if (unsigned lit = glow(speedArrival, frameNow)) outline(box, 7, ice, lit);
     heldEdge(box, HeldCue::Speed);
     if (s.ias)
-      textMid(k29, 48, CY, fmt("%ld", lroundf(fmaxf(0, s.iasShownKt))),
+      textMid(k29, x + dp(40), CY, fmt("%ld", lroundf(fmaxf(0, s.iasShownKt))),
               alerts.iasDisagree                       ? amber
               : s.iasShownKt >= aircraft.neverExceedKt ? danger
                                                   : ink,
               Centre);
     else {
-      textMid(k26, 48, CY, DASH " " DASH, faint, Centre);
-      label(x + w / 2, 216, word, waitingWord(word) ? dim : amber, Centre);
+      textMid(k26, x + dp(40), CY, DASH " " DASH, faint, Centre);
+      label(x + w / 2, CY + dp(40), word, waitingWord(word) ? dim : amber, Centre);
     }
   }
-  // The airspeed out from what the GPS and the wind make (PanelAlerts.h): flagged for as long as it is.
-  if (s.ias && alerts.iasDisagree) label(x + w / 2, 312, "IAS DISAGREE", amber, Centre, 1);
-  // The SHT41 gone: the true airspeed below takes its temperature from a stand-in (AirTempFeed, Ahrs.h).
-  else if (footWord) label(x + w / 2, 312, airTempStandIn, amber, Centre, 1);
-  rule(x + 10, x + w - 10, 318);
-  label(x + 12, 336, "TAS");
-  text(k17, x + w - 12, 337, s.tas ? fmt("%ld", lroundf(s.tasKt)) : DASH " " DASH, s.tas ? ink : faint, Right);
-  label(x + 12, 360, "GS");
-  text(k17, x + w - 12, 361, s.gs ? fmt("%ld", lroundf(s.gsKt)) : DASH " " DASH, s.gs ? ink : faint, Right);
   drawSpeedTrend(s);
   drawLoad(s);
+  if (!rowsVisible(H - dp(186), speedSheet.y + speedSheet.h)) return;
+  // The airspeed out from what the GPS and the wind make (PanelAlerts.h): flagged for as long as it is.
+  if (s.ias && alerts.iasDisagree) label(x + w / 2, H - dp(168), "IAS DISAGREE", amber, Centre, 1);
+  // The SHT41 gone: the true airspeed below takes its temperature from a stand-in (AirTempFeed, Ahrs.h).
+  else if (footWord) label(x + w / 2, H - dp(168), airTempStandIn, amber, Centre, 1);
+  rule(x + dp(10), x + w - dp(10), H - dp(162));
+  label(x + dp(12), H - dp(144), "TAS");
+  text(k17, x + w - dp(12), H - dp(143), s.tas ? fmt("%ld", lroundf(s.tasKt)) : DASH " " DASH, s.tas ? ink : faint, Right);
+  label(x + dp(12), H - dp(120), "GS");
+  text(k17, x + w - dp(12), H - dp(119), s.gs ? fmt("%ld", lroundf(s.gsKt)) : DASH " " DASH, s.gs ? ink : faint, Right);
 }
 // The altitude tape has the column between its head and its foot: the selected altitude in the head, as the
 // speed tape's has the selected speed, and the altimeter setting at the foot, opposite the speed tape's true
 // airspeed. The vertical speed floats beside the reading (drawVerticalSpeed).
 // The setting GPS altitude suggests, when it says the setting is off: a pill over the foot of the tape.
-inline int baroHintY(bool footWord) { return footWord ? 272 : 292; }
+inline int baroHintY(bool footWord) { return footWord ? H - dp(208) : H - dp(188); }
 void drawVerticalSpeed(const Shown& s);  // Below.
-void drawAltitudeTape(const Shown& s) {
-  constexpr int x = 696, w = 96;
+GLASS_HOT void drawAltitudeTape(const Shown& s) {
+  constexpr int x = altitudeSheet.x, w = altitudeSheet.w;
   sheet(altitudeSheet);
   drawAltitudeHead();
   // GPS altitude says the setting is off (CHECK ALTIMETER): the setting at the foot in ice, and over it the
@@ -1429,38 +1537,38 @@ void drawAltitudeTape(const Shown& s) {
   bool cabinStatic = altitudeSource == AltitudeSource::Cabin && (altitudeStandIn || staticVote.podStuck);
   bool disagree = staticNotice.showing && !staticVote.podStuck;
   bool footWord = cabinStatic || disagree;
-  int bottom = suggest ? baroHintY(footWord) - 3 : footWord ? 297 : tapeTop + tapeHeight;
+  int bottom = suggest ? baroHintY(footWord) - 3 : footWord ? H - dp(183) : tapeTop + tapeHeight;
   int height = bottom - tapeTop;
   if (s.alt) {
     Clip window(x, tapeTop, w, height);
     for (int a = int(ceilf((s.altFt - 560) / 50)) * 50; a <= s.altFt + 500; a += 50) {
-      float y = CY - (a - s.altFt) * .3f;
+      float y = CY - (a - s.altFt) * tapeFt;
       bool hundred = ((a % 100) + 100) % 100 == 0;
-      unsigned alpha = fade(y, tapeTop, bottom, 28, opaque);
-      if (fabsf(y - CY) > 23) tickH(x + 8, hundred ? 11 : 6, y, ink, alpha * 22 / 32);
-      if (hundred && fabsf(y - CY) > 30 && rowsVisible(int(y) - 10, int(y) + 11))
-        textMid(b15, x + 26, int(lroundf(y)), fmt("%s%d", a < 0 ? MINUS : "", abs(a)), ink, Left, 0,
-                fade(y, tapeTop + labelInset, bottom - labelInset, 24, 24));
+      unsigned alpha = fade(y, tapeTop, bottom, dp(28), opaque);
+      if (fabsf(y - CY) > dp(23)) tickH(x + dp(8), hundred ? dp(11) : dp(6), y, ink, alpha * 22 / 32);
+      if (hundred && fabsf(y - CY) > dp(30) && rowsVisible(int(y) - dp(10), int(y) + dp(11)))
+        textMid(tapeFigures, x + dp(26), int(lroundf(y)), fmt("%s%d", a < 0 ? MINUS : "", abs(a)), ink, Left, 0,
+                fade(y, tapeTop + labelInset, bottom - labelInset, dp(24), 24));
     }
     // Where the altitude will be in six seconds at this vertical speed.
     if (s.vs) {
-      int trend = int(lroundf(fmaxf(-120, fminf(120, s.vsFpm * .03f))));
-      if (abs(trend) > 1) fill(x + 2, trend > 0 ? CY - trend : CY, 3, abs(trend), ink, 28);
+      int trend = int(lroundf(fmaxf(-dp(120.f), fminf(dp(120.f), s.vsFpm * dp(.03f)))));
+      if (abs(trend) > 1) fill(x + 2, trend > 0 ? CY - trend : CY, dp(3), abs(trend), ink, 28);
     }
     if (director.on) {
       // The rate the bars are flying for: a magenta notch on the trend's scale. Put the trend's
       // end in it. It fills while the trend is there. Gone with the box in a recovery (ALR-115).
       float want = director.rateTarget, show = fmaxf(0, fminf(1, (fabsf(want) - 60) / 80)) * guidance.presence * (1 - boxUpset());
       if (show > 0) {
-        int y = int(lroundf(CY - fmaxf(-120, fminf(120, want * .03f))));
-        if (rowsVisible(y - 6, y + 7)) {
+        int y = int(lroundf(CY - fmaxf(-dp(120.f), fminf(dp(120.f), want * dp(.03f)))));
+        if (rowsVisible(y - dp(6), y + dp(7))) {
           unsigned a = unsigned(show * opaque);
           uint16_t c = directorInk();
-          if (s.vs && fabsf(s.vsFpm - want) < 90) rounded(x + 1, y - 4, 7, 8, 2, c, a * 17 / 32);
-          fill(x + 1, y - 6, 9, 2, c, a);
-          fill(x + 8, y - 6, 2, 4, c, a);
-          fill(x + 1, y + 4, 9, 2, c, a);
-          fill(x + 8, y + 2, 2, 4, c, a);
+          if (s.vs && fabsf(s.vsFpm - want) < 90) rounded(x + 1, y - dp(4), dp(7), dp(8), 2, c, a * 17 / 32);
+          fill(x + 1, y - dp(6), dp(9), 2, c, a);
+          fill(x + dp(8), y - dp(6), 2, dp(4), c, a);
+          fill(x + 1, y + dp(4), dp(9), 2, c, a);
+          fill(x + dp(8), y + 2, 2, dp(4), c, a);
         }
       }
     }
@@ -1468,14 +1576,14 @@ void drawAltitudeTape(const Shown& s) {
     // captured. No box around it: corners and frames mean only the director's box.
     if (director.verticalSet() && director.vertical != FlightDirector::Glide) {
       float off = director.selectedAltitude - s.altFt;
-      float y = fmaxf(tapeTop + 10, fminf(bottom - 10, CY - off * .3f));
-      if (rowsVisible(int(y) - 10, int(y) + 11))
+      float y = fmaxf(tapeTop + dp(10), fminf(bottom - dp(10), CY - off * tapeFt));
+      if (rowsVisible(int(y) - dp(10), int(y) + dp(11)))
         tapeBug(x + 1.f, y, 1, mix(ice, good, unsigned(guidance.altitude.lit * opaque)), unsigned(guidance.presence * opaque));
     }
   } else if (booting)
     acquiring(x + 2, frameNow);
-  const float box[] = {785, 156.75f, 718, 156.75f, 704, 176, 718, 195.25f, 785, 195.25f, 786.25f, 194, 786.25f, 158};
-  if (rowsVisible(148, 220)) {  // The value box and, without a value, the reason under it.
+  const float box[] = {x + w - dp(7.f), CY - dp(19.25f), x + w - dp(74.f), CY - dp(19.25f), x + 8.f, CY, x + w - dp(74.f), CY + dp(19.25f), x + w - dp(7.f), CY + dp(19.25f), x + w - dp(5.75f), CY + dp(18.f), x + w - dp(5.75f), CY - dp(18.f)};
+  if (rowsVisible(CY - dp(28), CY + dp(44))) {  // The value box and, without a value, the reason under it.
     polygon(box, 7, rgb(0x03060B));
     outline(box, 7, ink, 20);
     if (unsigned lit = glow(altitudeArrival, frameNow)) outline(box, 7, ice, lit);
@@ -1485,34 +1593,35 @@ void drawAltitudeTape(const Shown& s) {
       const char* hi = fmt("%s%ld", rounded10 < 0 ? MINUS : "", whole / 100);
       const char* lo = fmt("%02ld", whole % 100);
       int width = textWidth(k26, hi) + textWidth(k19, lo), base = CY + (k26.cap + 1) / 2;
-      int next = text(k26, 752 - width / 2, base, hi, ink);
+      int next = text(k26, x + w - dp(40) - width / 2, base, hi, ink);
       text(k19, next, base, lo, ink);
     } else {
-      textMid(k26, 752, CY, DASH " " DASH, faint, Centre);
-      label(x + w / 2, 216, booting ? "WAIT" : "INOP", booting ? dim : amber, Centre);
+      textMid(k26, x + w - dp(40), CY, DASH " " DASH, faint, Centre);
+      label(x + w / 2, CY + dp(40), booting ? "WAIT" : "INOP", booting ? dim : amber, Centre);
     }
   }
-  if (suggest && rowsVisible(baroHintY(footWord), baroHintY(footWord) + 22)) {
+  drawVerticalSpeed(s);
+  if (!rowsVisible(baroHintY(true) - dp(4), altitudeSheet.y + altitudeSheet.h)) return;
+  if (suggest && rowsVisible(baroHintY(footWord), baroHintY(footWord) + dp(22))) {
     int k = gpsAltitudeCheck.suggested, y = baroHintY(footWord);
-    glass::box(x + 6, y, w - 12, 22, rgb(0x0A1A24));
-    glass::box(x + 6, y, w - 12, 22, ice, 20, 1);
-    int pill = textWidth(b12, "GPS", 1.3f) + 6 + textWidth(k14, fmt("%d.%02d", k / 100, k % 100));
-    int next = label(x + (w - pill) / 2, y + 15, "GPS", ice);
-    textMid(k14, next + 6, y + 11, fmt("%d.%02d", k / 100, k % 100), ice);
+    glass::box(x + dp(6), y, w - dp(12), dp(22), rgb(0x0A1A24));
+    glass::box(x + dp(6), y, w - dp(12), dp(22), ice, 20, 1);
+    int pill = textWidth(b12, "GPS", 1.3f) + dp(6) + textWidth(flightFigures, fmt("%d.%02d", k / 100, k % 100));
+    int next = label(x + (w - pill) / 2, y + dp(15), "GPS", ice);
+    textMid(flightFigures, next + dp(6), y + dp(11), fmt("%d.%02d", k / 100, k % 100), ice);
   }
   if (disagree)
-    label(x + w / 2, 312, "ALT DISAGREE", amber, Centre, 1);
+    label(x + w / 2, H - dp(168), "ALT DISAGREE", amber, Centre, 1);
   else if (cabinStatic)
-    label(x + w / 2, 312, "CABIN STATIC", amber, Centre, 1);
-  rule(x + 10, x + w - 10, 318);
+    label(x + w / 2, H - dp(168), "CABIN STATIC", amber, Centre, 1);
+  rule(x + dp(10), x + w - dp(10), H - dp(162));
   // The altimeter setting, at the foot: where the vertical speed was, opposite the true airspeed.
-  if (rowsVisible(320, 346)) {
+  if (rowsVisible(H - dp(160), H - dp(134))) {
     const char* baro = fmt("%d.%02d", baroSetting / 100, baroSetting % 100);
-    int total = textWidth(k17, baro) + 5 + textWidth(b12, "IN", 1.3f), left = x + (w - total) / 2;
-    int end = text(k17, left, 337, baro, suggest ? ice : ink);
-    label(end + 5, 337, "IN", suggest ? ice : dim);
+    int total = textWidth(k17, baro) + dp(5) + textWidth(b12, "IN", 1.3f), left = x + (w - total) / 2;
+    int end = text(k17, left, H - dp(143), baro, suggest ? ice : ink);
+    label(end + dp(5), H - dp(143), "IN", suggest ? ice : dim);
   }
-  drawVerticalSpeed(s);
 }
 
 // The vertical speed, beside the altitude's reading over the outside view: a small dark pill that floats
@@ -1522,15 +1631,15 @@ void drawAltitudeTape(const Shown& s) {
 // its left, for what goes before the arrowhead.
 void trendPill(int x, long value, const char* unit, uint16_t c, int lead = 0) {
   constexpr int y = CY - vsPillH / 2;
-  int w = 10 + 14 + textWidth(k17, fmt("%s%ld", value >= 0 ? "+" : MINUS, labs(value))) + 4 + textWidth(b12, unit, 1.3f) + 9;
-  rounded(x - lead, y, w + lead, vsPillH, 5, rgb(0x03060B), 24);
-  rounded(x - lead, y, w + lead, vsPillH, 5, white, 5, 1);
-  int cx = x + 10;
-  float t = cx + 4.5f, base = CY + (value > 0 ? 3.f : -3.f), tip = CY + (value > 0 ? -4.f : 4.f);
-  const float head[] = {t - 5, base, t + 5, base, t, tip};
+  int w = dp(10) + dp(14) + textWidth(k17, fmt("%s%ld", value >= 0 ? "+" : MINUS, labs(value))) + dp(4) + textWidth(b12, unit, 1.3f) + dp(9);
+  rounded(x - lead, y, w + lead, vsPillH, dp(5), rgb(0x03060B), 24);
+  rounded(x - lead, y, w + lead, vsPillH, dp(5), white, 5, 1);
+  int cx = x + dp(10);
+  float t = cx + dp(4.5f), base = CY + (value > 0 ? dp(3.f) : -dp(3.f)), tip = CY + (value > 0 ? -dp(4.f) : dp(4.f));
+  const float head[] = {t - dp(5), base, t + dp(5), base, t, tip};
   polygon(head, 3, c);
-  int end = textMid(k17, cx + 14, CY, fmt("%s%ld", value >= 0 ? "+" : MINUS, labs(value)), c);
-  textMid(b12, end + 4, CY + 1, unit, dim, Left, 1.3f);
+  int end = textMid(k17, cx + dp(14), CY, fmt("%s%ld", value >= 0 ? "+" : MINUS, labs(value)), c);
+  textMid(b12, end + dp(4), CY + 1, unit, dim, Left, 1.3f);
 }
 void drawVerticalSpeed(const Shown& s) {
   if (!s.vsPill || !rowsVisible(CY - vsPillH / 2, CY + vsPillH / 2)) return;
@@ -1541,9 +1650,9 @@ void drawVerticalSpeed(const Shown& s) {
   // The time to the selected altitude, before the rate (vsTimeWidth): its slot from the pill's left edge, the
   // hairline after it.
   float p = altitudeToGo.presence;
-  int slot = vsTimeSlot(), left = x - lead + 9;
-  fill(left + slot + 7, CY - 6, 1, 12, ink, unsigned(p * 7));
-  textMid(k14, left + slot / 2, CY, clockText(float(altitudeToGo.shown)), ice, Centre, 0, unsigned(p * p * opaque));
+  int slot = vsTimeSlot(), left = x - lead + dp(9);
+  fill(left + slot + dp(7), CY - dp(6), 1, dp(12), ink, unsigned(p * 7));
+  textMid(flightFigures, left + slot / 2, CY, clockText(float(altitudeToGo.shown)), ice, Centre, 0, unsigned(p * p * opaque));
 }
 // The airspeed's trend: a bar from the pointer's tip to where the speed will be in six seconds, on the speed
 // tape's scale, right of its coloured ranges (a G1000's trend vector), shown only once that is 5 kt or more
@@ -1563,19 +1672,19 @@ inline SpeedTrendBar speedTrendBar(const Shown& s) {
 void drawSpeedTrend(const Shown& s) {
   const SpeedTrendBar t = speedTrendBar(s);
   if (!t.shown) return;
-  int length = int(lroundf(fmaxf(-120, fminf(120, t.kt * 3))));  // 3 px a knot, as the tape.
+  int length = int(lroundf(fmaxf(-dp(120.f), fminf(dp(120.f), t.kt * tapeKt))));  // On the tape's scale.
   int top = length > 0 ? CY - length : CY;
   if (!rowsVisible(top, top + abs(length))) return;
   // Over the outside view, not the tape's glass: a dark edge each side keeps it read over a bright sky.
-  fill(speedSheet.x + speedSheet.w - 1, top, 5, abs(length), night, 14);
-  fill(speedSheet.x + speedSheet.w, top, 3, abs(length), t.tint, 28);
+  fill(speedSheet.x + speedSheet.w - 1, top, dp(5), abs(length), night, 14);
+  fill(speedSheet.x + speedSheet.w, top, dp(3), abs(length), t.tint, 28);
 }
 
 // ---- Heading strip --------------------------------------------------------------------------
 // The strip runs between the columns. At each end a head's width is kept for the figures' fade: at the
 // left the HDG head (drawHeads), at the right the same width, so the scale stands in the middle. The ticks
 // run on under the head's row. A mark is drawn out to `stripReach` degrees either side.
-constexpr int stripLeft = 112, stripRight = 688, headW = 96;
+constexpr int stripLeft = viewLeft, stripRight = viewRight, headW = dp(96);
 constexpr float stripReach = 25;
 // A mark on the strip `offset` degrees right of the nose. Past the reach it becomes an arrow at
 // the end, pointing the way to turn.
@@ -1584,11 +1693,11 @@ inline void stripBug(float offset, uint16_t c) {
   float x = CX + fmaxf(-stripReach, fminf(stripReach, offset)) * HPD;
   if (pegged) {
     float d = offset > 0 ? 1 : -1;
-    const float arrow[] = {x + 6 * d, 31, x - 3 * d, 26, x - 3 * d, 36};
+    const float arrow[] = {x + dp(6) * d, dp(31.f), x - dp(3) * d, dp(26.f), x - dp(3) * d, dp(36.f)};
     polygon(arrow, 3, c);
   } else {
-    const float l[] = {x - 7, 27, x - 3, 27, x, 32, x, 35, x - 7, 35};
-    const float r[] = {x + 7, 27, x + 7, 35, x, 35, x, 32, x + 3, 27};
+    const float l[] = {x - dp(7), dp(27.f), x - dp(3), dp(27.f), x, dp(32.f), x, dp(35.f), x - dp(7), dp(35.f)};
+    const float r[] = {x + dp(7), dp(27.f), x + dp(7), dp(35.f), x, dp(35.f), x, dp(32.f), x + dp(3), dp(27.f)};
     polygon(l, 5, c);
     polygon(r, 5, c);
   }
@@ -1598,25 +1707,27 @@ inline void stripBug(float offset, uint16_t c) {
 // a turn four times as fast still ends inside the strip.
 inline float trueHeadingOf(const Shown& s);  // Below, with the chips.
 void drawStripWind(const Shown& s);  // Below, with the wind: the whole wind's speed on the strip.
+constexpr float turnMost = dp(262.f);  // As far as the bar goes: inside the strip.
 inline float turnPixels(float rate) {
   float size = fabsf(rate), p = size <= 3 ? size * 6 * HPD : 18 * HPD + (size - 3) * 2 * HPD;
-  return copysignf(fminf(p, 262.f), rate);
+  return copysignf(fminf(p, turnMost), rate);
 }
-void drawHeadingStrip(const Shown& s, const NavNow& n) {
+GLASS_HOT void drawHeadingStrip(const Shown& s, const NavNow& n) {
   constexpr int left = stripLeft, right = stripRight;
   if (s.hdg) {
-    Clip strip(left, 0, right - left, 58);
+    Clip strip(left, 0, right - left, dp(58));
     for (int t = int(floorf((s.heading - 42) / 5)) * 5; t <= s.heading + 42; t += 5) {
       float x = CX + (t - s.heading) * HPD;
       bool ten = ((t % 10) + 10) % 10 == 0;
-      tickV(x, ten ? 36 : 40, ten ? 9 : 5, ink, fade(x, left, right, 92, opaque) * 27 / 32);
+      tickV(x, ten ? dp(36) : dp(40), ten ? dp(9) : dp(5), ink, fade(x, left, right, dp(92), opaque) * 27 / 32);
       // The figures are gone before the heads at the ends.
-      unsigned a = fade(x, left + headW, right - headW, 36, opaque);
-      if (!ten || fabsf(x - CX) < 46 || !a) continue;
+      constexpr int clear = wide ? 10 : 0;  // For the larger figures.
+      unsigned a = fade(x, left + headW + clear, right - headW - clear, dp(36), opaque);
+      if (!ten || fabsf(x - CX) < dp(46) || !a) continue;
       int bearing = ((t % 360) + 360) % 360;
       const char* name = bearing == 0 ? "N" : bearing == 90 ? "E" : bearing == 180 ? "S" : bearing == 270 ? "W"
                          : fmt("%03d", bearing);
-      textMid(b15, int(lroundf(x)), 14, name, ink, Centre, 0, bearing % 90 ? a * 23 / 32 : a);
+      textMid(tapeFigures, int(lroundf(x)), dp(14), name, ink, Centre, 0, bearing % 90 ? a * 23 / 32 : a);
     }
     // The trend and the rate come from the filtered turn (TurnCue): a held turn, not a rocked
     // wing. Both in ink: a rate of turn is not a limit. Only the standard rate's gate lights, green.
@@ -1627,16 +1738,16 @@ void drawHeadingStrip(const Shown& s, const NavNow& n) {
     // the standard rate's gate on that side parts under the time, so no line runs through its figures.
     const char* rateText = t.written ? fmt("%.1f", t.figure) : "";
     const char* timeText = t.written && headingToGo.presence > 0 ? clockText(float(headingToGo.shown)) : "";
-    int rateWidth = textWidth(k14, rateText) + 2 + textWidth(b12, DEG "/s");
-    int rateX = t.rate > 0 ? CX - 48 - rateWidth : CX + 48, timeWidth = textWidth(k14, timeText);
+    int rateWidth = textWidth(flightFigures, rateText) + 2 + textWidth(b12, DEG "/s");
+    int rateX = t.rate > 0 ? CX - dp(48) - rateWidth : CX + dp(48), timeWidth = textWidth(flightFigures, timeText);
     // The time's place, as if the rate were its widest ("00.0"), so a rate going from 9.5 to 10 does not move it.
-    int widest = textWidth(k14, "00.0") + 2 + textWidth(b12, DEG "/s"), rateRoom = rateWidth > widest ? rateWidth : widest;
-    int timeX = t.rate > 0 ? CX - 48 - rateRoom - 12 - timeWidth : CX + 48 + rateRoom + 12;
+    int widest = textWidth(flightFigures, "00.0") + 2 + textWidth(b12, DEG "/s"), rateRoom = rateWidth > widest ? rateWidth : widest;
+    int timeX = t.rate > 0 ? CX - dp(48) - rateRoom - dp(12) - timeWidth : CX + dp(48) + rateRoom + dp(12);
     // Turning against the director, its notch is on the rate's side: the rate and the time step out past it.
     DirectorTurn against = directorTurn(s, t);
     if (t.written && against.show > 0 && (against.wanted > 0) != (t.rate > 0)) {
       int nx = int(lroundf(CX + turnPixels(against.wanted)));
-      int shift = t.rate > 0 ? nx - 12 - (rateX + rateWidth) : nx + 12 - rateX;
+      int shift = t.rate > 0 ? nx - dp(12) - (rateX + rateWidth) : nx + dp(12) - rateX;
       if (t.rate > 0 ? shift < 0 : shift > 0) rateX += shift, timeX += shift;
     }
     // Standard rate on each side: a gate from 2.5 to 3.5 degrees a second. Reaching it on the
@@ -1648,16 +1759,16 @@ void drawHeadingStrip(const Shown& s, const NavNow& n) {
       // Unlit, a faint groove under the bar's path; lit, a capsule of light around it.
       uint16_t groove = mix(dim, good, unsigned(lit * opaque));
       unsigned grooveAlpha = 12 + unsigned(lit * 20);
-      int cutL = timeX - 4, cutR = timeX + timeWidth + 4;
+      int cutL = timeX - dp(4), cutR = timeX + timeWidth + dp(4);
       if (timeWidth && cutL < r && cutR > l) {  // What is left either side, unless too short to read as the gate.
-        if (cutL - l >= 10) fill(l, 55, cutL - l, 2, groove, grooveAlpha);
-        if (r - cutR >= 10) fill(cutR, 55, r - cutR, 2, groove, grooveAlpha);
+        if (cutL - l >= dp(10)) fill(l, dp(55), cutL - l, 2, groove, grooveAlpha);
+        if (r - cutR >= dp(10)) fill(cutR, dp(55), r - cutR, 2, groove, grooveAlpha);
       } else
-        fill(l, 55, r - l, 2, groove, grooveAlpha);
+        fill(l, dp(55), r - l, 2, groove, grooveAlpha);
       if (lit > 0) {
         float bloom = .4f + .6f * expf(-float(frameNow - t.standardAt) / 380);
-        box(l - 7, 42, r - l + 14, 17, good, unsigned(lit * bloom * 7));
-        rounded(l, 47, r - l, 7, 3, good, unsigned(lit * (.12f + .7f * bloom) * opaque));
+        box(l - dp(7), dp(42), r - l + dp(14), dp(17), good, unsigned(lit * bloom * 7));
+        rounded(l, dp(47), r - l, dp(7), dp(3), good, unsigned(lit * (.12f + .7f * bloom) * opaque));
       }
     }
     // Turning away from the ground ahead, the selected heading is not where the director goes: its bug and
@@ -1669,8 +1780,8 @@ void drawHeadingStrip(const Shown& s, const NavNow& n) {
       float strength = guidance.presence * (1 - guidance.heading.lit);
       if (fabsf(err) > 3 && strength > 0) {
         int xe = int(lroundf(CX + fmaxf(-stripReach, fminf(stripReach, err)) * HPD)), d = xe > CX ? 1 : -1, length = abs(xe - CX);
-        for (int i = 0; i < length; i += 4)
-          fill(d > 0 ? CX + i : CX - i - 4, 45, 4, 2, ice, unsigned(strength * 18 * i / length));
+        for (int i = 0; i < length; i += dp(4))
+          fill(d > 0 ? CX + i : CX - i - dp(4), dp(45), dp(4), 2, ice, unsigned(strength * 18 * i / length));
       }
     }
     // The director's turn: a magenta notch on the trend's scale. Fly the trend bar's end into it.
@@ -1680,46 +1791,47 @@ void drawHeadingStrip(const Shown& s, const NavNow& n) {
       int x = int(lroundf(CX + turnPixels(asked.wanted)));
       unsigned a = unsigned(asked.show * opaque);
       uint16_t c = directorInk();
-      if (asked.met) rounded(x - 5, 45, 10, 11, 2, c, a * 17 / 32);
-      fill(x - 6, 44, 4, 2, c, a);
-      fill(x - 6, 44, 2, 13, c, a);
-      fill(x - 6, 55, 4, 2, c, a);
-      fill(x + 2, 44, 4, 2, c, a);
-      fill(x + 4, 44, 2, 13, c, a);
-      fill(x + 2, 55, 4, 2, c, a);
+      if (asked.met) rounded(x - dp(5), dp(45), dp(10), dp(11), 2, c, a * 17 / 32);
+      fill(x - dp(6), dp(44), dp(4), 2, c, a);
+      fill(x - dp(6), dp(44), 2, dp(13), c, a);
+      fill(x - dp(6), dp(55), dp(4), 2, c, a);
+      fill(x + 2, dp(44), dp(4), 2, c, a);
+      fill(x + dp(4), dp(44), 2, dp(13), c, a);
+      fill(x + 2, dp(55), dp(4), 2, c, a);
     }
     if (t.presence > 0) {
       float p = turnPixels(t.rate);
       int trend = int(lroundf(p));
       unsigned a = unsigned(t.presence * opaque);
       if (abs(trend) > 3) {
-        fill(trend > 0 ? CX : CX + trend, 49, abs(trend), 3, ink, a);
+        fill(trend > 0 ? CX : CX + trend, dp(49), abs(trend), dp(3), ink, a);
         if (fabsf(t.rate) > 12.2f) {  // Off the scale: the end becomes an arrowhead.
           float x = CX + p, d = p > 0 ? 1 : -1;
-          const float head[] = {x + 7 * d, 50.5f, x - 2 * d, 44.5f, x - 2 * d, 56.5f};
+          const float head[] = {x + dp(7) * d, dp(50.5f), x - 2 * d, dp(44.5f), x - 2 * d, dp(56.5f)};
           polygon(head, 3, ink, a);
         } else  // The end, a little taller, to be read against the lit gate.
-          fill(CX + trend - 1, 46, 3, 8, ink, a);
+          fill(CX + trend - 1, dp(46), dp(3), dp(8), ink, a);
       }
     }
     // The rate and the time, where they were worked out above.
     if (t.written) {
-      int end = textMid(k14, rateX, 51, rateText, ink);
-      textMid(b12, end + 2, 51, DEG "/s", dim);
+      if (wide) haloMid(flightFigures, rateX, dp(51), rateText, Left), haloMid(b12, rateX + textWidth(flightFigures, rateText) + 2, dp(51), DEG "/s", Left);
+      int end = textMid(flightFigures, rateX, dp(51), rateText, ink);
+      textMid(b12, end + 2, dp(51), DEG "/s", dim);
       float p = headingToGo.presence;
-      if (timeWidth) textMid(k14, timeX, 51, timeText, ice, Left, 0, unsigned(p * p * opaque));
+      if (timeWidth) textMid(flightFigures, timeX, dp(51), timeText, ice, Left, 0, unsigned(p * p * opaque));
     }
     // The track over the ground: the path marker's twin, small, on the scale where the aircraft is going, so the
     // gap between it and the pointer is the drift. Only against a magnetic heading, as the marker is drawn only
     // from 20 kt: against a heading that is not the compass's the gap would mean nothing. Its figure is the
     // TRK head at the strip's right end (drawTrackHead).
-    if (s.trk && s.headingMagnetic && !*s.hdgTag && s.gs && s.gsKt >= 20) {
+    if (s.trk && s.headingMagnetic && !*s.hdgTag && s.gs && s.underWay) {
       float drift = remainderf(s.track - trueHeadingOf(s), 360);
       if (fabsf(drift) <= stripReach) {
-        float x = CX + drift * HPD, y = 40;
-        unsigned a = fade(x, left, right, 92, opaque);
+        float x = CX + drift * HPD, y = dp(40.f);
+        unsigned a = fade(x, left, right, dp(92), opaque);
         // Drawn as the marker is (drawPathMarker), at half its size: a dark surround, then the line.
-        constexpr float ring = 3.6f, wing = 9, fin = 4;
+        constexpr float ring = dp(3.6f), wing = dp(9.f), fin = dp(4.f);
         for (int pass = 0; pass < 2; pass++) {
           float hw = pass ? .8f : 2.2f;
           uint16_t c = pass ? ink : night;
@@ -1745,32 +1857,32 @@ void drawHeadingStrip(const Shown& s, const NavNow& n) {
     }
     if (n.valid && isfinite(n.view)) stripBug(n.view, navInk);
   }
-  glassPanel(364, 2, 72, 25, 8, 26);
+  glassPanel(CX - dp(36), 2, dp(72), dp(25), dp(8), 26);
   if (!s.hdg) {
-    textMid(k19, CX, 14, DASH " " DASH " " DASH, booting ? faint : amber, Centre);
+    textMid(k19, CX, dp(14), DASH " " DASH " " DASH, booting ? faint : amber, Centre);
     return;
   }
   // Held, as the tapes' boxes are (heldEdge): edged in green, and the pointer under it green.
   float held = targetsHeld.lit[HeldCue::Heading];
   if (held > .01f) {
-    rounded(364, 2, 72, 25, 8, good, unsigned(held * 26), 1);
-    rounded(365, 3, 70, 23, 7, good, unsigned(held * 12), 1);
+    rounded(CX - dp(36), 2, dp(72), dp(25), dp(8), good, unsigned(held * 26), 1);
+    rounded(CX - dp(35), dp(3), dp(70), dp(23), dp(7), good, unsigned(held * 12), 1);
   }
   {
     float settle = targetsHeld.settling(HeldCue::Heading, frameNow), bloom = targetsHeld.bloom(frameNow);
     float ring = fmaxf(settle * .75f, bloom);
     if (ring >= .03f)
       for (int k = 1; k <= (bloom > settle * .75f ? 3 : 2); k++)
-        rounded(364 - 2 * k, 2 - 2 * k, 72 + 4 * k, 25 + 4 * k, 8 + 2 * k, good, unsigned(ring * (k == 1 ? 22 : k == 2 ? 11 : 5)), 1);
+        rounded(CX - dp(36) - 2 * k, 2 - 2 * k, dp(72) + dp(4) * k, dp(25) + dp(4) * k, dp(8) + 2 * k, good, unsigned(ring * (k == 1 ? 22 : k == 2 ? 11 : 5)), 1);
   }
   const char* value = fmt("%03d" DEG, s.legend >= 0 ? s.legend : 0);
   if (*s.hdgTag) {
-    int width = textWidth(k19, value) + 5 + textWidth(b12, s.hdgTag, 1);
-    int end = textMid(k19, CX - width / 2, 14, value, ink);
-    text(b12, end + 5, 19, s.hdgTag, amber, Left, 1);
+    int width = textWidth(k19, value) + dp(5) + textWidth(b12, s.hdgTag, 1);
+    int end = textMid(k19, CX - width / 2, dp(14), value, ink);
+    text(b12, end + dp(5), dp(19), s.hdgTag, amber, Left, 1);
   } else
-    textMid(k19, CX + 2, 14, value, ink, Centre);
-  const float pointer[] = {395.5f, 27, 404.5f, 27, 400, 32};
+    textMid(k19, CX + 2, dp(14), value, ink, Centre);
+  const float pointer[] = {CX - dp(4.5f), dp(27), CX + dp(4.5f), dp(27), CX, dp(32)};
   polygon(pointer, 3, mix(ink, good, unsigned(held * opaque)));
 }
 
@@ -1873,10 +1985,10 @@ inline void heldHeads(float lit[3]) {
 }
 // The heads: one row across the top, one height, one baseline. A label at the left, what is set at the right.
 // The head of a target just set glows a moment.
-constexpr int headBase = 27;
+constexpr int headBase = dp(27);
 // A value never runs into its label: with less than headGap between them it steps down a size, and then
 // leaves out its thousands' comma (PATH over 13,500, ALT over 28,800). The widest real values fit so.
-constexpr int headInset = 8, headGap = 8;
+constexpr int headInset = dp(8), headGap = dp(8);
 struct HeadFit {
   const Font* font;
   const char* value;
@@ -1884,7 +1996,8 @@ struct HeadFit {
 inline HeadFit headFit(int room, const char* value) {
   if (textWidth(k17, value) + headGap <= room) return {&k17, value};
   if (textWidth(k14, value) + headGap <= room || !strchr(value, ',')) return {&k14, value};
-  static char bare[16];
+  static char bares[2][16];
+  char (&bare)[16] = bares[drawer];
   int n = 0;
   for (const char* c = value; *c && n < int(sizeof(bare)) - 1; c++)
     if (*c != ',') bare[n++] = *c;
@@ -1894,30 +2007,35 @@ inline HeadFit headFit(int room, const char* value) {
 // All three held, the three labels turn green with their values: linked, one row. Their moment blooms on them
 // as on the boxes.
 void drawHead(int left, int right, const HeadWords& h, DirectorEditor id) {
-  if (!rowsVisible(10, 34)) return;
+  if (!rowsVisible(dp(10), dp(34))) return;
   float flash = editor.flash == id && editor.flashAt ? expf(-float(frameNow - editor.flashAt) / 500) : 0;
-  if (flash > .03f) box(left - 6, 11, right - left + 12, 21, ice, unsigned(flash * 7));
+  if (flash > .03f) box(left - dp(6), dp(11), right - left + dp(12), dp(21), ice, unsigned(flash * 7));
   float bloom = targetsHeld.bloom(frameNow);
-  if (bloom > .03f) box(left - 6, 11, right - left + 12, 21, good, unsigned(bloom * 6));
+  if (bloom > .03f) box(left - dp(6), dp(11), right - left + dp(12), dp(21), good, unsigned(bloom * 6));
   bool linkable = h.labelTint.tone == phonewire::Tone::Dim && h.valueTint.tone == phonewire::Tone::Reaching;
-  int end = label(left, headBase, h.label, linkable ? mix(h.labelTint, good, unsigned(targetsHeld.linked * opaque)) : uint16_t(h.labelTint));
+  // The heading's is on the strip, the other two on their sheets.
+  auto words = [&](const Font& f, int x, int y, const char* s, uint16_t c, Align align, float tracking = 0) {
+    return id == HeadingEditor ? stripWords(f, x, y, s, c, align, tracking) : text(f, x, y, s, c, align, tracking);
+  };
+  int end = words(b12, left, headBase, h.label,
+                  linkable ? mix(h.labelTint, good, unsigned(targetsHeld.linked * opaque)) : uint16_t(h.labelTint), Left, 1.3f);
   if (*h.value) {
     HeadFit fit = headFit(right - end, h.value);
-    text(*fit.font, right, headBase + 1, fit.value, h.valueTint, Right);
+    words(*fit.font, right, headBase + 1, fit.value, h.valueTint, Right);
   } else
-    text(k17, right, headBase + 1, DASH " " DASH " " DASH, faint, Right);
+    words(k17, right, headBase + 1, DASH " " DASH " " DASH, faint, Right);
 }
 void drawSpeedHead() {
-  if (powerOn.running) return;
+  if (powerOn.running || !rowsVisible(dp(10), dp(34))) return;
   drawHead(speedSheet.x + headInset, speedSheet.x + speedSheet.w - headInset, speedHead(), SpeedEditor);
 }
 void drawAltitudeHead() {
-  if (powerOn.running) return;
+  if (powerOn.running || !rowsVisible(dp(10), dp(34))) return;
   bool gliding;
   drawHead(altitudeSheet.x + headInset, altitudeSheet.x + altitudeSheet.w - headInset, altitudeHead(gliding), AltitudeEditor);
 }
 void drawHeadingHead() {
-  if (powerOn.running) return;
+  if (powerOn.running || !rowsVisible(dp(10), dp(34))) return;
   drawHead(stripLeft + headInset, stripLeft + headW - headInset, headingHead(), HeadingEditor);
 }
 // The track over the ground, at the heading strip's right end, the HDG head's twin: what the heading sets
@@ -1927,6 +2045,7 @@ void drawHeadingHead() {
 // short antenna off the body. About 11 pixels across at `size` 1. Filled, so it reads at that size.
 void satelliteGlyph(float cx, float cy, uint16_t c, unsigned a = opaque, float size = 1) {
   constexpr float r = 0.70710678f;
+  size = dp(size);
   const float ux = r * size, uy = -r * size, vx = r * size, vy = r * size;  // Along the panels; across them.
   auto quad = [&](float u0, float u1, float v0, float v1) {
     const float xy[] = {cx + u0 * ux + v0 * vx, cy + u0 * uy + v0 * vy, cx + u1 * ux + v0 * vx, cy + u1 * uy + v0 * vy,
@@ -1951,17 +2070,17 @@ inline HeadWords trackHead() {
 }
 inline bool trackHeadShown(const Shown& s) { return !powerOn.running && !(s.hdg && !strcmp(s.hdgTag, "GPS")); }
 void drawTrackHead(const Shown& s) {
-  if (!trackHeadShown(s) || !rowsVisible(10, 34)) return;
+  if (!trackHeadShown(s) || !rowsVisible(dp(10), dp(34))) return;
   const HeadWords h = trackHead();
   int left = stripRight - headW + headInset, right = stripRight - headInset;
   // A satellite before TRK: the track is the GPS's, where the heading beside it is the compass's.
-  satelliteGlyph(left + 5, headBase - 5, h.labelTint, opaque, .85f);
-  int end = label(left + 13, headBase, h.label, h.labelTint);
+  satelliteGlyph(left + dp(5), headBase - dp(5), h.labelTint, opaque, .85f);
+  int end = stripWords(b12, left + dp(13), headBase, h.label, h.labelTint, Left, 1.3f);
   if (*h.value) {
     HeadFit fit = headFit(right - end, h.value);
-    text(*fit.font, right, headBase + 1, fit.value, h.valueTint, Right);
+    stripWords(*fit.font, right, headBase + 1, fit.value, h.valueTint, Right);
   } else
-    text(k17, right, headBase + 1, DASH " " DASH " " DASH, faint, Right);
+    stripWords(k17, right, headBase + 1, DASH " " DASH " " DASH, faint, Right);
 }
 // The sheets. A tap on a target's head, reading or scale opens its sheet: a ribbon to drag, − and + to step
 // (held, they run), picks that each say what they will set, and Clear, which unsets the target. Opened for a
@@ -1976,21 +2095,30 @@ void drawTrackHead(const Shown& s) {
 //   faint, so whether there is anything to clear is never a question of shades.
 // Ice is the target (the ribbon's window, the climb's chosen way), gold is the aircraft now (the ribbon's mark,
 // and the picks that take what it is doing), magenta is navigation.
-constexpr int sheetKeyH = 34, sheetPad = 8;
-constexpr int columnSheetW = 240, columnSheetY = 62, ribbonColumnW = 76;
+// On the 7-inch glass every key of a sheet is 56 pixels (8.5 mm) or more each way. The altitude's six picks lie there
+// two to a row, up over level over down, so its sheet is no taller than the speed's.
+constexpr int sheetKeyH = wide ? 60 : 34, sheetPad = dp(8), sheetStepH = wide ? 56 : sheetKeyH - 2;
+// On the 7-inch glass a column's sheet, and the altimeter's card, stop short of the aircraft symbol's wing tip: they stand
+// 2 pixels off their tape, with slimmer margins, and both wings stay whole while a target is set.
+constexpr int columnSheetW = wide ? 282 : 240, columnSheetY = dp(62), ribbonColumnW = wide ? 90 : 76;
+constexpr int columnSheetGap = wide ? 2 : glassEdge, columnPad = wide ? 6 : sheetPad;
+static_assert(!wide || (altitudeSheet.x - columnSheetGap - columnSheetW > CX + wingOut &&
+                        speedSheet.x + speedSheet.w + columnSheetGap + columnSheetW < CX - wingOut),
+              "a sheet by a tape covers the end of a wing");
 constexpr int columnPickRows = 6;               // Six picks a column at most (pickCapacity).
 // The altitude's climb or descent: its caption, the mode (VS or FLC), and the mode's own row under it.
-constexpr int climbCaptionH = 22, climbModeH = 32, climbValueH = 38;
+constexpr int climbCaptionH = dp(22), climbModeH = wide ? 60 : 32, climbValueH = wide ? 60 : 38;
+constexpr int climbPickRows = wide ? 3 : columnPickRows, climbPickH = wide ? 68 : sheetKeyH;
 inline int columnSheetH(DirectorEditor id) {
-  return id == SpeedEditor ? 2 * sheetPad + (columnPickRows + 1) * sheetKeyH
-                           : 2 * sheetPad + columnPickRows * sheetKeyH + climbCaptionH + climbModeH + 6 + climbValueH;
+  return id == SpeedEditor ? 2 * sheetPad + (wide ? columnPickRows : columnPickRows + 1) * sheetKeyH
+                           : 2 * sheetPad + climbPickRows * climbPickH + climbCaptionH + climbModeH + dp(6) + climbValueH;
 }
 inline int columnSheetX(DirectorEditor id) {
-  return id == SpeedEditor ? speedSheet.x + speedSheet.w + 8 : altitudeSheet.x - 8 - columnSheetW;
+  return id == SpeedEditor ? speedSheet.x + speedSheet.w + columnSheetGap : altitudeSheet.x - columnSheetGap - columnSheetW;
 }
 // The sheet's glass: dark, a hairline round it.
 inline void sheetGlass(int x, int y, int w, int h, unsigned alpha) {
-  box(x, y, w, h, rgb(0x060B12), alpha * 29 / 32);
+  box(x, y, w, h, rgb(0x060B12), wide ? alpha : alpha * 29 / 32);
   box(x, y, w, h, white, alpha * 3 / 32, 1);
 }
 // A step key, − or +: solid, its edge the brightest on the sheet. Held, it runs.
@@ -2017,7 +2145,7 @@ inline void clearKey(int x, int y, int w, int h, bool usable, unsigned alpha, bo
 }
 // The gold mark of the aircraft now, pointing at what follows it: the ribbon's, small.
 inline void nowMark(int x, int y, unsigned alpha) {
-  const float mark[] = {float(x), y - 4.f, float(x), y + 4.f, x + 6.f, float(y)};
+  const float mark[] = {float(x), y - dp(4.f), float(x), y + dp(4.f), x + dp(6.f), float(y)};
   polygon(mark, 3, gold, alpha * 29 / 32);
 }
 // A list of picks on one ground: the column's rows, what each does at the left and its figure at the right.
@@ -2032,13 +2160,13 @@ void pickRows(const Pick* picks, int count, int x, int y, int w, int rowH, unsig
     int ry = y + i * rowH, mid = ry + rowH / 2;
     if (rows && rowsVisible(ry, ry + rowH)) {
       if (i) span(x + 1, x + w - 1, ry, white, alpha * 3 / 32);
-      int nx = x + 10;
+      int nx = x + dp(10);
       if (p.now) {
-        nowMark(x + 8, mid, alpha);
-        nx += 10;
+        nowMark(x + dp(8), mid, alpha);
+        nx += dp(10);
       }
       textMid(b15s, nx, mid, p.name, p.tone == ink ? dim : p.tone, Left, 0, alpha);
-      if (*p.figure) textMid(k17, x + w - 10, mid, p.figure, p.tone, Right, 0, alpha);
+      if (*p.figure) textMid(k17, x + w - dp(10), mid, p.figure, p.tone, Right, 0, alpha);
     }
     if (live) target(x, ry, w, rowH, DirectorPick, i);
   }
@@ -2056,14 +2184,38 @@ void pickCells(const Pick* picks, int count, int x, int y, int w, int h, unsigne
     if (rows && rowsVisible(y, y + h)) {
       if (i) fill(cx, y + 1, 1, h - 2, white, alpha * 3 / 32);
       if (*p.figure) {
-        int nameW = textWidth(b13, p.name), left = mid - (nameW + (p.now ? 10 : 0)) / 2;
-        if (p.now) nowMark(left, y + 14, alpha);
-        textMid(b13, left + (p.now ? 10 : 0), y + 14, p.name, p.tone == ink ? dim : p.tone, Left, 0, alpha);
-        textMid(k17, mid, y + h - 14, p.figure, p.tone, Centre, 0, alpha);
+        int nameW = textWidth(b13, p.name), left = mid - (nameW + (p.now ? dp(10) : 0)) / 2;
+        if (p.now) nowMark(left, y + dp(14), alpha);
+        textMid(b13, left + (p.now ? dp(10) : 0), y + dp(14), p.name, p.tone == ink ? dim : p.tone, Left, 0, alpha);
+        textMid(k17, mid, y + h - dp(14), p.figure, p.tone, Centre, 0, alpha);
       } else
         textMid(b15s, mid, y + h / 2, p.name, p.tone, Centre, 0, alpha);
     }
     if (live) target(cx, y, cw, h, DirectorPick, i);
+  }
+}
+// The altitude's picks on the 7-inch glass, two to a row: up over level over down, the thousands outward. Each has its
+// name over the figure it sets, as the heading's have.
+void pickPairs(const Pick* picks, int count, int x, int y, int w, int rowH, unsigned alpha, bool rows, bool live) {
+  constexpr int pairs = 3;
+  if (rows && rowsVisible(y, y + pairs * rowH)) {
+    box(x, y, w, pairs * rowH, cardFill, alpha);
+    box(x, y, w, pairs * rowH, white, alpha * 3 / 32, 1);
+    fill(x + w / 2, y + 1, 1, pairs * rowH - 2, white, alpha * 3 / 32);
+    for (int i = 1; i < pairs; i++) span(x + 1, x + w - 1, y + i * rowH, white, alpha * 3 / 32);
+  }
+  for (int i = 0; i < count; i++) {
+    const Pick& p = picks[i];
+    int row = p.kind == PickUp500 || p.kind == PickUp1000 ? 0 : p.kind == PickLevel || p.kind == PickVfr ? 1 : 2;
+    int column = p.kind == PickUp1000 || p.kind == PickDown1000 || p.kind == PickVfr;
+    int cx = x + column * (w / 2), cw = column ? w - w / 2 : w / 2, ry = y + row * rowH, mid = cx + cw / 2;
+    if (rows && rowsVisible(ry, ry + rowH)) {
+      int nameW = textWidth(b13s, p.name), left = mid - (nameW + (p.now ? dp(10) : 0)) / 2, nameY = ry + rowH / 2 - dp(11);
+      if (p.now) nowMark(left, nameY, alpha);
+      textMid(b13s, left + (p.now ? dp(10) : 0), nameY, p.name, dim, Left, 0, alpha);
+      textMid(k19, mid, ry + rowH / 2 + dp(9), p.figure, p.tone, Centre, 0, alpha);
+    }
+    if (live) target(cx, ry, cw, rowH, DirectorPick, i);
   }
 }
 // The value in the ribbon's window: ice once set, dim while it only shows where the aircraft is.
@@ -2072,48 +2224,52 @@ inline void readout(int cx, int cy, int w, int h, const char* value, bool set, u
   box(cx - w / 2, cy - h / 2, w, h, set ? ice : white, set ? alpha / 2 : alpha * 4 / 32, 1);
   textMid(k22, cx, cy, value, set ? ice : dim, Centre, 0, alpha);
 }
-constexpr int headingSheetY = 60;
+// On the 7-inch glass it stands on the ground under the horizon, over the bar, so that the roll scale and its pointer
+// stay in sight as a turn begins, and the hand on it covers the ground; an alert stands over it (alertTop). On the 5-inch it hangs from the strip.
+constexpr int headingSheetH = wide ? 136 : 102, headingSheetY = wide ? barSheetY - shelfGap + 1 - headingSheetH : 60;
+inline bool headingSheetOpen() { return wide && editor.slide > 0 && editor.shown == HeadingEditor; }
 void drawHeadingSheet(const Shown& s, float a, bool live) {
   unsigned alpha = unsigned(a * opaque);
-  constexpr int x = telemetrySheet.x, w = telemetrySheet.w, rh = 40, ph = 46, h = sheetPad + rh + sheetPad + ph + sheetPad;
+  constexpr int x = telemetrySheet.x, w = telemetrySheet.w, rh = wide ? 56 : 40, ph = wide ? 56 : 46, gap = 8, h = gap + rh + gap + ph + gap;
+  static_assert(!wide || h == headingSheetH, "what gives way to the sheet goes by its height");
   // Under the heading strip it sets, as the altitude's and the speed's stand against their tapes: it slides
-  // down out of the strip.
-  int y = headingSheetY - int((1 - a) * 16);
+  // down out of the strip. On the 7-inch glass, up from the bar.
+  int y = headingSheetY - int((1 - a) * dp(16)) * (wide ? -1 : 1);
   bool rows = rowsVisible(y, y + h);
   if (rows) sheetGlass(x, y, w, h, alpha);
-  constexpr int keyW = 64, clearW = 80;
-  int ry = y + sheetPad;
+  constexpr int keyW = dp(64), clearW = dp(80);
+  int ry = y + gap;
   bool set = director.lateral == FlightDirector::Heading;
   stepKey(x + sheetPad, ry, keyW, rh, false, alpha, rows, live);
-  stepKey(x + w - sheetPad - clearW - 6 - keyW, ry, keyW, rh, true, alpha, rows, live);
+  stepKey(x + w - sheetPad - clearW - dp(6) - keyW, ry, keyW, rh, true, alpha, rows, live);
   clearKey(x + w - sheetPad - clearW, ry, clearW, rh, director.lateralSet(), alpha, rows, live);
   // The ribbon: the scale slides under the value. The gold mark is where the aircraft is now.
-  int rx = x + sheetPad + keyW + 6, rw = w - 2 * sheetPad - 2 * keyW - clearW - 18, mid = rx + rw / 2;
-  float unit = 3, value = headingBase();
+  int rx = x + sheetPad + keyW + dp(6), rw = w - 2 * sheetPad - 2 * keyW - clearW - dp(18), mid = rx + rw / 2;
+  float unit = dp(3.f), value = headingBase();
   if (rows) {
     Clip ribbon(rx, ry, rw, rh);
     box(rx, ry, rw, rh, cardFill, alpha);
     float span = rw / 2 / unit;
     for (int t = int(ceilf((value - span) / 5)) * 5; t <= value + span; t += 5) {
       float tx = mid + (t - value) * unit;
-      float edge = fminf(tx - rx, rx + rw - tx), fadeOut = fmaxf(0, fminf(1, edge / 50));
+      float edge = fminf(tx - rx, rx + rw - tx), fadeOut = fmaxf(0, fminf(1, edge / dp(50)));
       bool big = ((t % 10) + 10) % 10 == 0;
       unsigned ta = unsigned(fadeOut * alpha);
-      tickV(tx, ry + rh - (big ? 10 : 6), big ? 10 : 6, ink, ta / 2);
-      if (((t % 30) + 30) % 30 == 0 && fabsf(tx - mid) > 50)  // Every 30 degrees: closer, they crowd.
-        text(b12, int(lroundf(tx)), ry + 19, heading3(float(t)), dim, Centre, 0, ta);
+      tickV(tx, ry + rh - (big ? dp(10) : dp(6)), big ? dp(10) : dp(6), ink, ta / 2);
+      if (((t % 30) + 30) % 30 == 0 && fabsf(tx - mid) > dp(50))  // Every 30 degrees: closer, they crowd.
+        text(b12, int(lroundf(tx)), ry + dp(19), heading3(float(t)), dim, Centre, 0, ta);
     }
     if (s.hdg) {
       float nx = mid + remainderf(s.heading - value, 360) * unit;
-      const float mark[] = {nx - 5, float(ry + rh), nx + 5, float(ry + rh), nx, float(ry + rh - 7)};
+      const float mark[] = {nx - dp(5), float(ry + rh), nx + dp(5), float(ry + rh), nx, float(ry + rh - dp(7))};
       polygon(mark, 3, gold, alpha * 29 / 32);
     }
-    readout(mid, ry + rh / 2, textWidth(k22, "888" DEG) + 24, rh - 6, fmt("%03d" DEG, int(lroundf(value)) % 360), set, alpha);
+    readout(mid, ry + rh / 2, textWidth(k22, "888" DEG) + dp(24), rh - dp(6), fmt("%03d" DEG, int(lroundf(value)) % 360), set, alpha);
   }
   if (live) target(rx, ry, rw, rh, DirectorRibbon);
   Pick picks[pickCapacity];
   int count = directorPicks(HeadingEditor, picks);
-  pickCells(picks, count, x + sheetPad, ry + rh + sheetPad, w - 2 * sheetPad, ph, alpha, rows, live);
+  pickCells(picks, count, x + sheetPad, ry + rh + gap, w - 2 * sheetPad, ph, alpha, rows, live);
 }
 // How the altitude is reached, in figures: FLC's speed, the one it will hold now (the speed selected, else the
 // profile's climb or descent speed, by which way the altitude set is), or a rate.
@@ -2129,21 +2285,21 @@ void drawColumnSheet(const Shown& s, DirectorEditor id, float a, bool live) {
   bool speed = id == SpeedEditor;
   unsigned alpha = unsigned(a * opaque);
   const int y = columnSheetY, w = columnSheetW, h = columnSheetH(id);
-  int x = columnSheetX(id) + int((1 - a) * 12) * (speed ? -1 : 1);  // Out of its column.
+  int x = columnSheetX(id) + int((1 - a) * dp(12)) * (speed ? -1 : 1);  // Out of its column.
   bool rows = rowsVisible(y, y + h);
   if (rows) sheetGlass(x, y, w, h, alpha);
-  int rx = speed ? x + sheetPad : x + w - sheetPad - ribbonColumnW;  // The ribbon's column, by its tape.
-  int px = speed ? rx + ribbonColumnW + sheetPad : x + sheetPad, pw = w - 3 * sheetPad - ribbonColumnW;
+  int rx = speed ? x + columnPad : x + w - columnPad - ribbonColumnW;  // The ribbon's column, by its tape.
+  int px = speed ? rx + ribbonColumnW + columnPad : x + columnPad, pw = w - 3 * columnPad - ribbonColumnW;
   int top = y + sheetPad, foot = y + h - sheetPad;
   bool set = speed ? director.speedSet() : director.verticalSet();
-  constexpr int stepH = sheetKeyH - 2;
+  constexpr int stepH = sheetStepH;
   stepKey(rx, top, ribbonColumnW, stepH, true, alpha, rows, live);
   clearKey(rx, foot - stepH, ribbonColumnW, stepH, set, alpha, rows, live);
-  stepKey(rx, foot - stepH - 6 - stepH, ribbonColumnW, stepH, false, alpha, rows, live);
+  stepKey(rx, foot - stepH - dp(6) - stepH, ribbonColumnW, stepH, false, alpha, rows, live);
   // The ribbon, as the tape runs: higher at the top. The scale slides under the value; the gold mark is
   // where the aircraft is now.
-  int ry = top + stepH + 6, rh = foot - stepH - 6 - stepH - 6 - ry, mid = ry + rh / 2, cx = rx + ribbonColumnW / 2;
-  float unit = speed ? 3 : .3f, value = speed ? speedBase() : altitudeBase();
+  int ry = top + stepH + dp(6), rh = foot - stepH - dp(6) - stepH - dp(6) - ry, mid = ry + rh / 2, cx = rx + ribbonColumnW / 2;
+  float unit = speed ? tapeKt : tapeFt, value = speed ? speedBase() : altitudeBase();
   float now = speed ? (s.ias ? s.iasShownKt : NAN) : (s.alt ? s.altFt : NAN);
   if (rows && rowsVisible(ry, ry + rh)) {
     Clip ribbon(rx, ry, ribbonColumnW, rh);
@@ -2154,35 +2310,38 @@ void drawColumnSheet(const Shown& s, DirectorEditor id, float a, bool live) {
     int edge = speed ? rx + ribbonColumnW : rx;
     for (int t = int(ceilf((value - span) / step)) * step; t <= value + span; t += step) {
       float ty = mid - (t - value) * unit;
-      float margin = fminf(ty - ry, ry + rh - ty), fadeOut = fmaxf(0, fminf(1, margin / 40));
+      float margin = fminf(ty - ry, ry + rh - ty), fadeOut = fmaxf(0, fminf(1, margin / dp(40)));
       bool big = ((t % major) + major) % major == 0;
       unsigned ta = unsigned(fadeOut * alpha);
-      int len = big ? 10 : 6;
+      int len = big ? dp(10) : dp(6);
       tickH(speed ? edge - len : edge, len, ty, ink, ta / 2);
-      if (big && fabsf(ty - mid) > 21 && t >= 0)
-        textMid(b12, speed ? edge - 14 : edge + 14, int(lroundf(ty)), fmt("%d", t), dim, speed ? Right : Left, 0, ta);
+      if (big && fabsf(ty - mid) > dp(21) && t >= 0)
+        textMid(b12, speed ? edge - dp(14) : edge + dp(14), int(lroundf(ty)), fmt("%d", t), dim, speed ? Right : Left, 0, ta);
     }
     if (isfinite(now)) {
-      float ny = fmaxf(ry + 6, fminf(ry + rh - 6, mid - (now - value) * unit));
-      const float mark[] = {float(edge), ny - 5, float(edge), ny + 5, edge + (speed ? -7.f : 7.f), ny};
+      float ny = fmaxf(ry + dp(6), fminf(ry + rh - dp(6), mid - (now - value) * unit));
+      const float mark[] = {float(edge), ny - dp(5), float(edge), ny + dp(5), edge + (speed ? -dp(7.f) : dp(7.f)), ny};
       polygon(mark, 3, gold, alpha * 29 / 32);
     }
     const char* shownValue = speed ? fmt("%ld", lroundf(value)) : thousands(long(value));
-    readout(cx, mid, ribbonColumnW - 8, 30, shownValue, set, alpha);
+    readout(cx, mid, ribbonColumnW - (wide ? 4 : 8), dp(30), shownValue, set, alpha);
   }
   if (live) target(rx, ry, ribbonColumnW, rh, DirectorRibbon);
   // The picks: the speed's fill their column; the altitude's leave its foot to the climb.
   Pick picks[pickCapacity];
   int count = directorPicks(id, picks);
-  int listH = speed ? foot - top : columnPickRows * sheetKeyH;
-  pickRows(picks, count, px, top, pw, count ? (speed ? listH / count : sheetKeyH) : 0, alpha, rows, live);
+  int listH = speed ? foot - top : climbPickRows * climbPickH;
+  if (wide && !speed)
+    pickPairs(picks, count, px, top, pw, climbPickH, alpha, rows, live);
+  else
+    pickRows(picks, count, px, top, pw, count ? (speed ? listH / count : sheetKeyH) : 0, alpha, rows, live);
   if (speed) return;
   // How it climbs or descends, as the pilot knows it: the mode first, VS (a vertical speed) or FLC (flight
   // level change, holding a speed), the chosen one in ice; under it that mode's one setting. VS: the rate, − and +
   // stepping through the rates. FLC: the speed it holds now, set on the speed's sheet.
   int cy = top + listH;
-  if (rows && rowsVisible(cy, cy + climbCaptionH)) text(b12, px + 1, cy + 16, "CLIMB / DESCENT", faint, Left, 1.3f, alpha);
-  int my = cy + climbCaptionH, vy = my + climbModeH + 6;
+  if (rows && rowsVisible(cy, cy + climbCaptionH)) text(b12, px + 1, cy + dp(16), "CLIMB / DESCENT", faint, Left, 1.3f, alpha);
+  int my = cy + climbCaptionH, vy = my + climbModeH + dp(6);
   bool flc = director.levelChange;
   for (int i = 0; i < 2; i++) {
     bool isFlc = i == 1, chosen = isFlc == flc, usable = !isFlc || s.ias;
@@ -2190,7 +2349,7 @@ void drawColumnSheet(const Shown& s, DirectorEditor id, float a, bool live) {
     if (rows && rowsVisible(my, my + climbModeH)) {
       box(bx, my, bw + 1 - i, climbModeH, chosen ? rgb(0x16303F) : keyFill, alpha);
       box(bx, my, bw + 1 - i, climbModeH, chosen ? ice : white, chosen ? alpha / 2 : alpha * 4 / 32, 1);
-      textMid(k14, bx + bw / 2, my + climbModeH / 2, isFlc ? "FLC" : "VS", !usable ? faint : chosen ? ice : ink, Centre, 0, alpha);
+      textMid(clockFigures, bx + bw / 2, my + climbModeH / 2, isFlc ? "FLC" : "VS", !usable ? faint : chosen ? ice : ink, Centre, 0, alpha);
     }
     // VS keeps the rate there is; FLC is choice 0.
     if (live && usable && !chosen) target(bx, my, bw, climbModeH, DirectorRateSet, isFlc ? 0 : rateChoice(director.selectedRate));
@@ -2205,7 +2364,7 @@ void drawColumnSheet(const Shown& s, DirectorEditor id, float a, bool live) {
     return;
   }
   // VS: − the rate +. The ends of the rates leave their key faint and untouchable.
-  constexpr int stepW = 38;
+  constexpr int stepW = wide ? 60 : 38;
   int down = rateChoice(director.selectedRate, -1), up = rateChoice(director.selectedRate, 1);
   for (int i = 0; i < 2; i++) {
     int choice = i ? up : down, bx = i ? px + pw - stepW : px;
@@ -2218,8 +2377,8 @@ void drawColumnSheet(const Shown& s, DirectorEditor id, float a, bool live) {
   }
   if (rows && rowsVisible(vy, vy + climbValueH)) {
     int mid = px + pw / 2;
-    textMid(k17, mid, vy + 14, thousands(director.selectedRate), ink, Centre, 0, alpha);
-    textMid(b12, mid, vy + climbValueH - 9, "FPM", dim, Centre, .6f, alpha);
+    textMid(k17, mid, vy + dp(14), thousands(director.selectedRate), ink, Centre, 0, alpha);
+    textMid(b12, mid, vy + climbValueH - dp(9), "FPM", dim, Centre, .6f, alpha);
   }
 }
 void drawDirectorEditor(const Shown& s) {
@@ -2236,14 +2395,18 @@ void drawDirectorEditor(const Shown& s) {
 // A value with its small unit, in the shelf cards.
 inline void reading(int x, int y, const char* value, const char* unit, uint16_t c, const Font& font = k22) {
   int end = text(font, x, y, value, c);
-  if (*unit) text(b12, end + 4, y, unit, dim, Left, 1);
+  if (*unit) text(b12, end + dp(4), y, unit, dim, Left, 1);
 }
 // One quiet line of figures for checking the sensors against the picture, at the foot of the outside view.
 // Each figure has a fixed width, so the line holds still while the digits change.
 int gpsChipLeft(const Shown& s);  // Below: where the GPS chip begins.
+int trafficChipRight(const Shown& s);  // TrafficView.h: where what stands beside the traffic chip may begin.
+void drawTrafficChip(const Shown& s);
 void drawDataLine(const Shown& s) {
-  constexpr int mid = 391, half = 10, nameGap = 5, between = 7;
+  constexpr int mid = outsideAirSheet.y + outsideAirSheet.h / 2 + 2, half = dp(10), nameGap = dp(5), between = dp(7);
   if (!rowsVisible(mid - half, mid + half)) return;
+  // Between the traffic chip and the GPS chip, which share its row. Before the figures: they are all in fmt's buffers.
+  int from = trafficChipRight(s), room = gpsChipLeft(s) - dp(8) - from;
   struct Item {
     const char* name;
     const char* value;
@@ -2271,12 +2434,10 @@ void drawDataLine(const Shown& s) {
       total += textWidth(b12, items[i].name, 1.3f) + nameGap + textWidth(b12, items[i].widest, .4f) + (i ? 2 * between + 2 : 0);
     return total;
   };
-  // Left of the GPS chip, which shares its row.
-  int room = gpsChipLeft(s) - 8 - telemetrySheet.x;
-  while (count > 1 && widthOf(count) > room - 32) count--;
-  int width = widthOf(count), x = telemetrySheet.x + (room - width) / 2;
+  while (count > 1 && widthOf(count) > room - dp(32)) count--;
+  int width = widthOf(count), x = from + (room - width) / 2;
   // Just enough shade to read against a bright sky.
-  box(x - 14, mid - half, width + 28, 2 * half, night, 10);
+  box(x - dp(14), mid - half, width + dp(28), 2 * half, night, 10);
   for (int i = 0; i < count; i++) {
     if (i) {
       fill(x + between, mid - 1, 2, 2, faint);
@@ -2305,8 +2466,8 @@ void drawOutsideAir() {
   const Sheet& c = outsideAirSheet;
   sheet(c);
   float celsius = outsideAirShown();
-  int mid = c.y + c.h / 2, right = c.x + c.w - 12;
-  textMid(b12, c.x + 12, mid + 1, "OAT", dim, Left, 1.3f);
+  int mid = c.y + c.h / 2, right = c.x + c.w - dp(12);
+  textMid(b12, c.x + dp(12), mid + 1, "OAT", dim, Left, 1.3f);
   if (!isfinite(celsius)) {
     textMid(k17, right, mid, DASH " " DASH, faint, Right);
     return;
@@ -2314,7 +2475,7 @@ void drawOutsideAir() {
   long whole = steadyFigure(outsideAirKept, celsius, 1);
   int unitW = textWidth(b13, DEG "C");
   textMid(b13, right, mid + 1, DEG "C", dim, Right);
-  textMid(k17, right - unitW - 3, mid, fmt("%s%ld", whole < 0 ? MINUS : "", labs(whole)), airTempStandIn ? amber : ink, Right);
+  textMid(k17, right - unitW - dp(3), mid, fmt("%s%ld", whole < 0 ? MINUS : "", labs(whole)), airTempStandIn ? amber : ink, Right);
 }
 void drawShelf(const Shown& s) {
   if (powerOn.bar <= 0) return;
@@ -2326,7 +2487,7 @@ void drawShelf(const Shown& s) {
     sheet(heightSheet);
     if (unsigned lit = glow(heightArrival, frameNow))
       box(heightSheet.x, heightSheet.y, heightSheet.w, heightSheet.h, ice, lit, 1);
-    label(708, 368, "AGL");
+    label(heightSheet.x + dp(12), heightSheet.y + dp(16), "AGL");
     bool laser = s.heightSource == HeightSource::Laser, gps = s.heightSource == HeightSource::Gps;
     const char* word = s.agl.tiltLimited ? "TILT LIM" : s.aglWord;
     // The source name is also its status lamp: green, the laser measuring the ground below; white, the
@@ -2335,13 +2496,13 @@ void drawShelf(const Shown& s) {
     // GPS standing in below 3,000 ft, where the laser should see; faint, GPS above, where it cannot reach.
     // A beam straight down knows only the ground below; GPS knows only the terrain store's.
     uint16_t lamp = laser ? (s.agl.marked ? ink : good) : gps ? (s.laserExpected ? amber : faint) : waitingWord(word) ? faint : amber;
-    label(781, 368, gps ? "GPS" : "LASER", lamp, Right);
+    label(heightSheet.x + heightSheet.w - dp(11), heightSheet.y + dp(16), gps ? "GPS" : "LASER", lamp, Right);
     if (laser)
-      reading(708, 392, fmt("%ld", lround(s.heightFt)), "FT", s.agl.closer ? amber : ink);
+      reading(heightSheet.x + dp(12), heightSheet.y + dp(40), fmt("%ld", lround(s.heightFt)), "FT", s.agl.closer ? amber : ink);
     else if (gps)
-      reading(708, 392, fmt("%ld", lround(s.heightFt)), s.heightFt < 10000 ? "FT" : "", ink);  // Five figures fill the box.
+      reading(heightSheet.x + dp(12), heightSheet.y + dp(40), fmt("%ld", lround(s.heightFt)), s.heightFt < 10000 ? "FT" : "", ink);  // Five figures fill the box.
     else
-      text(b13s, 708, 391, word, waitingWord(word) ? dim : amber);
+      text(barWordsS, heightSheet.x + dp(12), heightSheet.y + dp(39), word, waitingWord(word) ? dim : amber);
   }
   if (powerOn.running) return;
   if (page == Altimeter && alerts.text) return;  // The alert is in this row, under the altimeter card.
@@ -2495,7 +2656,10 @@ inline const char* eventTime(int32_t clock, uint32_t at) {
 // One flat panel, rows sharing hairlines; a bar of the row's colour at its left. A tap on a fault's row opens
 // the log; a mode's row ends the mode, as its chip did. A small key with a clock face at its head opens the log
 // whatever is up, faint while nothing is.
-constexpr int alertListX = stripLeft + 8, alertListY = 62, alertRowH = 22;
+constexpr int alertListX = stripLeft + dp(8), alertListY = dp(62), alertRowH = wide ? 32 : 22;
+constexpr int alertKeyReach = wide ? 60 : 34;  // How far down the log's key is touched.
+// A mode's row is a key, a tap on it ends the mode, so on the 7-inch glass it is as tall as one.
+constexpr int alertModeRowH = wide ? 56 : alertRowH;
 struct ListRow {
   const char* text;
   Tint tint;
@@ -2513,66 +2677,87 @@ inline int alertListRows(const FlightChips& c, ListRow* rows, const char* banner
 }
 // A clock face with a hand turned back: the log.
 void historyGlyph(float cx, float cy, uint16_t c, unsigned a = opaque) {
-  circle(cx, cy, 6.5f, c, a, 1.1f);
-  stroke(cx, cy, cx, cy - 4, 1.1f, c, a);
-  stroke(cx, cy, cx + 3, cy + 1.5f, 1.1f, c, a);
+  circle(cx, cy, dp(6.5f), c, a, 1.1f);
+  stroke(cx, cy, cx, cy - dp(4), 1.1f, c, a);
+  stroke(cx, cy, cx + dp(3), cy + dp(1.5f), 1.1f, c, a);
 }
 void drawAlertList(const FlightChips& c) {
   ListRow rows[6];
   int n = alertListRows(c, rows, alerts.text);
-  constexpr int x = alertListX, y = alertListY, key = alertRowH;
+  constexpr int x = alertListX, y = alertListY, key = alertRowH, keyW = wide ? 46 : key;
   // The log's key, always at the list's head, so the log opens whatever is up: as quiet as anything on the view
   // while nothing is, there for whoever looks for it; with rows beside it, of a piece with them.
-  target(x - 8, y - 6, key + 7 + (n ? 0 : 8), key + 12, OpenAlertLog);
-  if (rowsVisible(y, y + key)) {
-    box(x, y, key, key, night, n ? 24 : 14);
-    box(x, y, key, key, white, n ? 6 : 4, 1);
-    historyGlyph(x + key / 2.f, y + key / 2.f, n ? dim : faint);
+  if (!wide || !n) target(x - dp(8), y - dp(6), wide ? 62 : key + dp(7) + (n ? 0 : dp(8)), alertKeyReach, OpenAlertLog);
+  int h = 0, faults = 0, rowAt[7] = {};
+  for (int i = 0; i < n; i++) faults += rows[i].action == OpenAlertLog;
+  // A fault's row alone over a mode's is a key's height with the touch over it, so that neither is hit for the other.
+  for (int i = 0; i < n; i++)
+    rowAt[i + 1] = h += i >= faults ? alertModeRowH : wide && faults == 1 && n > 1 ? 48 : alertRowH;
+  int keyH = n ? rowAt[1] : key;
+  if (rowsVisible(y, y + keyH)) {
+    box(x, y, keyW, keyH, night, n ? 24 : 14);
+    box(x, y, keyW, keyH, white, n ? 6 : 4, 1);
+    historyGlyph(x + keyW / 2.f, y + keyH / 2.f, n ? dim : faint);
   }
   if (!n) return;
   // The rows, sharing the key's right edge, as wide as the longest words and the longest time need: an hour
   // in a condition takes more room than minutes.
+  // On the 7-inch glass drawn in, so that the list ends short of the roll scale.
+  constexpr int gap = wide ? 7 : 14, edge = wide ? 7 : 10;
+  constexpr float listTracking = wide ? 0 : 1.3f;
   const char* times[6];
-  int lx = x + key - 1, wordsW = 0, timeW = textWidth(k14, "00:00");
+  int lx = x + keyW - 1, wordsW = 0, timeW = textWidth(flightFigures, "00:00");
   for (int i = 0; i < n; i++) {
     const AlertEvent* e = alertLog.openOne(rows[i].text, false);
     times[i] = e ? durationText(frameNow - e->onAt) : "";
-    int ww = textWidth(b12, rows[i].text, 1.3f), tw = textWidth(k14, times[i]);
+    int ww = textWidth(listWords, rows[i].text, listTracking), tw = textWidth(flightFigures, times[i]);
+    if (wide && i >= faults) ww -= gap + timeW, tw = 0;  // A mode's time is under its words.
     if (ww > wordsW) wordsW = ww;
     if (tw > timeW) timeW = tw;
   }
-  int w = 12 + wordsW + 14 + timeW + 10;
-  int h = n * alertRowH;
+  int w = 12 + wordsW + gap + timeW + edge;
   // Each row's touch is its height, and more above the first and below the last, as a chip's was.
-  for (int i = 0; i < n; i++) {
-    int above = i ? 0 : 6, below = i == n - 1 ? 8 : 0;
-    target(lx, y + i * alertRowH - above, w + 8, alertRowH + above + below, rows[i].action);
+  // On the 7-inch glass the key and the faults' rows, which do the same, are one touch.
+  if (wide) {
+    int down = faults < n ? rowAt[faults ? faults : 1] : rowAt[n] > 42 ? rowAt[n] + 10 : 52;
+    target(x - dp(8), y - dp(6), dp(8) + keyW + (faults ? w + dp(8) : 0), dp(6) + down, OpenAlertLog);
+    for (int i = faults; i < n; i++) target(lx, y + rowAt[i], w + dp(8), alertModeRowH, rows[i].action);
+  }
+  for (int i = 0; i < n && !wide; i++) {
+    int above = i ? 0 : dp(6), below = i == n - 1 ? dp(8) : 0;
+    target(lx, y + i * alertRowH - above, w + dp(8), alertRowH + above + below, rows[i].action);
   }
   if (!rowsVisible(y, y + h)) return;
   box(lx, y, w, h, night, 24);
   box(lx, y, w, h, white, 6, 1);
   for (int i = 0; i < n; i++) {
-    int ry = y + i * alertRowH, mid = ry + alertRowH / 2;
+    int ry = y + rowAt[i], rowH = rowAt[i + 1] - rowAt[i], mid = ry + rowH / 2;
     if (i) fill(lx + 1, ry, w - 2, 1, white, 5);
-    fill(lx + 1, ry + 1, 2, alertRowH - 1 - (i == n - 1), rows[i].tint);
-    textMid(b12, lx + 12, mid + 1, rows[i].text, rows[i].tint, Left, 1.3f);
-    textMid(k14, lx + w - 10, mid, times[i], dim, Right);
+    fill(lx + 1, ry + 1, 2, rowH - 1 - (i == n - 1), rows[i].tint);
+    if (wide && i >= faults && *times[i]) {
+      textMid(listWords, lx + 12, mid - 10, rows[i].text, rows[i].tint, Left, listTracking);
+      textMid(flightFigures, lx + 12, mid + 13, times[i], dim);
+      continue;
+    }
+    textMid(listWords, lx + 12, mid + 1, rows[i].text, rows[i].tint, Left, listTracking);
+    textMid(flightFigures, lx + w - edge, mid, times[i], dim, Right);
   }
 }
 // The top right keeps what the whole panel is fed by: the simulator, in ice, a mode chosen; driving, in ice, a
 // tap on it ends it.
-void drawModeChips(const FlightChips& c) {
-  int chipY = 66;
+GLASS_HOT void drawModeChips(const FlightChips& c) {
+  constexpr int chipsRight = viewRight - dp(4);
+  int chipY = dp(66);
   for (const char* each : {c.driving, c.sim}) {
     if (!each) continue;
-    int w = textWidth(b12, each, 1.3f) + 16;
-    if (rowsVisible(chipY, chipY + 20)) {
-      box(684 - w, chipY, w, 20, night, 24);
-      box(684 - w, chipY, w, 20, ice, 20, 1);
-      label(692 - w, chipY + 14, each, ice);
+    int w = textWidth(b12, each, 1.3f) + dp(16);
+    if (rowsVisible(chipY, chipY + dp(20))) {
+      box(chipsRight - w, chipY, w, dp(20), night, 24);
+      box(chipsRight - w, chipY, w, dp(20), ice, 20, 1);
+      label(chipsRight + dp(8) - w, chipY + dp(14), each, ice);
     }
-    if (each == c.driving) target(684 - w - 8, chipY - 8, w + 16, 36, EndDriving);
-    chipY += 24;
+    if (each == c.driving) target(chipsRight - w - dp(8), chipY - dp(8), w + dp(16), finger(36), EndDriving);
+    chipY += dp(24);
   }
 }
 // The log's sheet, over the outside view from the top left: a title, a row of column heads, a page of events,
@@ -2581,54 +2766,55 @@ void drawModeChips(const FlightChips& c) {
 // it and does nothing else; one on it, off its keys, does nothing (touchDown, PanelActions.h).
 bool alertLogOpen = false;
 int alertLogPage = 0;
-constexpr int alertLogX = stripLeft, alertLogY = 60, alertLogW = 400, alertLogH = 286, alertLogRows = 8;
+constexpr int alertLogX = stripLeft, alertLogY = dp(60), alertLogW = wide ? 540 : 400, alertLogH = wide ? 366 : 286, alertLogRows = 8,
+              logRowH = dp(22), logKeyH = wide ? 60 : 36;
 void drawAlertLog() {
   if (!alertLogOpen || page != Instrument || menu.open) return;
   constexpr int x = alertLogX, y = alertLogY, w = alertLogW, h = alertLogH;
-  constexpr int headY = y + 32, rowY = headY + 22, keyH = 36, keyY = y + h - 8 - keyH;
-  constexpr int onX = x + 196, offX = x + 268;
+  constexpr int headY = y + dp(32), rowY = headY + dp(22), keyH = logKeyH, keyY = y + h - dp(8) - keyH;
+  constexpr int onX = x + (wide ? 246 : 196), offX = x + (wide ? 346 : 268);
   int pages = alertLog.count ? (alertLog.count + alertLogRows - 1) / alertLogRows : 1;
   if (alertLogPage >= pages) alertLogPage = pages - 1;
   // Its keys first, so every pass of the frame has them.
-  int kw = (w - 16 + 2) / 3;
-  key(x + 8, keyY, kw, keyH, "Newer", AlertLogPage, 0, alertLogPage > 0 ? Plain : Disabled);
-  key(x + 8 + kw - 1, keyY, kw, keyH, "Older", AlertLogPage, 1, alertLogPage + 1 < pages ? Plain : Disabled);
-  key(x + 8 + 2 * (kw - 1), keyY, w - 16 - 2 * (kw - 1), keyH, "Close", CloseAlertLog, 0, Selected);
+  int kw = (w - dp(16) + 2) / 3;
+  key(x + dp(8), keyY, kw, keyH, "Newer", AlertLogPage, 0, alertLogPage > 0 ? Plain : Disabled);
+  key(x + dp(8) + kw - 1, keyY, kw, keyH, "Older", AlertLogPage, 1, alertLogPage + 1 < pages ? Plain : Disabled);
+  key(x + dp(8) + 2 * (kw - 1), keyY, w - dp(16) - 2 * (kw - 1), keyH, "Close", CloseAlertLog, 0, Selected);
   if (!rowsVisible(y, y + h)) return;
   // Under the keys, which were drawn first for their targets: the sheet, then the keys again over it.
   fill(x, y, w, h, rgb(0x060B12));
   edge(x, y, w, h, white, hair);
-  label(x + 14, y + 21, "ALERT LOG");
+  label(x + dp(14), y + dp(21), "ALERT LOG");
   const char* clock = utcClock.known() ? "UTC" : "+ SINCE POWER-ON";
-  label(x + w - 14, y + 21, pages > 1 ? fmt("%s " DOT " %d / %d", clock, alertLogPage + 1, pages) : clock, faint, Right);
+  label(x + w - dp(14), y + dp(21), pages > 1 ? fmt("%s " DOT " %d / %d", clock, alertLogPage + 1, pages) : clock, faint, Right);
   fill(x + 1, headY, w - 2, 1, white, 5);
-  label(x + 14, headY + 15, "ALERT", faint);
-  label(onX, headY + 15, "ON", faint);
-  label(offX, headY + 15, "OFF", faint);
-  label(x + w - 14, headY + 15, "FOR", faint, Right);
+  label(x + dp(14), headY + dp(15), "ALERT", faint);
+  label(onX, headY + dp(15), "ON", faint);
+  label(offX, headY + dp(15), "OFF", faint);
+  label(x + w - dp(14), headY + dp(15), "FOR", faint, Right);
   if (!alertLog.count)
-    textMid(b13, x + w / 2, rowY + alertLogRows * alertRowH / 2, "Nothing has been told since power-on", faint, Centre);
+    textMid(b13, x + w / 2, rowY + alertLogRows * logRowH / 2, "Nothing has been told since power-on", faint, Centre);
   for (int r = 0; r < alertLogRows; r++) {
     int i = alertLogPage * alertLogRows + r;
     if (i >= alertLog.count) break;
     const AlertEvent& e = alertLog.newest(i);
-    int ry = rowY + r * alertRowH, mid = ry + alertRowH / 2;
+    int ry = rowY + r * logRowH, mid = ry + logRowH / 2;
     fill(x + 1, ry, w - 2, 1, white, 4);
     uint16_t figures = e.open ? ink : dim;
     {
-      Clip words(x + 14, ry, onX - 10 - x - 14, alertRowH);
-      textMid(b13, x + 14, mid + 1, e.text, e.tint, Left, 0, e.open ? opaque : 18);
+      Clip words(x + dp(14), ry, onX - dp(10) - x - dp(14), logRowH);
+      textMid(barWords, x + dp(14), mid + 1, e.text, e.tint, Left, 0, e.open ? opaque : wide ? 27 : 18);
     }
-    textMid(k14, onX, mid, eventTime(e.onClock, e.onAt), figures, Left);
+    textMid(flightFigures, onX, mid, eventTime(e.onClock, e.onAt), figures, Left);
     if (e.open)
-      label(offX, mid + 5, "NOW", e.tint);
+      label(offX, mid + dp(5), "NOW", e.tint);
     else
-      textMid(k14, offX, mid, eventTime(e.offClock, e.offAt), figures, Left);
-    textMid(k14, x + w - 14, mid, durationText((e.open ? frameNow : e.offAt) - e.onAt), figures, Right);
+      textMid(flightFigures, offX, mid, eventTime(e.offClock, e.offAt), figures, Left);
+    textMid(flightFigures, x + w - dp(14), mid, durationText((e.open ? frameNow : e.offAt) - e.onAt), figures, Right);
   }
-  key(x + 8, keyY, kw, keyH, "Newer", AlertLogPage, 0, alertLogPage > 0 ? Plain : Disabled);
-  key(x + 8 + kw - 1, keyY, kw, keyH, "Older", AlertLogPage, 1, alertLogPage + 1 < pages ? Plain : Disabled);
-  key(x + 8 + 2 * (kw - 1), keyY, w - 16 - 2 * (kw - 1), keyH, "Close", CloseAlertLog, 0, Selected);
+  key(x + dp(8), keyY, kw, keyH, "Newer", AlertLogPage, 0, alertLogPage > 0 ? Plain : Disabled);
+  key(x + dp(8) + kw - 1, keyY, kw, keyH, "Older", AlertLogPage, 1, alertLogPage + 1 < pages ? Plain : Disabled);
+  key(x + dp(8) + 2 * (kw - 1), keyY, w - dp(16) - 2 * (kw - 1), keyH, "Close", CloseAlertLog, 0, Selected);
 }
 // The wind, under the wings. It matters most hand flying, eyes on the middle of the screen, so it is written
 // there, as the two parts a pilot flies by, in quiet figures as the pitch beside the right wing is
@@ -2644,7 +2830,7 @@ uint32_t windLitAt = 0;
 float windHeadKept = NAN, windCrossKept = NAN;
 // In the groove under each wing: from just outboard of where the wing turns down, outward, their middle just
 // below the wing's drop, so the bend and the figure sit together.
-constexpr int windFigureIn = int(wingIn) + 4, windFigureY = CY + 12, windArrowW = 10;
+constexpr int windFigureIn = int(wingIn) + dp(4), windFigureY = CY + dp(12), windArrowW = dp(10);
 // Once a frame, whichever band comes first.
 void stepWind(const Shown& s) {
   if (windLitAt == frameNow) return;
@@ -2670,27 +2856,27 @@ inline long windCrossKt() {
 }
 // A figure's place: `side` −1 the headwind's, under the left wing, 1 the crosswind's, each from the bend outward.
 inline void windFigure(int side, long value, int& x, int& w) {
-  w = (value ? windArrowW + 4 : 0) + textWidth(b15, fmt("%ld", value));
+  w = (value ? windArrowW + dp(4) : 0) + textWidth(tapeFigures, fmt("%ld", value));
   x = side < 0 ? CX - windFigureIn - w : CX + windFigureIn;
 }
 inline float windFigureLit() { return smoothStep(windLit) * (1 - boxUpset()); }
 // Whether the figures, while they show, cover any of a box: the pitch ladder leaves out a rung they would cut.
 bool windCovers(int x0, int y0, int x1, int y1) {
-  if (windFigureLit() <= .3f || y1 < windFigureY - 9 || y0 > windFigureY + 9) return false;
+  if (windFigureLit() <= .3f || y1 < windFigureY - dp(9) || y0 > windFigureY + dp(9)) return false;
   for (int side = -1; side <= 1; side += 2) {
     int x, w;
     windFigure(side, side < 0 ? labs(windHeadKt()) : labs(windCrossKt()), x, w);
-    if (x1 >= x - 4 && x0 <= x + w + 4) return true;
+    if (x1 >= x - dp(4) && x0 <= x + w + dp(4)) return true;
   }
   return false;
 }
 // An arrow the way the air goes, `dx`, `dy` its direction on the screen: drawn as the wings are, a line with
 // a dark halo. `reach` half its length.
-void windArrow(float cx, float cy, float dx, float dy, unsigned a, float reach = 5.5f) {
-  const float head = 3.6f;
+void windArrow(float cx, float cy, float dx, float dy, unsigned a, float reach = dp(5.5f)) {
+  const float head = dp(3.6f);
   float tx = cx - dx * reach, ty = cy - dy * reach, hx = cx + dx * reach, hy = cy + dy * reach;
   for (int pass = 0; pass < 2; pass++) {
-    float hw = pass ? 1.1f : 2.6f;
+    float hw = pass ? dp(1.1f) : dp(2.6f);
     uint16_t c = pass ? ink : night;
     unsigned pa = pass ? a : a * 19 / 32;
     stroke(tx, ty, hx, hy, hw, c, pa);
@@ -2700,25 +2886,28 @@ void windArrow(float cx, float cy, float dx, float dy, unsigned a, float reach =
 }
 void drawWindUnderWings() {
   float lit = windFigureLit();
-  if (lit <= .01f || !rowsVisible(windFigureY - 9, windFigureY + 9)) return;
+  if (lit <= .01f || !rowsVisible(windFigureY - (wide ? 14 : 9), windFigureY + (wide ? 14 : 9))) return;
   long head = windHeadKt(), cross = windCrossKt();
   for (int side = -1; side <= 1; side += 2) {
     long value = side < 0 ? labs(head) : labs(cross);
     int x, w;
     windFigure(side, value, x, w);
     // Under the alert's banner or its line, gone: the alert has the pilot first.
-    if (alertCovers(x - 2, windFigureY - 9, x + w + 2, windFigureY + 9)) continue;
+    if (alertCovers(x - 2, windFigureY - dp(9), x + w + 2, windFigureY + dp(9)) ||
+        sheetCuts(x - 2, windFigureY - dp(9), x + w + 2, windFigureY + dp(9)))
+      continue;
     unsigned a = unsigned(lit * 28), shadow = unsigned(lit * 16);
     int fx = x;
     if (value) {
       float cx = x + windArrowW / 2.f;
       if (side < 0) windArrow(cx, windFigureY, 0, head > 0 ? 1 : -1, a);  // Down, coming at the aircraft: a headwind.
       else windArrow(cx, windFigureY, cross > 0 ? 1 : -1, 0, a);
-      fx += windArrowW + 4;
+      fx += windArrowW + dp(4);
     }
     const char* figure = fmt("%ld", value);
-    textMid(b15, fx + 1, windFigureY + 1, figure, night, Left, 0, shadow);
-    textMid(b15, fx, windFigureY, figure, ink, Left, 0, a);
+    if (wide) haloMid(tapeFigures, fx, windFigureY, figure, Left, 0, unsigned(lit * lit * 29));
+    else textMid(tapeFigures, fx + 1, windFigureY + 1, figure, night, Left, 0, shadow);
+    textMid(tapeFigures, fx, windFigureY, figure, ink, Left, 0, a);
   }
 }
 // The whole wind on the heading strip: its speed at the bearing it comes from, on the scale's edge where the bugs
@@ -2726,7 +2915,7 @@ void drawWindUnderWings() {
 // reach it is held at that end with the strip's pointer for a mark beyond it, as a bug is, its speed inward of it.
 // Under the heading box's pointer it fades, the headwind being under the left wing. While the wind is shown under
 // the wings, fading with them; drawn under the bugs. Its place on the scale: NAN while it is not shown.
-constexpr int stripWindY = 31;
+constexpr int stripWindY = dp(31);
 float stripWindX(const Shown& s, bool& pegged) {
   stepWind(s);
   pegged = false;
@@ -2738,20 +2927,25 @@ float stripWindX(const Shown& s, bool& pegged) {
 void drawStripWind(const Shown& s) {
   bool pegged;
   float x = stripWindX(s, pegged);
-  if (!isfinite(x) || !rowsVisible(stripWindY - 8, stripWindY + 8)) return;
-  unsigned a = unsigned(smoothStep(windLit) * fmaxf(0, fminf(1, (fabsf(x - CX) - 8) / 12)) * opaque);
+  if (!isfinite(x) || !rowsVisible(stripWindY - (wide ? 14 : 8), stripWindY + (wide ? 14 : 8))) return;
+  unsigned a = unsigned(smoothStep(windLit) * fmaxf(0, fminf(1, (fabsf(x - CX) - dp(8)) / dp(12))) * opaque);
   if (!a) return;
   const char* kt = fmt("%ld", lroundf(windShownKt));
-  int numW = textWidth(k14, kt), w = numW + 3 + textWidth(b12, "KT", 1), at;
+  int numW = textWidth(flightFigures, kt), w = numW + dp(3) + textWidth(b12, "KT", 1), at;
   if (pegged) {
     float d = x > CX ? 1 : -1;
-    const float arrow[] = {x + 6 * d, 31, x - 3 * d, 26, x - 3 * d, 36};  // As stripBug's.
+    if (wide) x -= 16 * d;  // Inboard of a bug held at the same end, whose pointer took this one's place and lent it its colour.
+    const float arrow[] = {x + dp(6) * d, dp(31), x - dp(3) * d, dp(26), x - dp(3) * d, dp(36)};  // As stripBug's.
     polygon(arrow, 3, dim, a);
-    at = d > 0 ? int(x) - 7 - w : int(x) + 7;
+    at = d > 0 ? int(x) - dp(7) - w : int(x) + dp(7);
   } else
     at = int(lroundf(x)) - numW / 2;
-  int end = textMid(k14, at, stripWindY, kt, ink, Left, 0, a);
-  textMid(b12, end + 3, stripWindY + 1, "KT", dim, Left, 1, a);
+  if (glowAtStrip()) {
+    haloMid(flightFigures, at, stripWindY, kt, Left, 0, a * 31 / 32);
+    haloMid(b12, at + numW + dp(3), stripWindY + 1, "KT", Left, 1, a * 31 / 32);
+  }
+  int end = textMid(flightFigures, at, stripWindY, kt, ink, Left, 0, a);
+  textMid(b12, end + dp(3), stripWindY + 1, "KT", dim, Left, 1, a);
 }
 // The load factor, beside the speed's reading in a pill of its own under the trend's, only when it says
 // something: from 1.3 G up and 0.5 G down. Ink while normal, amber from 80 % of a limit load, and the whole
@@ -2762,13 +2956,13 @@ void drawLoad(const Shown& s) {
   const char* figure = loadFigure(s.g);
   int x = iasPillLeft, w = loadPillWidth(s.g), mid = loadPillY + vsPillH / 2;
   if (critical)
-    rounded(x, loadPillY, w, vsPillH, 5, warningRed);
+    rounded(x, loadPillY, w, vsPillH, dp(5), warningRed);
   else {
-    rounded(x, loadPillY, w, vsPillH, 5, rgb(0x03060B), 24);
-    rounded(x, loadPillY, w, vsPillH, 5, white, 5, 1);
+    rounded(x, loadPillY, w, vsPillH, dp(5), rgb(0x03060B), 24);
+    rounded(x, loadPillY, w, vsPillH, dp(5), white, 5, 1);
   }
-  int end = textMid(k17, x + 10, mid, figure, critical ? white : caution ? amber : ink);
-  textMid(b12, end + 4, mid + 1, "G", critical ? white : caution ? amber : dim, Left, 1.3f);
+  int end = textMid(k17, x + dp(10), mid, figure, critical ? white : caution ? amber : ink);
+  textMid(b12, end + dp(4), mid + 1, "G", critical ? white : caution ? amber : dim, Left, 1.3f);
 }
 
 // ---- Alerts ---------------------------------------------------------------------------------
@@ -2778,7 +2972,7 @@ enum BannerStyle { WarningBanner, CautionBanner, AdvisoryBanner };
 int banner(int y, const char* title, BannerStyle style, const Font& font = b20, bool flash = false, int cx = CX) {
   if (!title || !*title) return 0;
   float tracking = font.size * .13f;
-  int w = textWidth(font, title, tracking) + 44, h = font.size + 19, x = cx - w / 2;
+  int w = textWidth(font, title, tracking) + dp(44), h = font.size + dp(19), x = cx - w / 2;
   if (!rowsVisible(y, y + h)) return w;
   if (style == WarningBanner) {
     box(x, y, w, h, flash ? white : warningRed);
@@ -2814,16 +3008,16 @@ inline void chevron(float cx, float cy, float ax, float ay, float reach, float s
 void drawGlideNotice(int y, int cx = CX) {
   const glide::Panel& p = *glide::panel;
   uint32_t age = frameNow - p.noticeAt;
-  constexpr int h = 34;
+  constexpr int h = dp(34);
   constexpr uint32_t shownMs = 8000;
   if (!p.notice[0] || age >= shownMs || !rowsVisible(y, y + h)) return;
   unsigned alpha = unsigned(fminf(1, fminf(age / 200.f, (shownMs - float(age)) / 600)) * opaque);
-  int w = textWidth(b15s, p.notice) + 40, x = cx - w / 2;
+  int w = textWidth(b15s, p.notice) + dp(40), x = cx - w / 2;
   box(x, y, w, h, night, alpha * 28 / 32);
   box(x, y, w, h, p.noticeCaution ? amber : good, alpha * (p.noticeCaution ? 32 : 18) / 32, p.noticeCaution ? 2 : 1);
   textMid(b15s, cx, y + h / 2, p.notice, p.noticeCaution ? amber : ink, Centre, 0, alpha);
   // What it says is acted on in Emergency: another field, or End glide.
-  if (p.active) target(x - 6, y - 6, w + 12, h + 12, OpenEmergency);
+  if (p.active) target(x - dp(6), y - dp(6), w + dp(12), h + dp(12), OpenEmergency);
 }
 // Why a caution or an advisory is up, in a few words under its banner: what the panel measured and
 // what it held it to, so the pilot can judge it at a glance without a page to open. The banner keeps
@@ -2856,7 +3050,13 @@ const char* alertDetailNow();
 // An alert kept up past its condition (PanelAlerts::keepUp) keeps its last line: the figures it was up for,
 // not ones worked out since. GLIDEPATH, kept its 2 s with the aircraft back on the path, read "0 ft below the
 // path" and then "-10 ft below the path".
+const char* alertDetailWork();
 const char* alertDetail() {
+  static const char* line = nullptr;
+  if (!settled) line = alertDetailWork();
+  return line;
+}
+const char* alertDetailWork() {
   static char last[96], lastFor[24];
   static uint32_t lastSince = 0, figuresSince = 0;
   // Each showing of an alert starts its figures afresh: none is held from the time before.
@@ -2900,6 +3100,7 @@ const char* escapeLine(DetailFigures& f) {
     f.escapeLevelFt = NAN;
   return "Climb " DOT " full power";
 }
+const char* nearbyTrafficLine();  // TrafficView.h.
 const char* alertDetailNow() {
   const char* t = alerts.text;
   DetailFigures& f = detailFigures;
@@ -2990,6 +3191,7 @@ const char* alertDetailNow() {
                                                   : "No airspeed " DOT " no stall warning";
   }
   // No voltage here: a line's figures are flight figures (alerting.md, Its line). It is in Settings, Systems.
+  if (is("BATTERY LOW")) return "This display will go dark " DOT " plug in USB power";
   if (is("POD BATTERY")) return "Pod cell low " DOT " the laser stops before the pod";
   if (is("ATT DISAGREE")) {
     const GpsAttitude& g = gpsAttitude;
@@ -2999,6 +3201,15 @@ const char* alertDetailNow() {
     }
     return "Pitch outside the flight path";
   }
+  // Where to look for it.
+  if (is("TRAFFIC")) {
+    const TrafficAlert& a = trafficAlert;
+    if (!isfinite(a.relativeFt)) return fmt("%d o'clock " DOT " %.1f NM " DOT " height not known", a.clock, a.nm);
+    long feet = 100 * lroundf(fabsf(a.relativeFt) / 100);
+    if (!feet) return fmt("%d o'clock " DOT " same height " DOT " %.1f NM", a.clock, a.nm);
+    return fmt("%d o'clock " DOT " %s ft %s " DOT " %.1f NM", a.clock, thousands(feet), a.relativeFt < 0 ? "below" : "above", a.nm);
+  }
+  if (is("NEARBY TRAFFIC")) return nearbyTrafficLine();
   // The premature descent: the height it is judged by, and how far out.
   if (is("TOO LOW") && alerts.tooLow && isfinite(alerts.lowFt))
     return fmt(alerts.lowByRunway ? "%ld ft over the runway " DOT " %.1f NM out"
@@ -3009,7 +3220,8 @@ const char* alertDetailNow() {
     return fmt("Self-test failed " DOT " %s", terrainSelfTest.failure);
   if (is("TERRAIN FAIL") && terrain::storeFault) return fmt("The store failed its checks " DOT " %s", terrain::storeFault);
   if (is("TERRAIN N/A") || is("TERRAIN FAIL")) {
-    static char why[72];
+    static char whys[2][72];
+    char (&why)[72] = whys[drawer];
     snprintf(why, sizeof(why), "%s", TerrainNotice::reason(terrainNotice.why));
     why[0] = char(toupper(why[0]));
     // In the air with the laser returning, its closure still watches the ground below (PanelAlerts.h).
@@ -3067,16 +3279,16 @@ bool offersLandingHere() {
 }
 void drawAlertDetail(int y, int cx, uint32_t age) {
   const char* d = alertDetail();
-  constexpr int h = 24;
+  constexpr int h = dp(24);
   if (!d || !rowsVisible(y, y + h)) return;
   unsigned a = unsigned(fminf(1, fmaxf(0, (float(age) - 150) / 250)) * opaque);
   if (!a) return;
   bool advisory = alerts.level == PanelAlerts::Advisory;
   uint16_t c = advisory ? ice : mix(amber, ink, 10);
-  int w = textWidth(b13, d) + 28;
+  int w = textWidth(flightWords, d) + dp(28);
   box(cx - w / 2, y, w, h, night, a * 24 / 32);
   box(cx - w / 2, y, w, h, c, a * 9 / 32, 1);
-  textMid(b13, cx, y + h / 2, d, c, Centre, 0, a);
+  textMid(flightWords, cx, y + h / 2, d, c, Centre, 0, a);
 }
 // One alert, in one place. A warning that tells the pilot which way to move the controls has
 // that direction on both sides of it: three chevrons that light in turn, the way to go. A
@@ -3089,7 +3301,9 @@ void drawAlertDetail(int y, int cx, uint32_t age) {
 // side is kept until the marker is 10 px clear of the place the banner left, so one on the edge does not
 // swap it back and forth, or until the side kept has no room left under the marker. Once a frame, whichever
 // band asks first.
-constexpr int alertHome = 232, alertBlock = 39 + 6 + 24, alertClear = 18, shelfLineTop = 380;
+constexpr int baroCardW = wide ? columnSheetW : 256, baroSheetX = altitudeSheet.x - columnSheetGap - baroCardW;  // The altimeter card's.
+int alertMiddle();
+constexpr int alertHome = CY + dp(56), alertBlock = dp(39) + dp(6) + dp(24), alertClear = dp(18), shelfLineTop = H - dp(100), alertKeyH = wide ? 60 : 34;
 float alertY = NAN;
 int8_t alertSide = 0;
 uint32_t alertPlacedAt = 0;
@@ -3097,11 +3311,13 @@ int alertTop() {
   if (alertPlacedAt == frameNow && isfinite(alertY)) return int(lroundf(alertY));
   float dt = alertPlacedAt ? fminf(.2f, (frameNow - alertPlacedAt) * .001f) : 1;
   alertPlacedAt = frameNow;
-  bool near = isfinite(pathMarkerY) && fabsf(pathMarkerX - CX) < 170;
-  int margin = alertSide ? 10 : 0;
-  bool covers = near && pathMarkerY > alertHome - alertClear - margin &&
-                pathMarkerY < alertHome + alertBlock + alertClear + margin;
-  int lowest = shelfLineTop - alertBlock - 6, highest = 60;  // Never over the data line.
+  bool near = isfinite(pathMarkerY) && fabsf(pathMarkerX - alertMiddle()) < dp(170);
+  int margin = alertSide ? dp(10) : 0;
+  int home = alertHome, lowest = shelfLineTop - alertBlock - dp(6);
+  if (headingSheetOpen()) home = lowest = headingSheetY - alertBlock - 6;  // Between the wings and the heading's sheet.
+  bool covers = near && pathMarkerY > home - alertClear - margin &&
+                pathMarkerY < home + alertBlock + alertClear + margin;
+  int highest = dp(60);  // Never over the data line.
   float below = pathMarkerY + alertClear, above = pathMarkerY - alertClear - alertBlock;
   if (!covers)
     alertSide = 0;
@@ -3112,95 +3328,116 @@ int alertTop() {
   // there at once: gliding up it would pass over the marker on the way.
   bool across = false;
   if (alertSide > 0 && below > lowest) alertSide = -1, across = true;
-  float target = alertSide > 0 ? fminf(below, lowest) : alertSide < 0 ? fmaxf(above, highest) : alertHome;
+  float target = alertSide > 0 ? fminf(below, lowest) : alertSide < 0 ? fmaxf(above, highest) : home;
   alertY = isfinite(alertY) && !across ? alertY + (target - alertY) * fminf(1, dt / .15f) : target;
   return int(lroundf(alertY));
 }
 // `single`: what one tap on an advisory's banner does here, when the advisory offers nothing of its own.
-void drawAlerts(int y = 232, int cx = CX, Action single = NoAction) {
+// The middle of the outside view that is not under a column's sheet, where an alert goes while one is open: over the
+// sheet it hid the sheet's labels, and its chevrons read as marks on the keys. On the 7-inch glass, which has the room.
+inline bool columnSheetOpen() { return wide && editor.slide > 0 && (editor.shown == AltitudeEditor || editor.shown == SpeedEditor); }
+int alertMiddle() {
+  if (!columnSheetOpen()) return CX;
+  int free = editor.shown == SpeedEditor ? (columnSheetX(SpeedEditor) + columnSheetW + altitudeSheet.x) / 2
+                                         : (speedSheet.x + speedSheet.w + columnSheetX(AltitudeEditor)) / 2;
+  return CX + int(lroundf((free - CX) * smoothStep(editor.slide)));
+}
+// Whether a sheet over the view, a column's or the altimeter's card, stands in any of a box.
+bool sheetCuts(int x0, int y0, int x1, int y1) {
+  if (!wide) return false;
+  int x = 0, y = 0, w = 0, h = 0;
+  if (headingSheetOpen()) x = telemetrySheet.x, y = headingSheetY, w = telemetrySheet.w, h = headingSheetH;
+  else if (page == Altimeter) x = baroSheetX, y = dp(60), w = altitudeSheet.x - baroSheetX, h = 345;
+  else if (columnSheetOpen()) x = columnSheetX(editor.shown), y = columnSheetY, w = columnSheetW, h = columnSheetH(editor.shown);
+  return w && x0 < x + w && x1 > x && y0 < y + h && y1 > y;
+}
+void drawAlerts(int y = alertHome, int cx = CX, Action single = NoAction) {
   if (!alerts.text) {
     drawGlideNotice(y, cx);
     return;
   }
-  constexpr int h = 39;
+  constexpr int h = dp(39);
   int middle = y + h / 2;
   bool warning = alerts.level == PanelAlerts::Warning;
   uint32_t age = frameNow - alerts.since;
   int w = banner(y, alerts.text, warning ? WarningBanner : alerts.level == PanelAlerts::Caution ? CautionBanner : AdvisoryBanner,
                  b20, warning && age < 440 && (age / 110) % 2 == 0, cx);
-  drawAlertDetail(y + h + 6, cx, age);
+  drawAlertDetail(y + h + dp(6), cx, age);
   // A ground alert below 1,000 ft, descending, offers LANDING HERE: after an engine failure too low for the
   // Emergency page, the forced landing ahead is not a pull-up to be made. Under the line, or where a
   // warning's would be.
-  if (offersLandingHere()) {
-    int ky = y + h + 6 + (alertDetail() ? 30 : 0);
-    if (rowsVisible(ky, ky + 34))
-      key(cx - 84, ky, 168, 34, "LANDING HERE", LandHere, 0, Selected, false, b13);
+  // Not on a page, whose foot has no room under the banner: a tap there is the way back to it.
+  if (single == NoAction && offersLandingHere()) {
+    int ky = y + h + dp(6) + (alertDetail() ? dp(30) : 0);
+    if (rowsVisible(ky, ky + alertKeyH))
+      key(cx - dp(84), ky, dp(168), alertKeyH, "LANDING HERE", LandHere, 0, Selected, false, flightWords);
   }
-  if (simGroundContact()) {
-    int ky = y + h + 6;
-    if (rowsVisible(ky, ky + 34)) key(cx - 100, ky, 200, 34, "RESTART AT 650 FT", LowReset, 0, Selected, false, b13);
-    else target(cx - 100, ky, 200, 34, LowReset);
+  if (single == NoAction && simGroundContact()) {
+    int ky = y + h + dp(6);
+    if (rowsVisible(ky, ky + alertKeyH)) key(cx - dp(100), ky, dp(200), alertKeyH, "RESTART AT 650 FT", LowReset, 0, Selected, false, flightWords);
+    else target(cx - dp(100), ky, dp(200), alertKeyH, LowReset);
   }
   // An advisory is put away with two taps on it (TapNotice, PanelActions.h). One tap on one that offers
   // something to do opens it: CHECK ALTIMETER, the altimeter card; on a page over the flight display, the
   // way back to it (drawPageAlert). A caution or a warning is not put away.
   if (alerts.level == PanelAlerts::Advisory) {
     bool altimeter = !strcmp(alerts.text, "CHECK ALTIMETER");
-    target(cx - w / 2 - 8, y - 6, w + 16, h + 40, TapNotice, altimeter ? OpenBaro : single);
+    target(cx - w / 2 - dp(8), y - dp(6), w + dp(16), h + dp(40), TapNotice, altimeter ? OpenBaro : single);
   }
-  if (alerts.cue == PanelAlerts::NoCue || !rowsVisible(y - 2, y + h + 2)) return;
+  // On a page the chevrons would lie across its words: the banner says which way.
+  if (alerts.cue == PanelAlerts::NoCue || (warning && single != NoAction) || !rowsVisible(y - 2, y + h + 2)) return;
   bool sideways = alerts.cue == PanelAlerts::CueLeft || alerts.cue == PanelAlerts::CueRight;
   int ax = alerts.cue == PanelAlerts::CueLeft ? -1 : alerts.cue == PanelAlerts::CueRight ? 1 : 0;
   int ay = alerts.cue == PanelAlerts::CueUp ? -1 : alerts.cue == PanelAlerts::CueDown ? 1 : 0;
   if (!warning) {
     for (int side = -1; side <= 1; side += 2)
-      chevron(cx + side * (w / 2 + 22), middle, ax, ay, 7, 11, 4, amber, opaque);
+      chevron(cx + side * (w / 2 + dp(22)), middle, ax, ay, dp(7), dp(11), dp(4), amber, opaque);
     return;
   }
   unsigned lit = (age / 130) % 5;  // None, one, two, three, three.
-  constexpr float pitch = 13;
+  constexpr float pitch = dp(13.f);
   for (int side = -1; side <= 1; side += 2) {
-    float groupX = cx + side * (w / 2 + (sideways ? 34 : 30));
+    float groupX = cx + side * (w / 2 + (sideways ? dp(34) : dp(30)));
     for (int i = 0; i < 3; i++) {
       // i counts in the direction of travel.
       float cx = groupX + ax * (i - 1) * pitch, cy = middle + ay * (i - 1) * pitch * .85f;
-      chevron(cx, cy, ax, ay, sideways ? 9 : 7, sideways ? 13 : 12, 5, warningRed, unsigned(i) < lit ? opaque : 9);
+      chevron(cx, cy, ax, ay, sideways ? dp(9) : dp(7), sideways ? dp(13) : dp(12), dp(5), warningRed, unsigned(i) < lit ? opaque : 9);
     }
   }
 }
 
 // Whether the alert's banner, its line or the glide's notice is drawn over any of a rectangle this frame.
 bool alertCovers(int x0, int y0, int x1, int y1) {
+  const int cx = alertMiddle();
   auto over = [&](int l, int t, int w, int h) { return x0 < l + w && x1 > l && y0 < t + h && y1 > t; };
   if (!alerts.text) {
     const glide::Panel& p = *glide::panel;
     if (!p.notice[0] || frameNow - p.noticeAt >= 8000) return false;
-    int w = textWidth(b15s, p.notice) + 40;
-    return over(CX - w / 2, alertTop(), w, 34);
+    int w = textWidth(b15s, p.notice) + dp(40);
+    return over(cx - w / 2, alertTop(), w, dp(34));
   }
-  int y = alertTop(), w = textWidth(b20, alerts.text, b20.size * .13f) + 44;
-  if (over(CX - w / 2, y, w, b20.size + 19)) return true;
+  int y = alertTop(), w = textWidth(b20, alerts.text, b20.size * .13f) + dp(44);
+  if (over(cx - w / 2, y, w, b20.size + dp(19))) return true;
   const char* d = alertDetail();
-  int dw = d ? textWidth(b13, d) + 28 : 0;
-  return d && over(CX - dw / 2, y + 39 + 6, dw, 24);
+  int dw = d ? textWidth(flightWords, d) + dp(28) : 0;
+  return d && over(cx - dw / 2, y + dp(39) + dp(6), dw, dp(24));
 }
-// On a page over the flight display, a caution or an advisory is seen as well as heard: its banner and its
-// line across the foot of the page, over whatever is there, and a tap on them is the way back to the flight
-// display (CHECK ALTIMETER's, to the altimeter card, as on the flight display). A warning never shows here:
-// it closes the page (giveWayToWarning, PanelActions.h).
+// On a page over the flight display, an alert is seen as well as heard: its banner and its line across the
+// foot of the page, over whatever is there, and a tap on them is the way back to the flight display (CHECK
+// ALTIMETER's, to the altimeter card, as on the flight display). A warning closes the page as it begins, and
+// shows here on Settings opened after that (giveWayToWarning, PanelActions.h).
 void drawPageAlert() {
-  if (!alerts.text || alerts.level == PanelAlerts::Warning) return;
-  constexpr int y = H - 75;
+  if (!alerts.text) return;
+  constexpr int y = H - dp(75);
   // On a plate of the night as wide as the banner or its line, so the rows under it don't read through, and
   // only that wide taken for the tap: the page's own buttons beside it stay theirs.
   const char* d = alertDetail();
-  int bannerW = textWidth(b20, alerts.text, b20.size * .13f) + 44, lineW = d ? textWidth(b13, d) + 28 : 0;
-  int w = (bannerW > lineW ? bannerW : lineW) + 24;
-  box(CX - w / 2, y - 10, w, H - y + 6, night, 30);
+  int bannerW = textWidth(b20, alerts.text, b20.size * .13f) + dp(44), lineW = d ? textWidth(flightWords, d) + dp(28) : 0;
+  int w = (bannerW > lineW ? bannerW : lineW) + dp(24);
+  box(CX - w / 2, y - dp(10), w, H - y + dp(6), night, 30);
   // The plate takes a caution's tap; an advisory's own target (drawAlerts), registered after it, takes its
   // taps over the banner: two put it away.
-  if (strcmp(alerts.text, "CHECK ALTIMETER")) target(CX - w / 2, y - 10, w, H - y + 6, ShowFlight);
+  if (strcmp(alerts.text, "CHECK ALTIMETER")) target(CX - w / 2, y - dp(10), w, H - y + dp(6), ShowFlight);
   drawAlerts(y, CX, ShowFlight);
 }
 
@@ -3242,14 +3479,14 @@ constexpr int menuTouchW = (menuSheet.x + menuSheet.w + clockSheet.x) / 2,
 // nearest aerodromes', four equal columns, one to an aerodrome. The GPS
 // is not the bar's: its chip is at the foot of the outside view (drawGpsChip). Words keep navPad off a column's
 // lines, so the panel's wider lettering still clears them.
-constexpr int navPad = 13;
+constexpr int navPad = dp(13);
 constexpr int nearColumns = 4, nearColumn = navWidth / nearColumns;
 static_assert(nearColumn * nearColumns == navWidth && navWidth % 2 == 0, "the nav panel's columns are whole pixels");
 // Its three baselines, 18 apart: a label's, the upper line's, and the lower line's, which is the Menu and Direct
 // keys' labels' line too. What stands beside a line (an arrow, the leg's line, a lamp) is centred on its capitals.
-constexpr int barLabelBase = 424, barUpperBase = 442, barLowerBase = 460, barIconY = 435;
+constexpr int barLabelBase = H - dp(56), barUpperBase = H - dp(38), barLowerBase = H - dp(20), barIconY = H - dp(45);
 // The short rule between two of the panel's parts, from the upper line's capitals to the lower line.
-inline void barRule(int x) { vline(x, barUpperBase - 12, barLowerBase + 1, 3); }
+inline void barRule(int x) { vline(x, barUpperBase - dp(12), barLowerBase + 1, 3); }
 inline void barBackground() {
   sheet(menuSheet);
   sheet(clockSheet);
@@ -3259,6 +3496,7 @@ inline void barBackground() {
 // The nearest aerodrome to where the aircraft is, kept current while nothing is being flown to.
 struct Nearest {
   bool known;
+  uint16_t index;  // In the airports' table.
   Waypoint airport;
   float nm, bearing, glideFt;  // True bearing. Glide margin is NAN without an altitude.
 };
@@ -3339,6 +3577,8 @@ GpsChip gpsChip(const Shown& s) {
   bool fix = s.placeSource == PositionSource::Gps;
   if (k.flying && (gps.spoofed() || gps.jammed()))
     return {tint::Amber, gps.spoofed() ? "SPOOFING" : "JAMMING", fix, fix && gps.corrected};
+  // A fix whose speed is not to be used (GpsVelocityGate): why there is no groundspeed and no track.
+  if (fix && gps.velocityPoor) return {k.flying ? tint::Amber : tint::Dim, "LOW ACCURACY", true, gps.corrected};
   if (fix) return {gps.fixType == 2 ? tint::Amber : tint::Ink, gps.fixType == 2 ? "2D" : "", true, gps.corrected};
   if (s.placeSource == PositionSource::DeadReckoning)
     return {tint::Amber, fmt("DR " PLUSMINUS "%s NM", oneFigure(s.placeUncertaintyNm))};
@@ -3346,31 +3586,31 @@ GpsChip gpsChip(const Shown& s) {
   if (k.flying) return {tint::Amber, "NO POSITION", true};
   return {receiverQuiet() ? tint::Dim : tint::Amber, "SEARCHING", true};
 }
-constexpr int gpsChipH = 20, gpsChipRight = heightSheet.x - 8, gpsChipMid = outsideAirSheet.y + outsideAirSheet.h / 2;
+constexpr int gpsChipH = dp(20), gpsTouchH = finger(32), gpsChipRight = viewRight, gpsChipMid = outsideAirSheet.y + outsideAirSheet.h / 2;
 inline int gpsChipWidth(const GpsChip& g) {
-  int w = 8 + 13;
-  if (*g.words) w += 6 + textWidth(b12, g.words, 1.3f);
-  if (g.count) w += 6 + textWidth(k14, fmt("%u", gps.satellites));
-  if (g.sbas) w += 5 + textWidth(b12, "SBAS", 1.3f);
-  return w + 9;
+  int w = dp(8) + dp(13);
+  if (*g.words) w += dp(6) + textWidth(listWords, g.words, 1.3f);
+  if (g.count) w += dp(6) + textWidth(flightFigures, fmt("%u", gps.satellites));
+  if (g.sbas) w += dp(5) + textWidth(b12, "SBAS", 1.3f);
+  return w + dp(9);
 }
 int gpsChipLeft(const Shown& s) { return gpsChipRight - gpsChipWidth(gpsChip(s)); }
 // Square, as the chips over the view are; its edge in its colour while something is not as it should be, a
 // hairline with a good fix.
-void drawGpsChip(const Shown& s) {
+GLASS_HOT void drawGpsChip(const Shown& s) {
   const GpsChip g = gpsChip(s);
   int w = gpsChipWidth(g), x = gpsChipRight - w, y = gpsChipMid - gpsChipH / 2;
-  target(x - 6, y - 8, w + 12, gpsChipH + 12, OpenGpsDetail);
+  target(x - dp(6), y + gpsChipH + dp(4) - gpsTouchH, w + dp(12), gpsTouchH, OpenGpsDetail);
   if (!rowsVisible(y, y + gpsChipH)) return;
   bool good = g.tint.tone == phonewire::Tone::Ink;
   box(x, y, w, gpsChipH, night, 24);
   box(x, y, w, gpsChipH, good ? white : uint16_t(g.tint), good ? 6 : 20, 1);
-  int at = x + 8;
-  satelliteGlyph(at + 6, gpsChipMid, g.tint);
-  at += 13;
-  if (*g.words) at = textMid(b12, at + 6, gpsChipMid + 1, g.words, g.tint, Left, 1.3f);
-  if (g.count) at = textMid(k14, at + 6, gpsChipMid, fmt("%u", gps.satellites), ink, Left);
-  if (g.sbas) textMid(b12, at + 5, gpsChipMid + 1, "SBAS", dim, Left, 1.3f);
+  int at = x + dp(8);
+  satelliteGlyph(at + dp(6), gpsChipMid, g.tint);
+  at += dp(13);
+  if (*g.words) at = textMid(listWords, at + dp(6), gpsChipMid + 1, g.words, g.tint, Left, 1.3f);
+  if (g.count) at = textMid(flightFigures, at + dp(6), gpsChipMid, fmt("%u", gps.satellites), ink, Left);
+  if (g.sbas) textMid(b12, at + dp(5), gpsChipMid + 1, "SBAS", dim, Left, 1.3f);
 }
 // The navigation bar's words. They are composed in one place (navBarWords here, approachBarWords in
 // ApproachScreen.h) and drawn in another, and the phone is sent the same words and tones
@@ -3443,11 +3683,15 @@ BarWords navBarWords(const Shown& s, const NavNow& n) {
     return b;
   }
   // When it will be reached, on the UTC clock; without a clock, the turn that points at it.
+  // Gliding, on the 7-inch glass, by the glide's own time, which stands beside it: the groundspeed now is not the glide's.
+  const glide::Panel& gliding = *glide::panel;
+  float eteMin = wide && gliding.active && !n.reckoned && gliding.judged && isfinite(gliding.now.secondsToGo)
+                     ? gliding.now.secondsToGo / 60.f : n.eteMin;
   if (n.passed) {
     b.when = "PASSED";
-  } else if (s.clock && isfinite(n.eteMin)) {
+  } else if (s.clock && isfinite(eteMin)) {
     char arrival[8];
-    formatArrival(arrival, sizeof(arrival), s.hour, s.minute, s.second, n.eteMin);
+    formatArrival(arrival, sizeof(arrival), s.hour, s.minute, s.second, eteMin);
     b.when = fmt("ETA %sZ", arrival);
   } else if (isfinite(n.turn) && fabsf(n.turn) >= .5f) {
     b.when = fmt("TURN %ld" DEG " %s", lroundf(fabsf(n.turn)), n.turn < 0 ? "L" : "R");
@@ -3505,7 +3749,7 @@ void drawApproachPanel(const Shown& s);  // ApproachScreen.h
 // without a course to turn from. 12 long, a capital's height and a little more.
 void nearPointer(int x, int y, float relative, uint16_t c) {
   if (!isfinite(relative)) {
-    circle(x, y, 2, c);
+    circle(x, y, dp(2.f), c);
     return;
   }
   float a = relative * 0.0174532925f, sn = sinf(a), cs = cosf(a);
@@ -3514,10 +3758,10 @@ void nearPointer(int x, int y, float relative, uint16_t c) {
     py = y - along * cs + across * sn;
   };
   float tx, ty, lx, ly, rx, ry, bx, by, sx, sy;
-  at(6, 0, tx, ty);
-  at(0, -4, lx, ly);
-  at(0, 4, rx, ry);
-  at(-6, 0, bx, by);
+  at(dp(6.f), 0, tx, ty);
+  at(0, -dp(4.f), lx, ly);
+  at(0, dp(4.f), rx, ry);
+  at(-dp(6.f), 0, bx, by);
   at(1, 0, sx, sy);
   stroke(bx, by, sx, sy, .8f, c);
   const float head[] = {tx, ty, lx, ly, rx, ry};
@@ -3528,11 +3772,11 @@ void nearPointer(int x, int y, float relative, uint16_t c) {
 // and, flush right, its bearing. A touch on a column opens direct-to with that aerodrome chosen (DirectNearest).
 // NEAREST (or how the place is known) heads the first column, and GLIDE in green stands at the right of any the
 // glide model reaches. The figures are the condensed face's, whose digits share one width.
-constexpr int nearArrowW = 12, nearMarkW = 13;
+constexpr int nearArrowW = dp(12), nearMarkW = dp(13);
 // The chart's mark for an aerodrome, small: a ring with the runway through it.
 inline void nearMark(int x, int y, uint16_t c) {
-  circle(x, y, 4.5f, c, opaque, .8f);
-  stroke(x, y - 7, x, y + 7, 1.1f, c);
+  circle(x, y, dp(4.5f), c, opaque, .8f);
+  stroke(x, y - dp(7), x, y + dp(7), 1.1f, c);
 }
 // The ident in the largest face its room holds: nearly every ident is in the bar's face, and a wide one (MHWW, a
 // five-letter one) steps down rather than run out of its column.
@@ -3541,31 +3785,34 @@ inline const Font& nearIdentFont(const char* ident, int room) {
   if (textWidth(k17, ident) <= room) return k17;
   return k14;
 }
-void drawNearby(int columns, const BarWords& b) {
+GLASS_HOT void drawNearby(int columns, const BarWords& b) {
   const char* suffix = north.suffix();
   int shown = b.near < columns ? b.near : columns;
   int labelEnd = navLeft + navPad;
-  if (*b.label) labelEnd = label(labelEnd, barLabelBase, b.label, b.labelTint) + 8;
+  if (*b.label) labelEnd = label(labelEnd, barLabelBase, b.label, b.labelTint) + dp(8);
   int glideW = textWidth(b12, "GLIDE", 1.3f);
   for (int i = 0; i < shown; i++) {
     const Nearest& a = nearList[i];
     int left = navLeft + i * nearColumn, x = left + navPad, right = left + nearColumn - navPad;
     if (i) barRule(left);
     // GLIDE flush right over the column; after the label instead when a long label reaches that far.
-    if (a.glideFt >= 0) {
+    if (a.glideFt >= 0 && !wide) {
       int gx = right - glideW < labelEnd ? labelEnd : right - glideW;
-      labelEnd = label(gx, barLabelBase, "GLIDE", good) + 8;
+      labelEnd = label(gx, barLabelBase, "GLIDE", good) + dp(8);
     }
-    nearMark(x + nearMarkW / 2, barUpperBase - 6, dim);
-    int identX = x + nearMarkW + 7, room = right - identX;
+    nearMark(x + nearMarkW / 2, barUpperBase - dp(6), dim);
+    int identX = x + nearMarkW + dp(7), room = right - identX;
     {
       Clip c(identX, barTop, room, H - barTop);
-      text(nearIdentFont(a.airport.ident, room), identX, barUpperBase, a.airport.ident, i ? ink : b.titleTint);
+      // On the 7-inch glass GLIDE follows the ident it is of: over the first column it read on from NEAREST.
+      const Font& face = nearIdentFont(a.airport.ident, wide && a.glideFt >= 0 ? room - glideW - 6 : room);
+      text(face, identX, barUpperBase, a.airport.ident, i ? ink : b.titleTint);
+      if (wide && a.glideFt >= 0) label(right, barUpperBase, "GLIDE", good, Right);
     }
-    nearPointer(x + nearArrowW / 2, barLowerBase - 5, nearRelative(a), ink);
-    int at = text(k14, x + nearArrowW + 6, barLowerBase, oneFigure(a.nm), ink);
-    label(at + 3, barLowerBase, "NM");
-    if (isfinite(a.bearing)) text(k14, right, barLowerBase, fmt("%s" DEG "%s", heading3(north.shown(a.bearing)), suffix), dim, Right);
+    nearPointer(x + nearArrowW / 2, barLowerBase - dp(5), nearRelative(a), ink);
+    int at = text(flightFigures, x + nearArrowW + dp(6), barLowerBase, oneFigure(a.nm), ink);
+    label(at + dp(3), barLowerBase, "NM");
+    if (isfinite(a.bearing)) text(flightFigures, right, barLowerBase, fmt("%s" DEG "%s", heading3(north.shown(a.bearing)), suffix), dim, Right);
   }
 }
 // The panel's touches with nothing flown: each nearest aerodrome's column opens direct-to with it chosen. Over the
@@ -3590,51 +3837,53 @@ void drawNavPanel(const Shown& s, const NavNow& n) {
   }
   if (b.left == BarLeft::NoNearest) {
     text(b15s, x0, barUpperBase, b.title, b.titleTint);
-    text(b13, x0, barLowerBase, b.where, b.whereTint);
+    text(barWords, x0, barLowerBase, b.where, b.whereTint);
     return;
   }
-  iconArrow(x0 + 6, barUpperBase + 1, b.titleTint);
-  text(k22, x0 + 26, barUpperBase, b.title, b.titleTint);
+  iconArrow(x0 + dp(6), barUpperBase + 1, b.titleTint);
+  text(k22, x0 + dp(26), barUpperBase, b.title, b.titleTint);
   if (b.left == BarLeft::LegWaiting) {
-    text(b13s, x0 + 26, barLowerBase, b.where, b.whereTint);
+    text(barWordsS, x0 + dp(26), barLowerBase, b.where, b.whereTint);
     return;
   }
-  int end = text(b13, x0 + 26, barLowerBase, b.where, b.whereTint);
+  int end = text(barWords, x0 + dp(26), barLowerBase, b.where, b.whereTint);
   barRule(navLeft + navSplit);
   if (*b.when) {
-    end = text(b13, end, barLowerBase, " " DOT " ", faint);
-    text(b13s, end, barLowerBase, b.when, ink);
+    end = text(barWords, end, barLowerBase, " " DOT " ", faint);
+    text(barWordsS, end, barLowerBase, b.when, ink);
   }
-  constexpr int from = navLeft + navSplit + navPad, to = right - 21, line = barUpperBase - 5;
+  constexpr int from = navLeft + navSplit + navPad, to = right - dp(21), line = barUpperBase - dp(5);
   if (b.right == BarRight::Lines) {
-    text(b13s, from, barUpperBase, b.line, b.lineTint);
-    text(b13, from, barLowerBase, b.detail, b.detailTint);
+    text(flightWordsS, from, barUpperBase, b.line, b.lineTint);
+    text(barWords, from, barLowerBase, b.detail, b.detailTint);
   } else if (b.right == BarRight::Glide) {
     if (*b.figure) {
       int at = text(k22, from, barUpperBase, b.figure, b.figureTint);
-      label(at + 7, barUpperBase, b.unit, b.figureTint);
+      label(at + dp(7), barUpperBase, b.unit, b.figureTint);
     } else
-      text(b13s, from, barUpperBase, b.line, b.lineTint);
-    text(b12, from, barLowerBase, b.detail, b.detailTint, Left, 1);
+      text(flightWordsS, from, barUpperBase, b.line, b.lineTint);
+    text(wide ? b15s : b12, from, barLowerBase, b.detail, b.detailTint, Left, wide ? 0 : 1);
   } else {
     if (*b.head) label(from, barLabelBase, b.head, b.headTint);
-    int own = from + int(lroundf(b.progress * (to - from - 18)));
+    int own = from + int(lroundf(b.progress * (to - from - dp(18))));
     fill(from, line - 1, own - from, 2, white, 5);
-    fill(own + 8, line - 1, to - own - 8, 2, navInk);
-    const float chevron[] = {own - 7.f, line - 7.5f, own + 8.f, line + .5f, own - 7.f, line + 8.f, own - 3.f, line + .5f};
+    fill(own + dp(8), line - 1, to - own - dp(8), 2, navInk);
+    const float chevron[] = {own - dp(7.f), line - dp(7.5f), own + dp(8.f), line + .5f, own - dp(7.f), line + dp(8.f), own - dp(3.f), line + .5f};
     const float upper[] = {chevron[0], chevron[1], chevron[2], chevron[3], chevron[6], chevron[7]};
     const float lower[] = {chevron[6], chevron[7], chevron[2], chevron[3], chevron[4], chevron[5]};
     polygon(upper, 3, ink);
     polygon(lower, 3, ink);
-    circle(to, line + .5f, 5, navInk);
-    text(b13s, to, barLowerBase, b.side, b.sideTint, Centre);
+    circle(to, line + .5f, dp(5), navInk);
+    text(barWordsS, to, barLowerBase, b.side, b.sideTint, Centre);
     label(to, barLabelBase, b.sideHead, dim, Centre);
     // Clear of the leg's time: a line too long to be steps down to the condensed face, as a wide ident does.
     const char* under = *b.then ? b.then : b.descent;
     if (*under) {
-      int room = to - textWidth(b13s, b.side) / 2 - 10 - from;
+      int room = to - textWidth(barWordsS, b.side) / 2 - dp(10) - from;
       uint16_t tone = *b.then ? dim : uint16_t(b.descentTint);
-      if (textWidth(b12, under, 1) <= room)
+      if (wide && textWidth(b15s, under) <= room)
+        text(b15s, from, barLowerBase, under, tone);
+      else if (textWidth(b12, under, 1) <= room)
         text(b12, from, barLowerBase, under, tone, Left, 1);
       else {
         Clip c(from, barTop, room, H - barTop);
@@ -3674,6 +3923,7 @@ void stepSpeedRefs(const Shown& s, uint32_t now) {
   ease(r.climb, departing);
   ease(r.approach, approaching);
 }
+void placeTrafficOnView(const Shown& s, const Attitude& att);  // TrafficView.h.
 void prepareFlight(uint32_t now) {
   const Shown& s = shown;
   stepSpeedRefs(s, now);
@@ -3702,6 +3952,7 @@ void prepareFlight(uint32_t now) {
   stepHeldCount(s, att);
   tellBeaconName(att);
   tellClearOf(s, att);
+  placeTrafficOnView(s, att);
   prepareTerrain(s, att);
 }
 constexpr uint16_t unlit = rgb(0x05080D);
@@ -3724,7 +3975,9 @@ inline ViewWords viewWords(const Shown& s) {
     return {true, late, false, late ? "ATTITUDE ALIGNING" : "", "", tint::Ice};
   }
   if (s.attAligning)
-    return {false, false, true, "ATTITUDE ALIGNING", "Turning " DOT " fly the standby until the horizon returns", tint::Ice};
+    return {false, false, true, "ATTITUDE ALIGNING",
+            !s.sim && unmoved.holds(frameNow) ? "Hold the unit steady for two seconds" : "Turning " DOT " fly the standby until the horizon returns",
+            tint::Ice};
   if (alerts.text && !strcmp(alerts.text, "ATTITUDE FAIL")) return {false, false, false, "", "", tint::Amber};
   return {false, false, false, "ATTITUDE", "No data from the cabin attitude sensor", tint::Amber};
 }
@@ -3743,7 +3996,7 @@ inline ViewWords viewWords(const Shown& s) {
 // A clock time beside a length of time carries its Z, as the nav panel's ETA does, so the two are not mistaken. A
 // time worked out from UTC is dashed until the receiver has given the time. A row with nothing to give has the
 // panel's two faint dashes for none at its right, where its figure would stand.
-constexpr int clockPad = 10, clockRowPitch = 14, clockFirstBase = clockSheet.y + 15;
+constexpr int clockPad = wide ? 9 : 10, clockRowPitch = wide ? 19 : 14, clockFirstBase = clockSheet.y + (wide ? 18 : 15);
 inline const char* clockHm(int32_t seconds) {
   seconds = (seconds % 86400 + 86400) % 86400;
   return fmt("%02d:%02dZ", int(seconds / 3600), int(seconds / 60 % 60));
@@ -3763,7 +4016,7 @@ inline float minutesToEnd(const Shown& s, const NavNow& n) {
 }
 // Where the clock's middle column, the clock times, ends: the lengths of time take the widest of theirs at the right.
 inline int clockTimesRight() {
-  return clockSheet.x + clockSheet.w - clockPad - textWidth(k14, "00h00") - 8;
+  return clockSheet.x + clockSheet.w - clockPad - textWidth(clockFigures, "00h00") - 8;
 }
 void drawClock(const Shown& s, const NavNow& n) {
   const uint32_t now = frameNow;
@@ -3771,41 +4024,46 @@ void drawClock(const Shown& s, const NavNow& n) {
   auto row = [&](int i, const char* name, const char* when, uint16_t whenTone, const char* span, uint16_t spanTone) {
     int base = clockFirstBase + i * clockRowPitch;
     label(left, base, name, dim);
-    if (*when) text(k14, times, base, when, whenTone, Right);
-    if (*span) text(k14, right, base, span, spanTone, Right);
+    if (*when) text(clockFigures, times, base, when, whenTone, Right);
+    if (*span) text(clockFigures, right, base, span, spanTone, Right);
   };
   // None of a figure: the panel's dashes for a value there is none of, faint, flush right as the figure would be.
   const char* none = DASH " " DASH;
+  const uint16_t unset = wide ? dim : faint;
   uint32_t timer = stopWatch.ms(now);
-  row(0, "TIMER", "", ink, durationText(timer), stopWatch.running ? ice : timer ? ink : faint);
+  row(0, "TIMER", "", ink, durationText(timer), stopWatch.running ? ice : timer ? ink : unset);
   int32_t utc = utcClock.at(now);
   row(1, "UTC", "", ink, utc >= 0 ? fmt("%02d:%02d:%02d", int(utc / 3600), int(utc / 60 % 60), int(utc % 60)) : none,
-      utc >= 0 ? ink : faint);
+      utc >= 0 ? ink : unset);
   const TakeoffWatch& t = takeoffWatch;
   if (t.known()) {
     char span[12];
     formatDuration(span, sizeof(span), t.elapsedMs(now) / 60000.f);
     bool timed = utc >= 0;
-    row(2, "T/O", timed ? clockHm(utc - int32_t((now - t.takeoffAt) / 1000)) : none, timed ? ink : faint, span,
+    row(2, "T/O", timed ? clockHm(utc - int32_t((now - t.takeoffAt) / 1000)) : none, timed ? ink : unset, span,
         t.flying ? ink : dim);
   } else
-    row(2, "T/O", "", faint, none, faint);
+    row(2, "T/O", "", unset, none, unset);
   if (!n.active) {
-    row(3, "ETA", "", faint, "N/A", faint);
+    row(3, "ETA", "", unset, "N/A", unset);
+    return;
+  }
+  if (wide && glide::panel->active) {  // The bar has the glide's: one time to one place, not two.
+    row(3, "ETA", "", unset, none, unset);
     return;
   }
   float toGo = minutesToEnd(s, n);
   if (!isfinite(toGo)) {
-    row(3, "ETA", "", faint, none, faint);
+    row(3, "ETA", "", unset, none, unset);
     return;
   }
   char span[12];
   formatDuration(span, sizeof(span), toGo);
-  row(3, "ETA", utc >= 0 ? clockHm(utc + int32_t(lroundf(toGo * 60))) : none, utc >= 0 ? ink : faint, span, ink);
+  row(3, "ETA", utc >= 0 ? clockHm(utc + int32_t(lroundf(toGo * 60))) : none, utc >= 0 ? ink : unset, span, ink);
 }
 // The bottom bar: the Menu key, the clock, the nav panel and the Direct-to key, four sheets over the view. The same,
 // less the clock, on the phone.
-void drawBar(const Shown& s) {
+GLASS_HOT void drawBar(const Shown& s) {
   bool bar = rowsVisible(barTop, H);
   // At power-on the bar spreads from its middle, and what is written on it follows once it is whole.
   int barHalf = powerOn.bar < 1 ? int(powerOn.bar * (W / 2)) : W;
@@ -3825,7 +4083,7 @@ void drawBar(const Shown& s) {
   }
   // The recorder has something to say: the last session crashed or browned out, or the card
   // failed. Gone once Settings -> Blackbox has been opened.
-  if (written && blackbox::attention) circle(menuSheet.x + menuSheet.w - 10, menuSheet.y + 10, 3.5f, amber);
+  if (written && blackbox::attention) circle(menuSheet.x + menuSheet.w - dp(10), menuSheet.y + dp(10), dp(3.5f), amber);
   // The clock, the timer's key the whole of it.
   target(menuTouchW, barTop, clockTouchW - menuTouchW, H - barTop, TimerTap);
   if (written) drawClock(s, navNow);
@@ -3859,14 +4117,14 @@ void drawBar(const Shown& s) {
 void miniFlight(int x, int y, int w, int h) {
   if (!rowsVisible(y, y + h)) return;
   const Shown& s = shown;
-  constexpr int lw = 46, rw = 56;
+  constexpr int lw = dp(46), rw = dp(56);
   int ax = x + lw, aw = w - lw - rw, mx = ax + aw / 2, my = y + h / 2;
   fill(x, y, lw, h, night);
   fill(ax + aw, y, rw, h, night);
   {
     Clip window(ax, y, aw, h);
     if (s.att) {
-      constexpr float perDegree = 1.4f;
+      constexpr float perDegree = dp(1.4f);
       float b = s.bank * 0.0174532925f, ux = cosf(b), uy = -sinf(b), nx = sinf(b), ny = cosf(b);
       float drop = fmaxf(-40, fminf(40, s.pitch)) * perDegree, px = mx + nx * drop, py = my + ny * drop, far = 3.f * (aw + h);
       fill(ax, y, aw, h, rgb(0x27496F));
@@ -3874,31 +4132,35 @@ void miniFlight(int x, int y, int w, int h) {
                               px + far * ux + far * nx, py + far * uy + far * ny, px - far * ux + far * nx, py - far * uy + far * ny};
       polygon(ground, 4, rgb(0x3B3128));
       line(px - far * ux, py - far * uy, px + far * ux, py + far * uy, ink);
-      fill(mx - 17, my - 1, 11, 2, ink);
-      fill(mx + 7, my - 1, 11, 2, ink);
-      fill(mx - 1, my - 1, 3, 3, ink);
+      fill(mx - dp(17), my - 1, dp(11), 2, ink);
+      fill(mx + dp(7), my - 1, dp(11), 2, ink);
+      fill(mx - 1, my - 1, dp(3), dp(3), ink);
     } else {
       // No attitude: crossed out in red, never a level horizon that is not known.
       fill(ax, y, aw, h, night);
-      stroke(ax + 8, y + 8, ax + aw - 8, y + h - 8, 1, danger);
-      stroke(ax + 8, y + h - 8, ax + aw - 8, y + 8, 1, danger);
+      stroke(ax + dp(8), y + dp(8), ax + aw - dp(8), y + h - dp(8), 1, danger);
+      stroke(ax + dp(8), y + h - dp(8), ax + aw - dp(8), y + dp(8), 1, danger);
     }
     if (s.hdg) {
       const char* heading = fmt("%s" DEG, heading3(s.heading));
       int tw = textWidth(b12, heading);
-      fill(mx - tw / 2 - 3, y + 2, tw + 6, 13, night, 20);
-      text(b12, mx, y + 12, heading, ink, Centre);
+      fill(mx - tw / 2 - dp(3), y + 2, tw + dp(6), dp(13), night, 20);
+      text(b12, mx, y + dp(12), heading, ink, Centre);
     }
   }
-  textMid(k17, x + lw - 6, my, s.ias ? fmt("%ld", lroundf(s.iasShownKt)) : DASH DASH, s.ias ? ink : faint, Right);
-  textMid(k17, x + w - 6, my, s.alt ? fmt("%ld", lroundf(s.altFt / 10) * 10) : DASH DASH, s.alt ? ink : faint, Right);
+  textMid(k17, x + lw - dp(6), my, s.ias ? fmt("%ld", lroundf(s.iasShownKt)) : DASH DASH, s.ias ? ink : faint, Right);
+  textMid(k17, x + w - dp(6), my, s.alt ? fmt("%ld", lroundf(s.altFt / 10) * 10) : DASH DASH, s.alt ? ink : faint, Right);
 }
 
+void airFlightPlace(int w, int& x, int& y);  // AirspaceMap.h, with the next three: the strip's place on the flight display.
+bool airspaceOnFlight();
+int airspaceStripW();
 void drawAirspaceLine();  // AirspaceMap.h: the airspace told of, in the lower shelf over the outside view.
+void drawTrafficOnView();  // TrafficView.h: other aircraft.
 // The rows the director's path may be drawn in: below the heading strip's lowest mark (its standard-rate
 // gates), and above the data line's shade while that is shown.
-constexpr int tunnelTop = 60, dataLineTop = 380;
-void drawFlight() {
+constexpr int tunnelTop = dp(60), dataLineTop = H - dp(100);
+GLASS_HOT void drawFlight() {
   targetCount = 0;
   const Shown& s = shown;
   horizonTinted = false;
@@ -3907,7 +4169,7 @@ void drawFlight() {
     Clip world(0, 0, W, horizonBottom);
     if (s.att && attitudeArrival.was) {
       Attitude att(s.bank, fmaxf(-90, fminf(90, s.pitch)));
-      if (s.gs && s.vs && s.gsKt >= 20) placePathMarker(att, s.gsKt, s.vsFpm, navNow.drift);
+      if (s.gs && s.vs && s.underWay) placePathMarker(att, s.gsKt, s.vsFpm, navNow.drift);
       stepWind(s);  // Before the ladder, which leaves out a rung the wind's figures would cut, in every band alike.
       // The outside view opens upward and downward from the line across the middle, in the
       // moment the attitude arrives.
@@ -3917,14 +4179,13 @@ void drawFlight() {
       int half = opening ? int(1 + (reach - 1) * (1 - (1 - opened) * (1 - opened) * (1 - opened))) : reach;
       if (opening) {
         // The panels are tinted afterwards, over the unlit sides as well.
-        int kept = activeSheetCount;
-        activeSheetCount = 0;
+        sheetsLater = true;
         drawSkyAndGround(att);
         terrain::draw();
-        activeSheetCount = kept;
+        sheetsLater = false;
         horizonTinted = false;
       } else {
-        { PerfTimer t{20}; drawSkyAndGround(att); }
+        { PerfTimer t{20}; drawSkyAndGround(att, terrain::active); }
         { PerfTimer t{21}; terrain::draw(); }
       }
       PerfTimer worldTimer{22};
@@ -3948,6 +4209,7 @@ void drawFlight() {
           Clip view(0, tunnelTop, W, (showTelemetry ? dataLineTop : barTop) - tunnelTop);
           drawTunnel();
         }
+        drawTrafficOnView();
         drawLadder(att, s.pitch);
       }
       if (opening) {
@@ -3975,7 +4237,7 @@ void drawFlight() {
         // running out along it.
         bool late = words.late;
         if (rowsVisible(CY, CY + 1)) {
-          constexpr int head = 44, tail = 90;
+          constexpr int head = dp(44), tail = dp(90);
           int reach = int(powerOn.line * CX);
           if (reach > 0) span(CX - reach, CX + reach, CY, ice, powerOn.line < 1 ? 8 : 4);
           if (powerOn.line > 0 && powerOn.line < 1)
@@ -3998,37 +4260,37 @@ void drawFlight() {
         Clip open(speedSheet.x + speedSheet.w, 0, altitudeSheet.x - speedSheet.x - speedSheet.w, barTop);
         if (powerOn.scales > 0) {
           // The roll scale and the aircraft symbol spread from the centre line.
-          int halfWidth = powerOn.scales < 1 ? int(powerOn.scales * 124) : W;
+          int halfWidth = powerOn.scales < 1 ? int(powerOn.scales * dp(124)) : W;
           Clip spread(CX - halfWidth, 0, 2 * halfWidth, barTop);
           drawRollScale(0, false, 0);
           drawAircraftSymbol();
         }
-        if (late && rowsVisible(214, 240)) {
+        if (late && rowsVisible(dp(214), dp(240))) {
           int width = textWidth(b12, words.line, 1.3f);
-          iconWorking(CX - width / 2 - 14, 226, words.tint, frameNow);
-          label(CX - width / 2, 230, words.line, words.tint);
+          iconWorking(CX - width / 2 - dp(14), dp(226), words.tint, frameNow);
+          label(CX - width / 2, dp(230), words.line, words.tint);
         }
       } else if (words.aligning) {
         // Restarted in a turn: the attitude is there but not yet the aircraft's. Not a failure, so not amber
         // and not said: the power-on's own words, and what to fly meanwhile. The tapes, the heading and the
         // track stand.
-        if (rowsVisible(200, 262)) {
+        if (rowsVisible(dp(200), dp(262))) {
           int width = textWidth(b12, words.line, 1.3f);
-          iconWorking(CX - width / 2 - 14, 226, words.tint, frameNow);
-          label(CX - width / 2, 230, words.line, words.tint);
-          text(b13, CX, 254, words.detail, dim, Centre);
+          iconWorking(CX - width / 2 - dp(14), dp(226), words.tint, frameNow);
+          label(CX - width / 2, dp(230), words.line, words.tint);
+          text(flightWords, CX, dp(254), words.detail, dim, Centre);
         }
       } else if (*words.line) {
         Clip open(speedSheet.x + speedSheet.w, 0, altitudeSheet.x - speedSheet.x - speedSheet.w, barTop);
-        banner(160, words.line, CautionBanner);
-        text(b13, CX, 222, words.detail, dim, Centre);
+        banner(dp(160), words.line, CautionBanner, b20, false, alertMiddle());
+        text(flightWords, alertMiddle(), dp(222), words.detail, dim, Centre);
       }
     }
     // Each section is skipped when the rows being drawn miss it. Touch targets are not.
-    if (powerOn.scales > 0 && rowsVisible(0, 58)) {
+    if (powerOn.scales > 0 && rowsVisible(0, dp(58))) {
       // At power-on the heading strip fans out from its box.
-      int halfWidth = powerOn.scales < 1 ? int(powerOn.scales * 292) : W;
-      Clip fan(CX - halfWidth, 0, 2 * halfWidth, 58);
+      int halfWidth = powerOn.scales < 1 ? int(powerOn.scales * dp(292)) : W;
+      Clip fan(CX - halfWidth, 0, 2 * halfWidth, dp(58));
       PerfTimer t{24};
       drawHeadingStrip(s, navNow);
       drawHeadingHead();
@@ -4036,7 +4298,7 @@ void drawFlight() {
     }
     if (powerOn.tapes > 0) {
       // ...and the two tapes unfold from the line across the middle, a bright edge leading.
-      int halfHeight = powerOn.tapes < 1 ? int(powerOn.tapes * 174) : H;
+      int halfHeight = powerOn.tapes < 1 ? int(powerOn.tapes * dp(174)) : H;
       {
         Clip unfold(0, CY - halfHeight, W, 2 * halfHeight);
         PerfTimer t{25};
@@ -4046,17 +4308,17 @@ void drawFlight() {
       if (powerOn.tapes < 1)
         for (const Sheet* each : {&speedSheet, &altitudeSheet})
           for (int edge : {CY - halfHeight, CY + halfHeight - 1})
-            if (edge >= each->y && edge < each->y + each->h) fill(each->x + 4, edge, each->w - 8, 1, ice, 18);
+            if (edge >= each->y && edge < each->y + each->h) fill(each->x + dp(4), edge, each->w - dp(8), 1, ice, 18);
     }
     // The altimeter setting at the foot of the altitude column, and the GPS's suggestion over it.
-    int baroFrom = gpsAltitudeCheck.advising() ? baroHintY(true) - 4 : 316;
-    target(altitudeSheet.x - 4, baroFrom, altitudeSheet.w + 8, altitudeSheet.y + altitudeSheet.h + 2 - baroFrom, OpenBaro);
+    int baroFrom = gpsAltitudeCheck.advising() ? baroHintY(true) - dp(4) : altitudeSheet.y + altitudeSheet.h + 2 - finger(32);
+    target(altitudeSheet.x - dp(4), baroFrom, altitudeSheet.w + dp(8), altitudeSheet.y + altitudeSheet.h + 2 - baroFrom, OpenBaro);
     // The targets: a drag on the strip or a tape sets its bug there; a tap on it, its head or its reading
     // opens its sheet. Gliding, the altitude's head opens the emergency page: there is no altitude to set.
-    if (s.hdg) target(stripLeft, 0, stripRight - stripLeft, 48, StripTouch);
-    if (s.ias) target(speedSheet.x, speedSheet.y, speedSheet.w, 318 - speedSheet.y, SpeedTouch);
+    if (s.hdg) target(stripLeft, 0, stripRight - stripLeft, dp(48), StripTouch);
+    if (s.ias) target(speedSheet.x, speedSheet.y, speedSheet.w, dp(318) - speedSheet.y, SpeedTouch);
     if (glide::panel->active)
-      target(altitudeSheet.x, altitudeSheet.y, altitudeSheet.w, 44, OpenEmergency);
+      target(altitudeSheet.x, altitudeSheet.y, altitudeSheet.w, finger(44), OpenEmergency);
     else if (s.alt)
       target(altitudeSheet.x, altitudeSheet.y, altitudeSheet.w, baroFrom - altitudeSheet.y, TapeTouch);
     { PerfTimer t{26}; drawShelf(s); }
@@ -4067,18 +4329,64 @@ void drawFlight() {
     drawModeChips(chips);
     drawAlertList(chips);
     // Not while the alert under the altimeter card is in its row.
-    if (!powerOn.running && !(page == Altimeter && alerts.text)) drawGpsChip(s);
+    if (!powerOn.running && !(page == Altimeter && alerts.text)) drawTrafficChip(s), drawGpsChip(s);
     { PerfTimer t{36}; drawAirspaceLine(); }  // Airspace: while no alert is up.
     drawDirectorEditor(s);  // A sheet over the chips; an alert over the sheet.
     drawAlertLog();
-    drawAlerts(alertTop());
+    // Under the menu a warning is drawn once, over the dimmed view (drawMenu).
+    if (!(menu.open && alerts.level == PanelAlerts::Warning)) drawAlerts(alertTop(), alertMiddle());
     // Upside down the sky pointer is at the foot of its circle, where the banner sits: drawn again over it,
     // as which way is up is the one thing an inverted pilot needs besides the roll.
-    if (alerts.text && s.att && fabsf(s.bank) > 110 && rowsVisible(CY - 114, CY + 114))
+    if (alerts.text && s.att && fabsf(s.bank) > 110 && rowsVisible(CY - dp(114), CY + dp(114)))
       drawSkyPointer(s.bank, true);
   }
   PerfTimer t{28};
   drawBar(s);
+}
+
+// The waypoint's mark lies on the horizon and goes where that goes: under the tapes, the sheets, the alert list. A finger
+// is answered by what it sees on top, so the mark's 60 pixels keep to the open view, moved aside as long as the mark is
+// still in them; and with no such place there is none. Direct, on the bar, does the same. On the 7-inch glass. Asked
+// before anything over the view is drawn, so it goes by where each will stand.
+bool waypointTouch(int x, int y, int& left, int& top) {
+  constexpr int size = 60, reach = 10;  // `reach`: how near a miss still counts (targetAt).
+  struct Rect {
+    int x, y, w, h;
+  };
+  Rect over[5];
+  int count = 0;
+  if (alertLogOpen) over[count++] = {alertLogX, alertLogY, alertLogW, alertLogH};
+  if (editor.slide > 0 && editor.shown != NoEditor) {
+    if (headingSheetOpen()) over[count++] = {telemetrySheet.x, headingSheetY, telemetrySheet.w, headingSheetH};
+    else over[count++] = {columnSheetX(editor.shown), columnSheetY, columnSheetW, columnSheetH(editor.shown)};
+  }
+  if (page == Altimeter) over[count++] = {baroSheetX, dp(60), altitudeSheet.x - baroSheetX, 345};
+  {
+    ListRow rows[6];
+    int n = alertListRows(flightChips(shown), rows, alerts.text);
+    over[count++] = {alertListX - dp(8), alertListY - dp(6), n ? 412 - alertListX : 62, n ? 12 + n * alertModeRowH : 60};
+  }
+  if (alerts.text) over[count++] = {alertMiddle() - 200, alertTop() - dp(6), 400, alertBlock + (offersLandingHere() || simGroundContact() ? 80 : 20)};
+  else if (airspaceOnFlight()) {
+    int sx, sy, sw = airspaceStripW();
+    airFlightPlace(sw, sx, sy);
+    over[count++] = {sx, sy - dp(4), sw, dp(58)};
+  }
+  auto open = [&](int l, int t) {
+    if (l < viewLeft + 2 || l + size > viewRight - 2 || t < dp(48) + 2 || t + size > barTop - reach) return false;
+    for (int i = 0; i < count; i++)
+      if (l < over[i].x + over[i].w + reach && l + size > over[i].x - reach && t < over[i].y + over[i].h + reach && t + size > over[i].y - reach) return false;
+    return true;
+  };
+  constexpr int most = size / 2 - 4;
+  for (int away = 0; away <= most; away += 13)
+    for (int dy = -away; dy <= away; dy += 13)
+      for (int dx = -away; dx <= away; dx += (abs(dy) == away || !away) ? 13 : 2 * away)
+        if (open(x - size / 2 + dx, y - size / 2 + dy)) {
+          left = x - size / 2 + dx, top = y - size / 2 + dy;
+          return true;
+        }
+  return false;
 }
 
 // Altimeter setting, over the flight display.
@@ -4086,7 +4394,7 @@ constexpr int baroSteps[] = {-10, -1, 1, 10};
 // Its card: a sheet against the altitude column, as the altitude's own sheet is, so the nose and the left
 // wing stay in sight. A touch off it cancels the edit, as a touch off any sheet over the flight display shuts
 // the sheet (touchDown, PanelActions.h). Its foot leaves the alert room under it, over the bar.
-constexpr int baroCardW = 256, baroCardX = altitudeSheet.x - 8 - baroCardW, baroCardY = 60, baroCardH = 276;
+constexpr int baroCardX = baroSheetX, baroCardY = dp(60), baroCardH = wide ? 345 : 276;
 // The setting GPS gives, for the card's GPS key: always one while there is a GPS altitude (SNS-166). While
 // the setting check offers one (SNS-158), that one, so the card, the tape and the advisory's line agree;
 // else the card's own, steadied. 0 with no GPS altitude.
@@ -4119,24 +4427,33 @@ void baroPreset(int x, int y, int w, int h, const char* name, int hundredths, co
   fill(x, y, w, h, lit ? selectedFill : keyFill);
   edge(x, y, w, h, white, hair);
   if (lit) fill(x + 1, y + h - 3, w - 2, 2, ice);
-  label(x + 10, y + 16, name, lit ? ice : dim);
-  if (*qualifier) label(x + w - 10, y + 16, qualifier, qualifierTone, Right, 1);
+  // A long qualifier, INTERFERENCE or ABOVE 18,000, ran into the name: it takes the top line whole, and the name goes
+  // down beside the setting.
+  bool longWord = textWidth(b12, name, 1.3f) + textWidth(b12, qualifier, 1) + dp(24) > w;
+  const int foot = y + h - dp(15);
+  if (longWord)
+    textMid(b12, x + dp(10), foot, name, lit ? ice : dim, Left, 1.3f);
+  else
+    label(x + dp(10), y + dp(16), name, lit ? ice : dim);
+  if (*qualifier) label(x + w - dp(10), y + dp(16), qualifier, qualifierTone, Right, 1);
+  const int figureX = longWord ? x + w - dp(10) : x + w / 2;
+  const Align figureAt = longWord ? Right : Centre;
   if (hundredths) {
-    textMid(k17, x + w / 2, y + h - 15, fmt("%d.%02d", hundredths / 100, hundredths % 100), lit ? ice : figureTone, Centre);
+    textMid(k17, figureX, foot, fmt("%d.%02d", hundredths / 100, hundredths % 100), lit ? ice : figureTone, figureAt);
     target(x, y, w, h, action);
   } else
-    textMid(k17, x + w / 2, y + h - 15, DASH " " DASH, faint, Centre);
+    textMid(k17, figureX, foot, DASH " " DASH, faint, figureAt);
 }
 // An altitude in the card's head: its label over the figure and FT. Dashes when there is none.
 void baroAltitude(int x, int y, int w, const char* name, bool known, long feet, uint16_t tone) {
-  label(x + 10, y + 16, name);
+  label(x + dp(10), y + dp(16), name);
   if (!known) {
-    text(k17, x + w - 10, y + 37, DASH " " DASH " " DASH, faint, Right);
+    text(k17, x + w - dp(10), y + dp(37), DASH " " DASH " " DASH, faint, Right);
     return;
   }
   int unit = textWidth(b12, "FT", 1.3f);
-  text(b12, x + w - 10, y + 37, "FT", dim, Right, 1.3f);
-  text(k22, x + w - 10 - unit - 5, y + 38, thousands(feet), tone, Right);
+  text(b12, x + w - dp(10), y + dp(37), "FT", dim, Right, 1.3f);
+  text(k22, x + w - dp(10) - unit - dp(5), y + dp(38), thousands(feet), tone, Right);
 }
 void drawBaroEditor() {
   drawFlight();
@@ -4147,8 +4464,9 @@ void drawBaroEditor() {
   box(x, y, w, baroCardH, white, 3, 1);
   // In three groups, top to bottom: what the altimeter and GPS read, the setting and the ways to dial it, and
   // what to do with it. The indicated altitude is the draft's: it moves as the setting is dialled.
-  label(ix + 2, y + 20, "ALTIMETER SETTING", faint);
-  constexpr int altY = y + 26, altH = 46, half = iw / 2;
+  // On the 7-inch glass its heading gives its room to the keys: the setting and its unit under it say what it is.
+  if (!wide) label(ix + 2, y + 20, "ALTIMETER SETTING", faint);
+  constexpr int altY = y + (wide ? 10 : 26), altH = dp(46), half = iw / 2;
   bool known = isfinite(altitudeTape.value);
   float indicated = shown.altFt - baroOffsetFt + altitudeOffset(draftBaro);
   fill(ix, altY, iw, altH, cardFill);
@@ -4159,31 +4477,31 @@ void drawBaroEditor() {
   // Between the two, in words: how far apart they read. Amber past 300 ft, where a setting is worth a look. A
   // setting that could not be saved says so here instead: under the keys there is no room for it.
   if (baroSaveError)
-    text(b13, ix + iw / 2, altY + altH + 16, "Could not save. Tap Set to retry.", amber, Centre);
+    text(barWords, ix + iw / 2, altY + altH + dp(16), "Not saved. Tap Set to retry.", amber, Centre);
   else if (known && shown.gpsAlt) {
     long apart = lroundf((shown.gpsAltFt - indicated) / 10) * 10;
     const char* words = labs(apart) < 20 ? "Indicated agrees with GPS"
                         : fmt("Indicated %s ft %s GPS", thousands(labs(apart)), apart > 0 ? "below" : "above");
-    text(b13, ix + iw / 2, altY + altH + 16, words, labs(apart) > 300 ? amber : dim, Centre);
+    text(barWords, ix + iw / 2, altY + altH + dp(16), words, labs(apart) > 300 ? amber : dim, Centre);
   } else
-    text(b13, ix + iw / 2, altY + altH + 16, known ? "No GPS altitude" : "No altitude source", faint, Centre);
+    text(barWords, ix + iw / 2, altY + altH + dp(16), known ? "No GPS altitude" : "No altitude source", faint, Centre);
   // The setting being dialled: ice once it is not the one in use, as a target set is, until Set.
-  constexpr int valueY = altY + altH + 22, valueH = 44;
+  constexpr int valueY = altY + altH + dp(22), valueH = dp(44);
   {
     bool pending = draftBaro != baroSetting;
     const char* figure = fmt("%d.%02d", draftBaro / 100, draftBaro % 100);
-    int unit = textWidth(b15, "inHg"), fw = textWidth(k40, figure), left = ix + (iw - fw - 8 - unit) / 2;
-    int end = text(k40, left, valueY + 38, figure, pending ? ice : ink);
-    text(b15, end + 8, valueY + 38, "inHg", dim);
+    int unit = textWidth(b15, "inHg"), fw = textWidth(k40, figure), left = ix + (iw - fw - dp(8) - unit) / 2;
+    int end = text(k40, left, valueY + dp(38), figure, pending ? ice : ink);
+    text(b15, end + dp(8), valueY + dp(38), "inHg", dim);
   }
   // Steps, then the two settings a pilot dials whole: standard pressure and the one GPS gives.
-  constexpr int stepY = valueY + valueH + 2, stepH = 36;
+  constexpr int stepY = valueY + valueH + (wide ? 0 : 2), stepH = wide ? 56 : 36;
   const char* labels[] = {MINUS "0.10", MINUS "0.01", "+0.01", "+0.10"};
   for (int i = 0; i < 4; i++) {
     int kx = ix + i * iw / 4, kw = ix + (i + 1) * iw / 4 - kx + (i < 3);
     key(kx, stepY, kw, stepH, labels[i], BaroStep, i, Plain, true, k17);
   }
-  constexpr int presetY = stepY + stepH - 1, presetH = 44;
+  constexpr int presetY = stepY + stepH - 1, presetH = wide ? 58 : 44;
   baroPreset(ix, presetY, half + 1, presetH, "STD", standardBaro, "", tint::Faint, ink, BaroStandard);
   Tint qualifierTone;
   const char* qualifier = gpsCardQualifier(qualifierTone);
@@ -4191,10 +4509,10 @@ void drawBaroEditor() {
   bool offered = c.settingOff && c.suggested;
   baroPreset(ix + half, presetY, iw - half, presetH, "GPS", gpsCardSetting(), qualifier, qualifierTone, offered ? ice : ink,
              BaroUseGps);
-  constexpr int actionH = 40, actionY = y + baroCardH - pad - actionH;
+  constexpr int actionH = wide ? 56 : 40, actionY = y + baroCardH - pad - actionH;
   key(ix, actionY, half + 1, actionH, "Cancel", BaroCancel);
   key(ix + half, actionY, iw - half, actionH, "Set", BaroSet, 0, Selected);
   // The alert, which the card would cover in its place, below the card, where the data line and the
   // director's cards give way to it (drawFlight).
-  drawAlerts(y + baroCardH + 8);
+  drawAlerts(y + baroCardH + dp(8));
 }

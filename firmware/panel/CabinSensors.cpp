@@ -1,6 +1,7 @@
 #include <esp_heap_caps.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/idf_additions.h>
+#include "Board.h"
 #include "CabinSensors.h"
 #include "BlackboxNote.h"
 #include "LaserAgl.h"
@@ -8,20 +9,23 @@
 #include "ImuProcessing.h"
 #include <SensorFilters.h>
 #include <Adafruit_BMP5xx.h>
+#if !TH_CABIN2
 #include <Adafruit_BNO08x.h>
+#endif
 #include <Wire.h>
 
 namespace {
 // What is made of the reports is ImuProcessing.h's, shared with the simulator. This file talks
 // to the sensor: its link, its start-up, its commands.
 ImuProcessor processor;
+ImuStart start;
+#if !TH_CABIN2
 portMUX_TYPE imuLock = portMUX_INITIALIZER_UNLOCKED;  // saveRequested, between the loop and this task.
 bool resetSeen;
 bool saveRequested;
 uint8_t packet[SH2_HAL_MAX_TRANSFER_IN + 1];
 unsigned used;
 bool inside, escaped;
-ImuStart start;
 
 // SH-2 command requests and responses (reference manual sections 6.3 and 6.4).
 // The library waits indefinitely for these two ACKs. Keep them asynchronous so
@@ -393,7 +397,9 @@ void imuTask(void*) {
     if (!wake) delay(imuPauseMs);
   }
 }
+#endif
 }  // namespace
+#if !TH_CABIN2
 void imuWriteFlag(bool looked) {
   if (!imuPortOpen) return;
   if (looked) {
@@ -411,13 +417,6 @@ void beginCabinSensors() {
   // the card and the radios run short of.
   xTaskCreatePinnedToCoreWithCaps(imuTask, "BNO085", 6144, nullptr, 1, nullptr, 0, MALLOC_CAP_SPIRAM);
 }
-ImuStart readImuStart() {
-  ImuStart s = start;
-  s.accelAt = processor.firstAccelAt;
-  s.gyroAt = processor.firstGyroAt;
-  s.poseAt = processor.firstPoseAt;
-  return s;
-}
 void requestCompassSave() {
   processor.setCompassSave(1);
   portENTER_CRITICAL(&imuLock);
@@ -427,8 +426,21 @@ void requestCompassSave() {
 void setMagnetometerSelfCalibration(bool on) {
   wantMagCalibration = on;
 }
-void setAttitudeSpeed(float metresPerSecond, float checkMetresPerSecond, float pathDeg, float gpsMetresPerSecond) {
-  processor.setSpeed(metresPerSecond, millis(), checkMetresPerSecond, pathDeg, gpsMetresPerSecond);
+#else
+#include "CabinMotion2.h"
+#endif
+ImuStart readImuStart() {
+  ImuStart s = start;
+  s.accelAt = processor.firstAccelAt;
+  s.gyroAt = processor.firstGyroAt;
+  s.poseAt = processor.firstPoseAt;
+  return s;
+}
+void setAttitudeSpeed(float metresPerSecond, float checkMetresPerSecond, float pathDeg, float gpsMetresPerSecond, float rateMetresPerSecond) {
+#if TH_CABIN2
+  unitSpeed = isfinite(gpsMetresPerSecond) ? gpsMetresPerSecond : metresPerSecond;
+#endif
+  processor.setSpeed(metresPerSecond, millis(), checkMetresPerSecond, pathDeg, gpsMetresPerSecond, rateMetresPerSecond);
 }
 void applyCabinMount(const Mount& mount) {
   processor.setMount(mount);
@@ -440,21 +452,24 @@ CabinImu readCabinImu() {
   return processor.read();
 }
 namespace {
+// The barometer shares the panel's own bus on the 5-inch, with the touch. The cabin unit v2's sensors have theirs.
+TwoWire& sensorBus = TH_CABIN2 ? Wire1 : Wire;
 bool readBmp(uint8_t address, uint8_t reg, uint8_t* bytes, uint8_t length) {
-  Wire.beginTransmission(address);
-  Wire.write(reg);
-  if (Wire.endTransmission(false) || Wire.requestFrom(address, length) != length) return false;
-  return Wire.readBytes(bytes, length) == length;
+  sensorBus.beginTransmission(address);
+  sensorBus.write(reg);
+  if (sensorBus.endTransmission(false) || sensorBus.requestFrom(address, length) != length) return false;
+  return sensorBus.readBytes(bytes, length) == length;
 }
 bool writeBmp(uint8_t address, uint8_t reg, uint8_t value) {
-  Wire.beginTransmission(address);
-  Wire.write(reg);
-  Wire.write(value);
-  return Wire.endTransmission() == 0;
+  sensorBus.beginTransmission(address);
+  sensorBus.write(reg);
+  sensorBus.write(value);
+  return sensorBus.endTransmission() == 0;
 }
 // Keep deep standby disabled so the bus can start a fresh forced conversion.
 constexpr uint8_t bmpStandby = BMP5_DEEP_DISABLE_MSK | (BMP5_ODR_10_HZ << BMP5_ODR_POS);
 BarometerSetup barometer;
+PressureRepeat pressureRepeat;
 uint8_t startBarometer() {
   for (uint8_t addr : {0x47, 0x46}) {
     uint8_t id, status;
@@ -503,7 +518,11 @@ CabinPressure pollCabinPressure() {
         readBmp(addr, BMP5_REG_TEMP_DATA_XLSB, data, sizeof(data))) {
       uint32_t raw = data[3] | (uint32_t(data[4]) << 8) | (uint32_t(data[5]) << 16);
       float hPa = raw / 6400.0f;  // Unsigned 24-bit result, 64 counts/Pa.
-      if (hPa >= 300 && hPa <= 1250) {
+      if (pressureRepeat.add(raw)) {
+        // Not a reading: it ages out, the altitude with it, and the sensor is reset and set up again.
+        if (pressure.at && now - pressure.at < 1200) logNote("PANEL BARO the same reading %u times running: the sensor is reset", PressureRepeat::stuck);
+        addr = 0;
+      } else if (hPa >= 300 && hPa <= 1250) {
         pressure.hPa = hPa;
         int32_t temp = data[0] | (data[1] << 8) | (data[2] << 16);
         pressure.temperatureC = (temp - (temp & 0x800000 ? 0x1000000 : 0)) / 65536.f;

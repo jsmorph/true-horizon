@@ -272,7 +272,7 @@ void feedBench(uint32_t now, float dt) {
 double cabinDownAt(uint32_t) {
   return laserDownFraction(bench.roll, bench.pitch);
 }
-void setAttitudeSpeed(float, float, float, float) {}
+void setAttitudeSpeed(float, float, float, float, float) {}
 
 // Every source reporting, as it is once the panel has been on for a while.
 void settleBench(uint32_t now) {

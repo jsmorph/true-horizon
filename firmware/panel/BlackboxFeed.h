@@ -139,7 +139,7 @@ inline uint8_t altitudeCode(AltitudeSource s) {
 inline void trackSummary(uint32_t now, const Shown& s) {
   Feed& f = feed;
   if (!live) return;
-  bool gpsFast = gps.hasFix() && gps.knots >= 45, gpsSlow = !gps.hasFix() || gps.knots < 25;
+  bool gpsFast = gps.hasVelocity() && gps.knots >= 45, gpsSlow = !gps.hasFix() || (gps.hasVelocity() && gps.knots < 25);
   bool iasFast = s.ias && s.iasKt >= fmaxf(40, aircraft.stallKt * .6f), iasSlow = !s.ias || s.iasKt < 30;
   // Driving (drivingMode, PanelState.h): a car's speed is no flight.
   bool fast = !drivingMode && (iasFast || gpsFast), slow = drivingMode || (iasSlow && gpsSlow);
@@ -163,7 +163,7 @@ inline void trackSummary(uint32_t now, const Shown& s) {
   }
   if (s.alt && lroundf(s.altFt) > c.maxAltFt) c.maxAltFt = lroundf(s.altFt);
   if (s.ias && s.iasKt > c.maxIasKt) c.maxIasKt = uint16_t(lroundf(s.iasKt));
-  if (gps.hasFix() && gps.knots > c.maxGsKt) c.maxGsKt = uint16_t(lroundf(gps.knots));
+  if (gps.hasVelocity() && gps.knots > c.maxGsKt) c.maxGsKt = uint16_t(lroundf(gps.knots));
   // Distance over the ground from fixes, in steps of 100 m or more so a parked receiver's
   // wander adds nothing.
   if (gps.hasFix()) {
@@ -173,7 +173,7 @@ inline void trackSummary(uint32_t now, const Shown& s) {
       f.pointLon = gps.longitude;
     }
     float step = roughNm(f.pointLat, f.pointLon, gps.latitude, gps.longitude);
-    if (step >= .054f && gps.knots >= 5) {
+    if (step >= .054f && gps.hasVelocity() && gps.knots >= 5) {
       c.distanceNm += step;
       f.pointLat = gps.latitude;
       f.pointLon = gps.longitude;
@@ -559,6 +559,31 @@ inline void noteAlertDetail(Feed& f, uint32_t now, bool onset) {
 }
 
 // Call once a frame, after prepareFrame(): the display's state is settled then.
+// The aircraft heard, by the real receiver only: each at its reports, one a second, while it is within 10 NM or has no
+// position to say so by, and every 5 s farther off. Thirty of them far off are 220 bytes a second, 5 % more log.
+inline void recordTraffic(uint32_t now, uint64_t us) {
+  for (traffic::Aircraft& a : trafficHeard.list) {
+    if (!trafficHeard.live(a, now) || a.loggedAt == a.at) continue;
+    float nm = a.placed && shown.place && live ? traffic::Table::distanceNm(shown.placeLatitude, shown.placeLongitude, a.latitude, a.longitude) : 99;
+    if (a.loggedAt && a.at - a.loggedAt < (nm < 10 ? 900u : 4900u)) continue;
+    a.loggedAt = a.at;
+    uint32_t name = 2166136261u ^ a.squawk ^ uint32_t(a.category) << 16;
+    for (const char* c = a.call; *c; c++) name = (name ^ uint8_t(*c)) * 16777619u;
+    if (name != a.loggedName) {
+      a.loggedName = name;
+      Trfn n{us, a.icao, {}, a.squawk, a.category};
+      copyText(n.call, sizeof(n.call), a.call);
+      write<TrfnType>(n);
+    }
+    bool placed = trafficHeard.placed(a, now);
+    auto whole = [](int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; };
+    write<TrfcType>(Trfc{us, a.icao, placed ? int32_t(lround(a.latitude * 1e7)) : 0, placed ? int32_t(lround(a.longitude * 1e7)) : 0,
+                         a.altitudeFt, int16_t(whole(a.rateFpm, -32768, 32767)), uint16_t(whole(a.speedKt, 0, 65535)),
+                         uint16_t(whole(a.trackDeg, 0, 360)), a.signalDbm, a.frames,
+                         uint8_t(a.airborne | placed << 1 | a.hasAltitude << 2 | a.hasTrack << 3 | a.hasSpeed << 4 | a.hasRate << 5 |
+                                 (a.icao == ownShip.icao) << 6 | a.alerted << 7)});
+  }
+}
 inline void recordFrame(uint32_t now) {
   if (!ring.data) return;
   Feed& f = feed;
@@ -742,6 +767,7 @@ inline void recordFrame(uint32_t now) {
     noteAlertDetail(f, now, onset);
   } else
     noteAlertDetail(f, now, false);
+  recordTraffic(now, us);
   Panl p{us, uint8_t(live), uint8_t(page), uint8_t(tab), uint8_t(paused), uint8_t(brightness), uint8_t(soundLevel)};
   if (memcmp(&p.live, &f.panel.live, sizeof(Panl) - sizeof(p.us))) {
     f.panel = p;
@@ -768,6 +794,19 @@ inline void recordHealth(uint32_t frames, uint32_t rejected, uint32_t overflows,
                          uint32_t ownResets, uint8_t phones, float chipC) {
   write<HlthType>(Hlth{micros64(), frames, rejected, overflows, ringFull, lineErrors, ownResets,
                        uint8_t(gps.securityKnown() ? gps.jamming : 0), uint8_t(gps.securityKnown() ? gps.spoofing : 0), phones, chipC});
+  if (gps.rfAt && millis() - gps.rfAt < 5000)
+    write<RfType>(Rf{micros64(), gps.rf[0].jam, gps.rf[0].noise, gps.rf[0].gain, gps.rf[1].jam, gps.rf[1].noise, gps.rf[1].gain});
+  if (trafficBaud || trafficHeard.lineAt) {
+    const traffic::Table& t = trafficHeard;
+    uint32_t now = millis();
+    unsigned placed = 0;
+    for (const traffic::Aircraft& a : t.list) placed += t.placed(a, now);
+    float nm = NAN;
+    if (shown.place && live) t.nearest(shown.placeLatitude, shown.placeLongitude, now, nm);
+    bool fresh = t.statsAt && now - t.statsAt < 5000;
+    write<TrfsType>(Trfs{micros64(), uint8_t(trafficBaud != 0), uint16_t(fresh ? t.heard : 0), uint16_t(fresh ? t.valid : 0),
+                         uint8_t(t.count(now)), uint8_t(placed), nm, t.badLines});
+  }
 }
 
 }  // namespace blackbox

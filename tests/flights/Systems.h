@@ -151,6 +151,34 @@ void pageOverWarning(const PageCase& c, const std::function<void()>& eachFrame =
   expect(page == Instrument, "the %s page came back after the warning", pageName(page));
 }
 
+// ---- A PULL UP to be ended -------------------------------------------------------------------
+// Level at 1,500 ft toward Mount Si with PULL UP up. By touch, the menu, Settings, its Flight tab and the inhibit,
+// asked and confirmed: each stays under the finger while the warning stands, and it ends there.
+void warningEnded() {
+  startAt("sys-warnend", 47.500, -121.930, 1500, 80);
+  pilot.climbsCarried = false;
+  bool raised = flyWatching(400, [] { return alerts.pullUpShown(); });
+  expect(raised, "no PULL UP on the way to Mount Si");
+  if (!raised) return;
+  // Proves ALR-219.
+  expect(tapOn(OpenMenu), "no Menu key under PULL UP");
+  fly(.4f);
+  expect(alerts.pullUpShown() && menu.open, "the menu %s, the alert %s", menu.open ? "open" : "shut", alerts.text ? alerts.text : "none");
+  expect(tapOn(OpenSettings), "no Settings in the menu");
+  fly(.4f);
+  expect(alerts.pullUpShown() && page == Settings, "Settings under PULL UP: on %s", pageName(page));
+  expect(tapOn(SelectTab, 0), "no Flight tab");
+  fly(.3f);
+  expect(tapOn(TerrainInhibit), "no inhibit on the Flight tab");
+  fly(.3f);
+  expect(!terrainInhibit && page == Settings, "the inhibit was not asked twice");
+  expect(tapOn(TerrainInhibit), "no confirm");
+  fly(.4f);
+  expect(terrainInhibit && !alerts.pullUpShown() && page == Settings, "after the inhibit: %s on %s", alerts.text ? alerts.text : "none",
+         pageName(page));
+  act(EndTerrainInhibit, 0);
+}
+
 // ---- The engine stops over the Fraser Valley -------------------------------------------------
 // The engine quits at 4,500 ft east of Langley. The pilot opens Emergency from the menu, watches the
 // list for a while as the aircraft glides, takes the best field from it, looks at the map and the
@@ -607,6 +635,7 @@ void systemsFlights(Add add) {
   add("sys-warn-baro", [] { pageOverWarning(pages[5]); });
   add("sys-warn-emergency", [] { pageOverWarning(pages[6]); });
   add("sys-warn-menu", [] { pageOverWarning(pages[7]); });
+  add("sys-warnend", warningEnded);
   add("sys-glide", glideDeclaredAndEnded);
   add("sys-map", mapThroughFlight);
   add("sys-mute", volumeOff);

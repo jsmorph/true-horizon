@@ -24,10 +24,12 @@ struct AirGround {
   static constexpr float heightFt = 10, groundFt = 5;  // Airborne above 10 ft; no longer at or below 5 ft.
   static constexpr float slowGroundFt = 100;           // Slower than flying speed is the ground below this.
   static constexpr float belowStall = .9f, landedBelowKt = 5;
+  static constexpr float windKt = 25, windFt = 200;  // With no airspeed: flying from here, whatever the wind leaves of the speed.
   static constexpr uint32_t dwellMs = 1000;
   float flyingKt = 50;  // Airborne above it; no longer at or below `landedBelowKt` under it.
   State state = Unknown, candidate = Unknown;
-  uint32_t candidateAt = 0;
+  uint32_t candidateAt = 0, blindSince = 0;
+  static constexpr uint32_t blindMs = 10000;
 
   // The flying speed for a stall speed with landing flap, knots.
   static float flyingSpeedKt(float flapsStallKt) { return belowStall * flapsStallKt; }
@@ -39,6 +41,17 @@ struct AirGround {
     float fastest = fmaxf(isfinite(iasKt) ? iasKt : 0, isfinite(gsKt) ? gsKt : 0);
     bool fast = anySpeed && fastest > (flying ? flyingKt - landedBelowKt : flyingKt),
          high = height && aglFt > (flying ? groundFt : heightFt);
+    // With no airspeed the groundspeed is all there is, and a headwind takes from it: climbing at 72 kt into 25 kt of
+    // wind the panel stood on the ground for the whole flight, with no terrain alert and no TRAFFIC, and a 47 kt final
+    // landed at 91 ft. Moving, and well over the ground, is flight; and flight goes on down to the ground.
+    if (!isfinite(iasKt) && gsKt >= windKt && height && aglFt > (flying ? groundFt : windFt)) fast = high = true;
+    // No height at all, as with the card out and no laser: ten seconds at flying speed is a flight, a take-off roll is
+    // shorter. The panel stayed on the ground for a whole flight without, and neither TERRAIN N/A nor TRAFFIC came.
+    if (height || !fast)
+      blindSince = 0;
+    else if (!blindSince)
+      blindSince = now ? now : 1;
+    if (blindSince && now - blindSince >= blindMs) high = true;
     // Slow alone is the ground only near it: a stall reads under the flying speed too, and one at 300 ft is
     // not a landing, nor its recovery a take-off from there. Near covers a height that reads tens of feet
     // on the runway, GPS over a terrain store's ground that far out; without a height, slow is the ground.
@@ -55,6 +68,36 @@ struct AirGround {
   }
 };
 
+// Not moved since power-on: no speed seen in all that time, and the cabin's pressure altitude, which must be
+// there to say so, where it was. Moved is for good, until the next power-on: after a flight the ground and GPS
+// say parked, as before. A panel restarted in the air with neither GPS nor airspeed is taken for unmoved until its
+// height has changed by `heightFt`, 3 s of an upset at 4,000 ft a minute.
+struct Unmoved {
+  // Faster than a person walks with it: at 5 kt (until 25 December 2026) a unit carried across a yard was moved for
+  // good, and said PITCH DOWN eleven times.
+  static constexpr float gsKt = 15, iasKt = 25, heightFt = 200;
+  static constexpr float weatherSeconds = 600;     // The height it started at follows the day's pressure this slowly.
+  static constexpr uint32_t speedMs = 1000, staleMs = 3000;  // One stray report is not a speed.
+  bool moved = false;
+  float startFt = NAN;
+  uint32_t speedSince = 0, heightAt = 0;
+  // Each NAN when there is none.
+  void update(float ias, float gs, float pressureAltitudeFt, uint32_t now) {
+    now = now ? now : 1;
+    if (ias >= iasKt || gs >= gsKt) {
+      if (!speedSince) speedSince = now;
+      moved |= now - speedSince >= speedMs;
+    } else
+      speedSince = 0;
+    if (!isfinite(pressureAltitudeFt)) return;
+    if (!isfinite(startFt)) startFt = pressureAltitudeFt;
+    moved |= fabsf(pressureAltitudeFt - startFt) >= heightFt;
+    if (heightAt) startFt += (pressureAltitudeFt - startFt) * fminf(1, (now - heightAt) * .001f / weatherSeconds);
+    heightAt = now;
+  }
+  bool holds(uint32_t now) const { return !moved && !speedSince && heightAt && now - heightAt < staleMs; }
+};
+
 // No attitude alert on the ground and not moving: PITCH UP, the rolls, UNUSUAL ATTITUDE, BANK ANGLE, PITCH
 // HIGH and PITCH LOW are for an aircraft in the air, and a unit on the ground is tilted by hands, fitting and
 // levelling it. Quiet only when the ground is known and so is the stop: the air-ground state is the ground
@@ -62,8 +105,44 @@ struct AirGround {
 // the state unknown) leaves them on: a blocked pitot with GPS lost reads as the ground and must not quiet an
 // upset. On the road test a panel being levelled in its mount said PITCH UP thirty times in
 // 26 s, each one closing the Settings page the level is set on.
-inline bool parkedForAttitude(bool driving, AirGround::State state, float gsKt) {
-  return driving || (state == AirGround::Ground && isfinite(gsKt) && gsKt < 5);
+// Quiet too while the unit has not moved since power-on (Unmoved), which needs no fix: indoors, on a bench, the
+// ground cannot be known, and a unit being built said UNUSUAL ATTITUDE without a pause.
+// Still where it was seen to stop, on the ground: with the GPS's speed since lost or poor, as when it is carried indoors
+// after a drive, until the pressure altitude has moved by `heightFt`.
+struct Stopped {
+  static constexpr float slowKt = 5, heightFt = 30, weatherSeconds = 600;
+  float atFt = NAN;
+  uint32_t seenAt = 0;
+  bool update(AirGround::State state, float gsKt, float pressureAltitudeFt, uint32_t now) {
+    float dt = seenAt ? (now - seenAt) * .001f : 0;
+    seenAt = now;
+    if (state != AirGround::Ground || gsKt >= slowKt)
+      atFt = NAN;
+    else if (isfinite(gsKt))
+      atFt = pressureAltitudeFt;
+    else if (fabsf(pressureAltitudeFt - atFt) >= heightFt)
+      atFt = NAN;
+    else if (isfinite(pressureAltitudeFt))
+      atFt += (pressureAltitudeFt - atFt) * fminf(1, dt / weatherSeconds);
+    return isfinite(atFt);
+  }
+};
+// Driving mode in the air: left on after a drive it held back every terrain, traffic and attitude alert of the next
+// flight. A car is not 500 ft over the ground at 40 kt.
+struct DrivingAloft {
+  static constexpr float kt = 40, ft = 500;
+  static constexpr uint32_t holdMs = 10000;
+  uint32_t since = 0;
+  bool step(float gsKt, float gpsAglFt, uint32_t now) {
+    if (!(gsKt > kt && gpsAglFt > ft)) return since = 0, false;
+    if (!since) since = now ? now : 1;
+    return now - since >= holdMs;
+  }
+};
+inline bool parkedForAttitude(bool driving, AirGround::State state, float gsKt, bool unmoved = false) {
+  bool slow = !(gsKt >= 5);
+  return driving || (state == AirGround::Ground && isfinite(gsKt) && slow) ||
+         (unmoved && !(gsKt >= Unmoved::gsKt) && state != AirGround::Airborne);
 }
 
 // GPS altitude against the altimeter. The terrain alerts trust GPS altitude and the pilot flies the
@@ -136,6 +215,7 @@ struct SettingEvidence {
   float verticalFpm = NAN;    // The tape's vertical speed.
   int satellites = -1;        // Used in the fix.
   float pdop = NAN;           // The fix's position dilution: 0 or less is none given, and fails.
+  bool airborne = false;      // What a rough GPS height says matters then: the terrain alerts use it.
   bool interference = false;  // The receiver reports jamming or spoofing.
   bool secondStatic = true;   // A second static source reports and is compared with the tape's.
   bool staticsAgree = true;   // No ALT DISAGREE, no port found stuck, and the two within their learned offset.
@@ -166,6 +246,8 @@ struct GpsAltitudeCheck {
   float deviationC = NAN;      // The air's temperature off standard taken, NAN when none is.
   bool implausible = false, growing = false, moved = false;
   float movedFromFt = NAN;     // While `moved`: the difference before it grew.
+  bool rough = false;          // In the air with a height worse than the setting's floor: watched for growing, and nothing else.
+  bool movedRough = false;     // It was then that it moved.
   bool settingOff = false;     // The altimeter's setting is the likely fault, by `limitFt`.
   int impliedSetting = 0;      // The setting that GPS altitude implies, hundredths; 0 when not compared.
   int suggested = 0;           // While `settingOff` and good to 0.10 inHg: that setting, to a hundredth.
@@ -307,14 +389,22 @@ struct GpsAltitudeCheck {
     // from it for where the difference was before, which the good fix after never comes back to
     // (doubted for the rest of the drive, and the altimeter, 100 ft out on an old setting, never told).
     // The 30 s begin again once it knows. Implausible still holds.
-    if (accuracyFt > settingFloorFt) {
+    // In the air it is watched all the same for a difference that grows by more than that accuracy accounts for: the
+    // terrain alerts use a height good to 150 ft, and one led off by 400 ft with 60 ft stated was never doubted. What
+    // was seen then is forgotten with it.
+    bool poor = accuracyFt > settingFloorFt;
+    if ((poor && !e.airborne) || (rough && !poor)) {
+      if (movedRough) moved = movedRough = false, movedFromFt = NAN;
+      rough = false;
       count = 0;
       growing = false;
       steadyFt = NAN;
       silence(Settling);
       return;
     }
-    Silence blind = e.interference                                       ? Interference
+    rough = poor;
+    Silence blind = poor                                                 ? Settling
+                    : e.interference                                       ? Interference
                     : e.satellites >= 0 && e.satellites < minSatellites ? FewSatellites
                     : isfinite(e.pdop) && !(e.pdop > 0 && e.pdop <= maxPdop) ? Geometry
                     : !e.staticsAgree                                    ? StaticsApart
@@ -340,7 +430,7 @@ struct GpsAltitudeCheck {
     if (count < samples) return;
     growing = fabsf(differenceFt - pastDifference[0]) >
               growthFt + accuracyFt + doubtShare * fabsf(altimeterFt - pastAltitude[0]) + staticErrorFt;
-    if (growing && !moved) moved = true, movedFromFt = pastDifference[0];
+    if (growing && !moved) moved = true, movedRough = poor, movedFromFt = pastDifference[0];
     // Back where it was, or in agreement with the altimeter to the setting's floor: a GPS that agrees that
     // closely is not in doubt, whatever it jumped from (a fix that was wrong before the jump, say).
     bool agrees = fabsf(differenceFt) < fmaxf(settingFloorFt, 2 * accuracyFt);
@@ -600,6 +690,9 @@ struct AlertInputs {
   // The pilot's terrain test passed (TerrainSelfTest): TERRAIN TEST OK, an advisory, shown and said so the
   // display and the speaker are both checked by the pilot. A failed one is TERRAIN FAIL (`terrainFailed`).
   bool terrainTestPassed = false;
+  // An aircraft has come near that is not a threat (NearbyTraffic, TrafficView.h): NEARBY TRAFFIC, an advisory
+  // that is shown and never said.
+  bool nearbyTraffic = false;
   // On an approach's final, below its vertical path by more than the caution allows (ApproachScreen.h).
   bool belowPath = false;
   // On an approach's final before a step-down fix: how far below the fix's altitude the aircraft is, the
@@ -612,7 +705,7 @@ struct AlertInputs {
   // The attitude sensor or the pod gone quiet in flight, owed until seen (noticeSensors, PanelActions.h).
   bool attitudeFail = false, podLost = false;
   // The pod answering with no airspeed, and the pod's cell low, in flight, owed the same way.
-  bool airspeedFail = false, podBattery = false;
+  bool airspeedFail = false, podBattery = false, panelBattery = false;
   // With no airspeed because the pod's sensor is past the top of its range: the least the airspeed can be,
   // knots (PodLink::Board::atLeastKt). NAN otherwise.
   float iasAtLeast = NAN;
@@ -638,6 +731,11 @@ struct AlertInputs {
   // DON'T SINK and the height call. The air-ground state is the ground throughout, which quiets the rest
   // that wait for flight.
   bool driving = false;
+  // Another aircraft comes too close (stepTraffic, TrafficView.h): which call this is, a new one for each aircraft,
+  // and what is said of it.
+  bool traffic = false, trafficParting = false;
+  uint32_t trafficCall = 0;
+  const char* trafficSaid = nullptr;
 };
 struct PanelAlerts {
   enum Level : uint8_t { None, Advisory, Caution, Warning };
@@ -684,10 +782,13 @@ struct PanelAlerts {
   // `shownText` is the banner the voice was given.
   const char* spoken(const char* shownText) const {
     if (!shownText) return nullptr;
+    if (!strcmp(shownText, "TRAFFIC") && trafficSaid && *trafficSaid) return trafficSaid;
     bool mast = byObstacle && !byLaser;
     if (!strcmp(shownText, "PULL UP") && sinking != Pull) return mast ? "OBSTACLE PULL UP" : "TERRAIN PULL UP";
     return shownText;
   }
+  const char* trafficSaid = nullptr;  // TRAFFIC's phrases, with where to look.
+  uint32_t call = 0;                  // Which call of the alert up this is: another aircraft under TRAFFIC is a new one.
   uint32_t candidateAt = 0, heightAt = 0, flyingSince = 0;
   uint8_t armed = 0;
   int heightCall = -1;
@@ -791,7 +892,7 @@ struct PanelAlerts {
   char callText[16] = "";
   // An advisory the pilot put away with two taps on its banner (dismiss): gone at once, kept or not, and
   // passed over for awayMs, longer than a call of the moment is called for (2.5 s) and kept. The advisories
-  // owed their 20 s (CHECK ALTIMETER, TERRAIN AVAILABLE, TERRAIN TEST OK) are also put away by what owes
+  // owed their 20 s (CHECK ALTIMETER, TERRAIN AVAILABLE, TERRAIN TEST OK, NEARBY TRAFFIC) are also put away by what owes
   // them (putAdvisoryAway, PanelActions.h), so they are not shown again after it. A caution or a warning is
   // never put away: it goes when what it names is put right.
   static constexpr uint32_t awayMs = 5000;
@@ -820,8 +921,13 @@ struct PanelAlerts {
     float shift = isfinite(previousSetFt) ? in.altimeterSetFt - previousSetFt : 0;
     previousSetFt = in.altimeterSetFt;
     if (shift != 0) fieldFt += shift, highestFt += shift, departureFt += shift;
+    trafficSaid = in.trafficSaid;
     decide(in, now);
     keepUp(in, now, carriedBefore);
+    if (!text || strcmp(text, "TRAFFIC"))
+      call = 0;
+    else if (in.traffic)
+      call = in.trafficCall;
     // The turn's side, kept for the warning once there is one: a turn is never undone, so the chevrons never
     // swap sides (FlightDirector::stepEscape).
     bool pulling = pullUpShown();
@@ -850,11 +956,11 @@ struct PanelAlerts {
     else if (level == Caution && text && !strcmp(text, "ALTITUDE") && isfinite(in.holdErrorFt))
       cue = in.holdErrorFt > 0 ? CueDown : CueUp;
     if (!sameText(text, before) || level != levelBefore) since = now;
-    // Being put right: the speed coming back under AIRSPEED LOW. Its 10 s repeat is then not said
+    // Being put right: the speed coming back under AIRSPEED LOW, or the aircraft TRAFFIC is up for going away. Its 10 s repeat is then not said
     // (AlertVoice): recovering at VY from a slow climb it was said again 10 s on, the nose already down.
     bool lowUp = level == Caution && text && !strcmp(text, "AIRSPEED LOW");
     slowestKt = !lowUp ? NAN : isfinite(slowestKt) ? fminf(slowestKt, steadyKt) : steadyKt;
-    easing = lowUp && (iasFallKt < -.5f || steadyKt > slowestKt + 2);
+    easing = (lowUp && (iasFallKt < -.5f || steadyKt > slowestKt + 2)) || (call && in.trafficParting);
   }
 
   // A warning that asks for a recovery from the attitude or the speed: the flight director's box has nothing
@@ -1044,12 +1150,16 @@ struct PanelAlerts {
         text = "GLIDEPATH";
       else if (belowStep)
         text = "ALTITUDE";
+      else if (in.traffic)
+        text = "TRAFFIC";
       else if (in.attitudeFail)
         text = "ATTITUDE FAIL";
       else if (in.attDisagree)
         text = "ATT DISAGREE";
       else if (iasDisagree && iasToldMs < iasTellMs)
         text = "IAS DISAGREE";
+      else if (in.panelBattery)
+        text = "BATTERY LOW";
       else if (in.airspeedFail)
         text = "AIRSPEED FAIL";
       else if (in.podLost)
@@ -1097,6 +1207,8 @@ struct PanelAlerts {
           text = "TERRAIN AVAILABLE";
         } else if (in.terrainTestPassed && !away("TERRAIN TEST OK", now)) {
           text = "TERRAIN TEST OK";
+        } else if (in.nearbyTraffic && !away("NEARBY TRAFFIC", now)) {
+          text = "NEARBY TRAFFIC";
         } else
           level = None;
       }
@@ -1647,10 +1759,11 @@ struct PanelAlerts {
 //  - Notice: a caution about a system, not the flight path. On screen 8 s in all, said once, waiting
 //    for a phrase playing rather than cutting it off; then the mark in `after` keeps it.
 //  - Call: an advisory, said once. A callout, a height, or a setting to check.
+//  - Silent: an advisory that is shown and not said, so that a voice that says "Traffic" is always TRAFFIC's.
 // GROUND CONTACT and ALTITUDE are said once: the one cannot be flown away from, the other is a drift
 // the pilot is already correcting.
 struct AlertSpec {
-  enum Kind : uint8_t { Instruction, Urgent, Condition, Notice, Call };
+  enum Kind : uint8_t { Instruction, Urgent, Condition, Notice, Call, Silent };
   const char* text;
   PanelAlerts::Level level;
   Kind kind;
@@ -1675,9 +1788,11 @@ constexpr AlertSpec alertSpecs[] = {
     {"APPROACHING STALL", PanelAlerts::Caution, AlertSpec::Condition, false, nullptr},
     {"AIRSPEED LOW", PanelAlerts::Caution, AlertSpec::Condition, false, nullptr},
     {"GLIDEPATH", PanelAlerts::Caution, AlertSpec::Condition, false, nullptr},
+    {"TRAFFIC", PanelAlerts::Caution, AlertSpec::Condition, false, nullptr},
     {"ATTITUDE FAIL", PanelAlerts::Caution, AlertSpec::Notice, true, "ATTITUDE flag over the outside view"},
     {"ATT DISAGREE", PanelAlerts::Caution, AlertSpec::Notice, true, "ATT DISAGREE chip"},
     {"IAS DISAGREE", PanelAlerts::Caution, AlertSpec::Notice, true, "IAS DISAGREE under the speed tape"},
+    {"BATTERY LOW", PanelAlerts::Caution, AlertSpec::Notice, true, "Battery, amber, in Settings, Systems"},
     {"AIRSPEED FAIL", PanelAlerts::Caution, AlertSpec::Notice, true, "INOP on the speed tape"},
     {"POD LOST", PanelAlerts::Caution, AlertSpec::Notice, true,
      "POD LOST on the speed tape and the height box"},
@@ -1708,6 +1823,7 @@ constexpr AlertSpec alertSpecs[] = {
     {"CHECK ALTIMETER", PanelAlerts::Advisory, AlertSpec::Call, true, "GPS setting on the altimeter"},
     {"TERRAIN AVAILABLE", PanelAlerts::Advisory, AlertSpec::Call, true, nullptr},
     {"TERRAIN TEST OK", PanelAlerts::Advisory, AlertSpec::Call, true, nullptr},
+    {"NEARBY TRAFFIC", PanelAlerts::Advisory, AlertSpec::Silent, true, nullptr},
 };
 inline const AlertSpec* alertSpec(const char* text) {
   if (!text) return nullptr;

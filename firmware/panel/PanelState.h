@@ -5,6 +5,7 @@
 // The aircraft the panel is in: its profile (AircraftData.h) and the figures the display flies by, the
 // profile's with the pilot's own changes from Settings, Aircraft (AircraftProfiles.h).
 #include "AircraftData.h"
+#include "Traffic.h"
 // The profile's figures as stored before the FLC speeds, before the arrival height and the landing
 // distance, and before the speed tape's references: a panel stored them so before there were profiles,
 // and they become its first profile's changes (AircraftProfiles.h).
@@ -40,6 +41,18 @@ FlightModel flight = [] {
 }();
 // The simulator's airframe, wing and drag from the profile, so it flies the aircraft the panel is set for.
 inline void fitSimulator() {
+  // Fitted again only when what it is fitted to has changed: it is a search, and the loop asks every pass.
+  struct Of {
+    const void* profile;
+    float figures[8];
+  };
+  static Of done{};
+  Of of{flownAircraft, {float(flownAircraft->massKg), float(flownAircraft->wingAreaM2), float(flownAircraft->powerKw),
+                        float(flownAircraft->turboToFt), float(aircraft.stallKt), float(aircraft.glideKt),
+                        float(aircraft.glideRatio), float(aircraft.flapsStallKt)}};
+  if (flight.fitted && !memcmp(&of, &done, sizeof(of))) return;
+  done = of;
+  flight.fitted = true;
   flight.airframe(flownAircraft->massKg, flownAircraft->wingAreaM2, flownAircraft->powerKw, flownAircraft->turboToFt);
   flight.fit(aircraft.stallKt, aircraft.glideKt, aircraft.glideRatio, aircraft.flapsStallKt);
   flight.fitPerformance(*flownAircraft);
@@ -47,6 +60,19 @@ inline void fitSimulator() {
 // What the instruments read: the cabin's sensors, or the simulator's (AirFeed.h takeReadings).
 CabinImu cabin;
 CabinPressure pressure;
+traffic::Table trafficHeard;  // Aircraft the ADS-B receiver reports (the cabin unit v2 only).
+traffic::OwnShip ownShip;     // Which of them is us.
+// The one TRAFFIC is up for (stepTraffic, TrafficView.h): where it is to be looked for.
+struct TrafficAlert {
+  bool on = false;
+  uint32_t icao = 0, calls = 0;  // `calls` goes up with each aircraft newly told of.
+  int clock = 12;
+  float nm = 0, relativeFt = NAN;
+  bool parting = false;          // It has passed: it goes away from us.
+  char said[64] = "";            // Its phrases (VoiceClips.h), in the order they are said.
+};
+TrafficAlert trafficAlert;
+uint32_t trafficBaud = 0;     // The speed it answers at, 0 while it does not.
 CabinLight light;
 CabinGps gps;
 // The panel's own battery, read from the board controller by the sketch (BoardPower.h). The desktop
@@ -134,10 +160,10 @@ struct SensorNotice {
   // again whenever the condition was not so for a frame, AIRSPEED FAIL was said three times through two
   // holes in the link, and POD BATTERY again after the monitor missed a reading.
   static constexpr uint32_t wellMs = 5000;
-  uint32_t airspeedWell = 0, batteryWell = 0;
+  uint32_t airspeedWell = 0, batteryWell = 0, panelCellSince = 0;
   uint32_t attitudeSince = 0, podSince = 0, airspeedSince = 0, batterySince = 0;
-  bool attitudeGone = false, podGone = false, airspeedGone = false, batteryLow = false;
-  OwedAlert attitudeTold, podTold, airspeedTold, batteryTold;
+  bool attitudeGone = false, podGone = false, airspeedGone = false, batteryLow = false, panelCellLow = false;
+  OwedAlert attitudeTold, podTold, airspeedTold, batteryTold, panelCellTold;
 };
 SensorNotice sensorNotice;
 // The attitude against one worked out from GPS velocity alone (GpsAttitude.h). A gross disagreement
@@ -164,8 +190,8 @@ bool live = true, paused = false, csv = false;
 // stream that many pixels late. Set in Settings, Flight; kept in the panel's settings.
 constexpr int pictureLeadMax = 24, pictureLeadDefault = 10;
 int pictureLead = pictureLeadDefault;
-enum Page { Instrument, Settings, Direct, Altimeter, MapPage, Emergency, Approaches, SimulatorPage };
-Page page = Instrument, baroReturn = Instrument, emergencyReturn = Instrument;
+enum Page { Instrument, Settings, Direct, Altimeter, MapPage, Emergency, Approaches, SimulatorPage, TrafficPage };
+Page page = Instrument, baroReturn = Instrument, emergencyReturn = Instrument, trafficReturn = Instrument;
 // The menu over the flight display and the map (MenuScreen.h).
 struct Menu {
   bool open = false;
@@ -177,10 +203,14 @@ enum Tab { FlightTab, AircraftTab, SystemsTab, CalibrateTab, PodTab, BlackboxTab
 constexpr int tabCount = PhoneTab + 1;
 Tab tab = FlightTab;
 // Raise and Lower are the nose's (Identify nose). Levelling is Set wings level at work: one tap starts it,
-// and it saves by itself once the unit has been still for a second (observeGesture, PanelSettings.h).
+// and it saves by itself once the unit has been held steady (observeGesture, PanelSettings.h).
 enum Gesture { Idle, Raise, Lower, Levelling };
 Gesture gesture = Idle;
-uint32_t levelStartedAt = 0, levelSteadySince = 0;
+uint32_t levelStartedAt = 0;
+SteadyPose levelSteady;
+// The level taken by itself at power-on (levelAtStart, PanelSettings.h): looked at once, and whether it is in use.
+bool startLevelDone = false, startLevelled = false;
+uint32_t startSteadySince = 0;
 Mount mount;
 Preferences prefs;
 bool prefsReady = false;
@@ -189,6 +219,8 @@ float startElevation[2]{};
 const char* alignmentNote = "";
 PanelAlerts alerts;
 AirGround airGroundState;
+bool storedAloft = false;  // Whether the settings say the panel is in the air.
+Unmoved unmoved;  // Since power-on, by the real sensors: never the simulator's.
 // Flying speed for the aircraft in the profile (AirGround, PanelAlerts.h): 10 % under its stall speed with
 // landing flap. The airborne state and the terrain look-ahead both go by it.
 inline float flyingSpeedKt() {
@@ -279,6 +311,8 @@ uint32_t lastFixAt = 0;  // millis() when it was taken in this session, 0 when i
 // The position everything measures from: the fix, the remembered one, or dead reckoning
 // (Position.h). Updated once a frame by observe().
 PositionKeeper positionKeeper;
+// In the air, or moving as fast: no place for the simulator, the card lent to a computer or a new level.
+inline bool underWayLive() { return live && (positionKeeper.flying || airGroundState.state == AirGround::Airborne); }
 
 FlightDirector director;  // The targets: heading or leg, altitude, speed. Each set or not.
 GuidanceCue guidance;     // How the pilot is doing against it, settled once a frame.
@@ -426,7 +460,15 @@ constexpr uint32_t loopWhereMagic = 0x33524857;  // "WHR3"
 RTC_NOINIT_ATTR
 #endif
 LoopWhere loopWhere;
+#if TH_PANEL7
+uint32_t loopSpent[40] = {}, loopMark = 0;  // Bench: microseconds in each step since the last status line.
+#endif
 inline void loopAt(LoopStep step) {
+#if TH_PANEL7
+  uint32_t mark = micros();
+  if (loopWhere.step >= 200 && loopWhere.step < 240) loopSpent[loopWhere.step - 200] += mark - loopMark;
+  loopMark = mark;
+#endif
   loopWhere.step = step;
   loopWhere.part = -1;
   loopWhere.loopMs = millis();
@@ -435,8 +477,14 @@ struct PerfTimer {
   int i;
   uint32_t t;
   int16_t was;
-  PerfTimer(int part) : i(part), t(micros()), was(loopWhere.part) { loopWhere.part = int16_t(part); }
+  PerfTimer(int part) : i(part), t(0), was(0) {
+    if (glass::drawer) return;  // The helper's share of a band is not timed.
+    t = micros();
+    was = loopWhere.part;
+    loopWhere.part = int16_t(part);
+  }
   ~PerfTimer() {
+    if (glass::drawer) return;
     perfParts.part[i] += micros() - t;
     loopWhere.part = was;
   }

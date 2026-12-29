@@ -128,7 +128,7 @@ void drawGlideReach() {
       }
       line(x0, y0, x1, y1, good, g.edge);
     }
-  if (g.best) circle(g.bestX, g.bestY, 8.5f, good, 24, .7f);
+  if (g.best) circle(g.bestX, g.bestY, dp(8.5f), good, 24, .7f);
 }
 // An aerodrome's colour among the map's places: green when the glide reaches it.
 inline uint16_t glideMarkInk(uint32_t airport) {
@@ -208,9 +208,9 @@ bool drawGlideProfile(const ProfileBox& P, const terrain::MapProfile* ground, fl
   // with. The gap is what is to spare.
   if (p.to.elevationFt != unknownElevation && p.now.nm <= range) {
     float need = Y(p.to.elevationFt + glide::arriveFor(p.now.nm, glide::ask.arriveFt)), x = X(p.now.nm);
-    fill(int(x) - 7, int(lroundf(need)), 15, 1, ink, 20);
+    fill(int(x) - dp(7), int(lroundf(need)), dp(15), 1, ink, 20);
     if (fabsf(py - need) > 3) stroke(x, need, x, py, .8f, c, 30);
-    circle(x, py, 3, navInk);
+    circle(x, py, dp(3), navInk);
   }
   // Where the ground comes closest, when it is the ground that sets the figure.
   bool limited = p.now.spare.ground && p.now.spare.atNm < range;
@@ -218,13 +218,13 @@ bool drawGlideProfile(const ProfileBox& P, const terrain::MapProfile* ground, fl
     float f = p.now.spare.atNm / range * (terrain::profilePoints - 1);
     int i = int(f) < terrain::profilePoints - 1 ? int(f) : terrain::profilePoints - 2;
     float ft = ground->groundFt[i] + (ground->groundFt[i + 1] - ground->groundFt[i]) * (f - i);
-    circle(X(p.now.spare.atNm), fminf(Y(ft), float(P.y1)), 5, c, 30, .8f);
+    circle(X(p.now.spare.atNm), fminf(Y(ft), float(P.y1)), dp(5), c, 30, .8f);
   }
   // In words, in the header.
   const char* words = glideWords(reaches);
-  int bw = textWidth(b13, words) + 22, bx = P.x0 + 4, by = P.y + 4;
-  box(bx, by, bw, 28, rgb(0x0B111A), 31);
-  box(bx, by, bw, 28, c, 16, 1);
-  textMid(b13, bx + 11, by + 14, words, reaches ? ink : amber);
+  int bw = textWidth(b13, words) + dp(22), bx = P.x0 + dp(4), by = P.y + dp(4);
+  box(bx, by, bw, dp(28), rgb(0x0B111A), 31);
+  box(bx, by, bw, dp(28), c, 16, 1);
+  textMid(b13, bx + dp(11), by + dp(14), words, reaches ? ink : amber);
   return true;
 }

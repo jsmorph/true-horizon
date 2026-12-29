@@ -46,7 +46,7 @@
 // until the escape is over and a path is drawn again for what is selected then.
 
 // ---- The box -----------------------------------------------------------------------------------
-constexpr float boxHalf = 17, boxIn = 8, boxOut = 14;
+constexpr float boxHalf = dp(17.f), boxIn = dp(8.f), boxOut = dp(14.f);
 struct BoxLock {
   bool on = false;
   uint32_t since = 0, at = 0;  // `at`: when it last came in, for the snap and the bloom.
@@ -99,8 +99,8 @@ struct BoxCue {
   }
   // `escaping`: no seconds are counted in an escape. `quiet`: no count of seconds shown.
   void step(const BarDock& dock, bool on, bool escaping, float dt, uint32_t now, bool quiet = false) {
-    dx = fmaxf(-110, fminf(110, dock.bank * 2.6f));
-    dy = fmaxf(-62, fminf(62, -dock.pitch * PPD));
+    dx = fmaxf(-dp(110.f), fminf(dp(110.f), dock.bank * dp(2.6f)));
+    dy = fmaxf(-dp(62.f), fminf(dp(62.f), -dock.pitch * PPD));
     float off = fmaxf(fabsf(dx), fabsf(dy));
     lock.step(on && off < boxIn, !on || off > boxOut, dt, now);
     if (lock.on && on && !escaping)
@@ -121,18 +121,18 @@ struct BoxCue {
   // marker first) is drawn, 0 for none, and where it sits, its distance from the marker along the way to the
   // box. Each needs room between the marker and the box, so they are swallowed one by one as the marker
   // closes, and none is left once it is in. Their way is the box's, whatever the manoeuvre.
-  static constexpr float arrowFirst = 23, arrowGap = 11;
+  static constexpr float arrowFirst = dp(23.f), arrowGap = dp(11.f);
   float arrow(int i) const {
-    float dist = hypotf(dx, dy), at = arrowFirst + i * arrowGap, room = dist - half() - 3 - (at + 6);
+    float dist = hypotf(dx, dy), at = arrowFirst + i * arrowGap, room = dist - half() - dp(3.f) - (at + dp(6.f));
     if (lock.on || escape <= 0 || room <= 0) return 0;
-    return fminf(1, room / 5) * escape;
+    return fminf(1, room / dp(5.f)) * escape;
   }
   // Half the box's side: a little larger while the marker is far, drawing in as it nears.
   float nearness() const {
     float dist = hypotf(dx, dy);
-    return smoothStep(lock.on ? 1 : fmaxf(0, fminf(1, 1 - (dist - boxIn) / 64)));
+    return smoothStep(lock.on ? 1 : fmaxf(0, fminf(1, 1 - (dist - boxIn) / dp(64.f))));
   }
-  float half() const { return boxHalf + 10 * (1 - nearness()); }
+  float half() const { return boxHalf + dp(10.f) * (1 - nearness()); }
   float x() const { return anchorX + dx; }
   float y() const { return anchorY + dy; }
 };
@@ -665,7 +665,7 @@ void projectLayer(const TunnelPath& P, int from, float alpha, const TunnelView& 
         TunnelSegment& sg = pic.seg[pic.segs];
         v.screen(a, sg.x0, sg.y0);
         v.screen(b, sg.x1, sg.y1);
-        float clear = bh > 0 ? clamp01((hypotf(sg.x1 - bx, sg.y1 - by) - bh - 8) / 40) : 1;
+        float clear = bh > 0 ? clamp01((hypotf(sg.x1 - bx, sg.y1 - by) - bh - dp(8.f)) / dp(40.f)) : 1;
         sg.alpha = alpha32((r < 4 ? .85f : .4f) * f * near * clear * alpha);
         sg.colour = colour;
         sg.alpha1 = sg.alpha;
@@ -699,7 +699,7 @@ void projectLayer(const TunnelPath& P, int from, float alpha, const TunnelView& 
     for (int k = 0; k < 4; k++) v.screen(s.c[k], fr.q[2 * k], fr.q[2 * k + 1]);
     float cx = (fr.q[0] + fr.q[4]) / 2, cy = (fr.q[1] + fr.q[5]) / 2, half = fabsf(fr.q[4] - fr.q[0]) / 2;
     // Small far frames gathered around the box would only crowd it.
-    if (bh > 0 && fabsf(cx - bx) < half + bh && fabsf(cy - by) < half + bh) a *= clamp01((half - 30) / 25);
+    if (bh > 0 && fabsf(cx - bx) < half + bh && fabsf(cy - by) < half + bh) a *= clamp01((half - dp(30.f)) / dp(25.f));
     fr.alpha = alpha32(a);
     fr.colour = tunnelColour(s.d);
     if (fr.alpha) pic.frameCount++;
@@ -720,7 +720,7 @@ void tunnelPiece(float x0, float y0, float x1, float y1, uint16_t colour, float 
     if (g.alpha || g.alpha1) pic.segs++;
   };
   if (a0 <= .01f && a1 <= .01f) return;
-  float half = director.on ? boxCue.half() + 5 : 0;
+  float half = director.on ? boxCue.half() + dp(5.f) : 0;
   if (half <= 0) return put(0, 1);
   // Liang-Barsky against the box's square: the part inside is left out.
   float l = boxCue.x() - half, r = boxCue.x() + half, t = boxCue.y() - half, b = boxCue.y() + half;
@@ -1034,6 +1034,9 @@ void prepareTunnel(const Shown& s, const Attitude& att) {
   }
   // The director's presence, or the course's own while only a course is drawn.
   float vis = tunnel.show * fmaxf(guidance.presence, tunnel.courseShown);
+  // Gone with the box while a warning asks for a recovery, and back with it: the path flies what was selected, and in
+  // an upset that is the wrong way. On the 7-inch glass; the 5-inch keeps its picture.
+  if (wide) vis *= 1 - boxUpset();
   if (!tunnel.on || vis <= 0 || !tunnelNow->count) return;
   float nose = trueHeadingOf(s);
   if (!isfinite(nose)) return;
@@ -1114,7 +1117,7 @@ void drawBox() {
   float x = b.x(), y = b.y(), e = b.nearness(), h = b.half();
   // In an escape its chevrons reach back to the marker.
   bool escaping = b.escape > 0;
-  if (!rowsVisible(int(fminf(y - h - 30, escaping ? b.anchorY - 14 : y)), int(fmaxf(y + h + 30, escaping ? b.anchorY + 14 : y)))) return;
+  if (!rowsVisible(int(fminf(y - h - dp(30), escaping ? b.anchorY - dp(14) : y)), int(fmaxf(y + h + dp(30), escaping ? b.anchorY + dp(14) : y)))) return;
   float presence = guidance.presence * (1 - b.upset);
   if (presence <= 0) return;
   // Magenta flies what was selected; an escape from the ground ahead is its alert's colour, in and out alike:
@@ -1123,7 +1126,7 @@ void drawBox() {
   uint16_t outInk = mix(mix(navInk, amber, away), warningRed, hot), inInk = mix(mix(good, amber, away), warningRed, hot);
   uint16_t core = mix(warningRed, white, 24);
   uint16_t escInk = mix(amber, warningRed, hot), escLit = mix(escInk, white, 24);  // The escape's ring and chevrons.
-  if (!L.on && e > 0) rounded(int(x - h), int(y - h), int(2 * h), int(2 * h), 4, outInk, alpha32(.07f * e * e * presence));
+  if (!L.on && e > 0) rounded(int(x - h), int(y - h), int(2 * h), int(2 * h), dp(4), outInk, alpha32(.07f * e * e * presence));
   float since = L.at ? (frameNow - L.at) * .001f : 9, lit = L.lit;
   float snap = L.on ? overshoot(since / .22f) : lit;
   float scale = 1 - .16f * snap, w = h * scale, arm = w * (.42f + .2f * e);
@@ -1131,15 +1134,15 @@ void drawBox() {
   uint16_t colour = mix(outInk, inInk, unsigned(lroundf(lit * opaque)));
   if (bloom > .02f)
     colour = mix(colour, mix(mix(rgb(0xE6FFF2), amber, away), core, hot), unsigned(lroundf(bloom * .6f * opaque)));
-  float a = presence * (.7f + .3f * e + .3f * b.urgent), lw = (1.9f + .5f * e) / 2;
-  if (lit > 0) rounded(int(x - w), int(y - w), int(2 * w), int(2 * w), 6, inInk, alpha32((.07f * lit + .2f * bloom) * presence));
+  float a = presence * (.7f + .3f * e + .3f * b.urgent), lw = dp((1.9f + .5f * e) / 2);
+  if (lit > 0) rounded(int(x - w), int(y - w), int(2 * w), int(2 * w), dp(6), inInk, alpha32((.07f * lit + .2f * bloom) * presence));
   // Dark under it, the bloom, the box, and in the turn a bright core.
   for (int pass = 0; pass < 4; pass++) {
     if ((pass == 1 && bloom <= .02f) || (pass == 3 && !hot)) continue;
     for (int sx = -1; sx <= 1; sx += 2)
       for (int sy = -1; sy <= 1; sy += 2) {
         float cx = x + sx * w, cy = y + sy * w;
-        float hw = pass == 0 ? lw + 1.3f + b.urgent : pass == 1 ? lw + 3 * bloom : pass == 2 ? lw + .8f * b.urgent : .6f;
+        float hw = pass == 0 ? lw + dp(1.3f) + b.urgent : pass == 1 ? lw + dp(3.f) * bloom : pass == 2 ? lw + .8f * b.urgent : .6f;
         uint16_t c = pass == 0 ? night : pass == 1 ? inInk : pass == 2 ? colour : core;
         unsigned al = pass == 0   ? alpha32((.55f + .35f * b.urgent) * a)
                       : pass == 1 ? alpha32(.3f * bloom * a)
@@ -1160,7 +1163,7 @@ void drawBox() {
     if (phase < ringMs && calling > .02f) {
       float t = phase / float(ringMs), grow = 1 - powf(1 - t, 3);
       int r = int(h + boxHalf * 1.3f * grow);
-      rounded(int(x) - r, int(y) - r, 2 * r, 2 * r, r < 12 ? r : 12, escInk, alpha32((1 - t) * calling * b.escape * presence), 3);
+      rounded(int(x) - r, int(y) - r, 2 * r, 2 * r, r < dp(12) ? r : dp(12), escInk, alpha32((1 - t) * calling * b.escape * presence), 3);
     }
     // The marker out of the box: from it toward the box, chevrons that light in turn (BoxCue::arrow).
     float dist = hypotf(b.dx, b.dy);
@@ -1171,8 +1174,8 @@ void drawBox() {
         float shown = b.arrow(i) * presence;
         if (shown <= 0) break;
         float at = BoxCue::arrowFirst + i * BoxCue::arrowGap, cx = b.anchorX + ux * at, cy = b.anchorY + uy * at;
-        chevron(cx - ux, cy - uy, ux, uy, 8, 11, 7, night, alpha32(.8f * shown));
-        chevron(cx, cy, ux, uy, 7, 9, 4.5f, unsigned(i) < beat ? escLit : escInk, alpha32(shown));
+        chevron(cx - ux, cy - uy, ux, uy, dp(8), dp(11), dp(7), night, alpha32(.8f * shown));
+        chevron(cx, cy, ux, uy, dp(7), dp(9), dp(4.5f), unsigned(i) < beat ? escLit : escInk, alpha32(shown));
       }
     }
   }
@@ -1180,7 +1183,7 @@ void drawBox() {
   if (b.ringAt && frameNow - b.ringAt < BoxCue::greenRingMs) {
     float age = (frameNow - b.ringAt) / float(BoxCue::greenRingMs), grow = 1 - powf(1 - age, 3), g = 1 + grow * 1.1f;
     int r = int(boxHalf * g);
-    rounded(int(x) - r, int(y) - r, 2 * r, 2 * r, r < 10 ? r : 10, good, alpha32((1 - age) * .8f * presence), 2);
+    rounded(int(x) - r, int(y) - r, 2 * r, 2 * r, r < dp(10) ? r : dp(10), good, alpha32((1 - age) * .8f * presence), 2);
   }
 }
 // The seconds held: one figure over the nose, the one place near it that is clear of the box, the marker,
@@ -1201,10 +1204,10 @@ void stepHeldCount(const Shown& s, const Attitude& att) {
   constexpr float l = CX - heldCountHalfW, r = CX + heldCountHalfW, t = heldCountY - heldCountHalfH,
                   bt = heldCountY + heldCountHalfH;
   auto touches = [&](float x0, float y0, float x1, float y1) { return x0 < r && x1 > l && y0 < bt && y1 > t; };
-  float h = b.half() + 4;
+  float h = b.half() + dp(4);
   bool clear = !touches(b.x() - h, b.y() - h, b.x() + h, b.y() + h);
   // The marker, when there is one: its ring, its wings and its fin.
-  if (b.anchorX != CX || b.anchorY != CY) clear = clear && !touches(b.anchorX - 20, b.anchorY - 17, b.anchorX + 20, b.anchorY + 9);
+  if (b.anchorX != CX || b.anchorY != CY) clear = clear && !touches(b.anchorX - dp(20), b.anchorY - dp(17), b.anchorX + dp(20), b.anchorY + dp(9));
   // The horizon: all four corners on one side of it, with two pixels to spare.
   float c[4] = {att.below(l, t), att.below(r, t), att.below(l, bt), att.below(r, bt)};
   bool sky = true, ground = true;

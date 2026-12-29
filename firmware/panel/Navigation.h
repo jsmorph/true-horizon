@@ -457,6 +457,7 @@ struct FlightPlan {
 struct ActiveLeg {
   bool active = false;
   bool originPending = false;  // Activated without a position: the leg starts at the first fix.
+  bool originRemembered = false;  // Activated on the place of the last flight: the first fix says whether it still holds.
   bool direct = false;         // A direct-to: from where the aircraft was, not from the plan's last waypoint.
   Waypoint to{};
   double fromLatitude = 0, fromLongitude = 0;

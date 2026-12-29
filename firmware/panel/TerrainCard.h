@@ -19,6 +19,11 @@
 #include "TerrainPack.h"
 #include "NavDataInstall.h"
 
+#if TH_BENCH7
+#include <esp_partition.h>
+#include "Region.h"
+#endif
+
 namespace terraincard {
 const char* status = "WAIT";  // WAIT, NO CARD, NO STORE, READY.
 uint32_t mountedAt = 0;
@@ -47,7 +52,7 @@ constexpr unsigned perMove = 1;
 uint8_t* buffer = nullptr;
 inline bool reachable(const void* p) { return esp_ptr_internal(p) && esp_ptr_dma_capable(p) && !(uintptr_t(p) & 63); }
 DSTATUS ready(unsigned char) { return 0; }
-DRESULT read(unsigned char, unsigned char* to, uint32_t sector, unsigned count) {
+DRESULT readOnce(unsigned char* to, uint32_t sector, unsigned count) {
   if (reachable(to)) return sdmmc_read_sectors(&card, to, sector, count) == ESP_OK ? RES_OK : RES_ERROR;
   for (unsigned done = 0; done < count;) {
     unsigned n = count - done < perMove ? count - done : perMove;
@@ -57,7 +62,7 @@ DRESULT read(unsigned char, unsigned char* to, uint32_t sector, unsigned count) 
   }
   return RES_OK;
 }
-DRESULT write(unsigned char, const unsigned char* from, uint32_t sector, unsigned count) {
+DRESULT writeOnce(const unsigned char* from, uint32_t sector, unsigned count) {
   if (reachable(from)) return sdmmc_write_sectors(&card, from, sector, count) == ESP_OK ? RES_OK : RES_ERROR;
   for (unsigned done = 0; done < count;) {
     unsigned n = count - done < perMove ? count - done : perMove;
@@ -66,6 +71,39 @@ DRESULT write(unsigned char, const unsigned char* from, uint32_t sector, unsigne
     done += n;
   }
   return RES_OK;
+}
+// A card whose contact was lost for a moment has forgotten what it was told, and answers nothing more until it is
+// started again: until 28 December 2026 that was the end of the recording and of new terrain until the next power-on.
+// Here one file system call has the card to itself. Every 5 s at most: with no card in, it takes most of a second.
+// The same card only: another in its place has other files where these are.
+sdmmc_host_t host{};
+uint32_t restarts = 0, restartedAt = 0;
+// For the bench (jbenche): the card as it is after its contact was lost.
+esp_err_t toIdle() {
+  sdmmc_command_t reset{};
+  reset.opcode = MMC_GO_IDLE_STATE;
+  reset.flags = SCF_CMD_BC | SCF_RSP_R0;
+  return sdmmc_host_do_transaction(host.slot, &reset);
+}
+bool restart() {
+  if (restartedAt && millis() - restartedAt < 5000) return false;
+  restartedAt = millis() | 1;
+  static sdmmc_card_t again;
+  again = {};
+  if (sdmmc_card_init(&host, &again) != ESP_OK) return false;
+  if (again.cid.serial != card.cid.serial || again.csd.capacity != card.csd.capacity) return false;
+  card = again;
+  restarts++;
+  logNote("PANEL CARD started again after it stopped answering, %lu times since power-on", (unsigned long)restarts);
+  return true;
+}
+DRESULT read(unsigned char, unsigned char* to, uint32_t sector, unsigned count) {
+  DRESULT r = readOnce(to, sector, count);
+  return r == RES_OK || !restart() ? r : readOnce(to, sector, count);
+}
+DRESULT write(unsigned char, const unsigned char* from, uint32_t sector, unsigned count) {
+  DRESULT r = writeOnce(from, sector, count);
+  return r == RES_OK || !restart() ? r : writeOnce(from, sector, count);
 }
 DRESULT control(unsigned char, unsigned char command, void* out) {
   switch (command) {
@@ -93,6 +131,7 @@ bool mount() {
   host.max_freq_khz = SDMMC_FREQ_DEFAULT;  // 20 MHz.
   host.flags = SDMMC_HOST_FLAG_1BIT;
   if (sdmmc_card_init(&host, &card) != ESP_OK) return false;
+  sectors::host = host;
   cardKhz = card.real_freq_khz;
   BYTE number = 0xff;
   if (ff_diskio_get_drive(&number) != ESP_OK || number == 0xff) return false;
@@ -145,7 +184,7 @@ void readChunk(terrain::Chunk* c) {
   switch (terrainpack::read(c->level, c->row, c->col, c->heights, bounce, piece, pause, &sum)) {
     case terrainpack::Read: h = {c->level, c->row, c->col, true, sum}; terrain::settle(c, true); break;
     case terrainpack::Water: h = {c->level, c->row, c->col, false, 0}; terrain::settle(c, false); break;
-    case terrainpack::Failed: __atomic_store_n(&c->state, uint8_t(terrain::Empty), __ATOMIC_RELEASE); break;
+    case terrainpack::Failed: c->failedAt = millis() | 1; __atomic_store_n(&c->state, uint8_t(terrain::Empty), __ATOMIC_RELEASE); break;
   }
 }
 // ---- The phone's ground (PhoneLink.h, ground) ----------------------------------------------------
@@ -280,7 +319,30 @@ void take() {
   storage::report = r;
 }
 }  // namespace census
+#if TH_BENCH7
+// The 7-inch bench build has no card: one area of terrain, written to the unused second program slot. Read from
+// setup(), whose stack is internal: the task's is in PSRAM, which is out of reach while the flash is read.
+bool builtInRead = false;
+void readBuiltIn() {
+  const esp_partition_t* slot = esp_partition_find_first(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_OTA_1, nullptr);
+  region::blobSize = 3190784;
+  region::blob = static_cast<uint8_t*>(heap_caps_aligned_alloc(64, region::blobSize, MALLOC_CAP_SPIRAM));
+  builtInRead = slot && region::blob && esp_partition_read(slot, 0, region::blob, region::blobSize) == ESP_OK;
+}
+#endif
 void run(void*) {
+#if TH_BENCH7
+  bool good = builtInRead && region::decode();  // begin() read it from the flash.
+  logNote("PANEL TERRAIN built-in area=%s chunks=%u runways=%u obstacles=%u", good ? "ok" : "none", unsigned(region::chunkCount),
+          unsigned(region::runwayCount), unsigned(region::obstacleCount));
+  if (!good) vTaskDelete(nullptr);
+  terrain::runways = reinterpret_cast<const terrain::Runway*>(region::runwayBytes);
+  terrain::runwayCount = region::runwayCount;
+  auto* set = new terrain::Obstacles{reinterpret_cast<const terrain::Obstacle*>(region::obstacleBytes), region::obstacleCount};
+  __atomic_store_n(&terrain::obstacleSet, set, __ATOMIC_RELEASE);
+  terrain::base = region::base;
+  status = "READY";
+#else
   uint32_t started = millis();
   while (!readPodStatus().radioReadyAt && millis() - started < 8000) vTaskDelay(pdMS_TO_TICKS(50));
   if (!bounce || !mount()) {
@@ -290,6 +352,8 @@ void run(void*) {
     usbdisk::terrainParked = true;
     vTaskDelete(nullptr);
   }
+  cardread::through = bounce, cardread::room = piece;
+  uint32_t took[4] = {millis()};  // When each part of the start was done, for the log.
   navinstall::fromCard();  // Airports, navaids and fixes: their own folder, installed into the flash.
   profiles::scan("/sdcard");  // The aircraft profiles in aircraft/, for Settings, Aircraft.
   // Approaches are their own file: they work without the terrain store.
@@ -303,6 +367,7 @@ void run(void*) {
   }
   logNote("PANEL APPROACH %s airports=%u cifp=%s cap=%s", approaches ? "ok" : "none", unsigned(approachpack::pack.count),
           approachpack::pack.header.faaCycle, approachpack::pack.header.capEdition);
+  took[1] = millis();
   if (!terrainpack::open("/sdcard")) {
     // An info.txt that is not a store this panel reads is a store that fails its checks.
     FILE* info = fopen("/sdcard/terrain/info.txt", "r");
@@ -327,8 +392,10 @@ void run(void*) {
   snprintf(runwayFile, sizeof(runwayFile), "/sdcard/%s", terrainpack::runwayPath);
   runwayFileBytes = runways ? fileBytes(runwayFile) : 0;
   storage::report.tablesInTerrain[1] = !strncmp(terrainpack::runwayPath, "terrain/", 8);
+  took[2] = millis();
   loadObstacles();
-  loadAirspace();
+  took[3] = millis();
+  reloadAirspace = true;  // After the terrain: 4 s, which its first chunks would wait for after a restart in flight.
   storage::report.terrain = true;
   storage::report.baseArcsec = terrainpack::store.base;
   storage::report.levels = terrainpack::store.levels;
@@ -340,12 +407,13 @@ void run(void*) {
   storage::report.runwayBytes = runwayFileBytes;
   census::take();
   mountedAt = millis();
+  logNote("PANEL CARD start mounted=%lu nav=%lu tables=%lu obstacles=%lu", (unsigned long)took[0], (unsigned long)took[1], (unsigned long)took[2], (unsigned long)took[3]);
   status = "READY";
   usbdisk::cardMounted = true;
-  logNote("PANEL TERRAIN card=ok khz=%d store=%.0fs levels=%d tiles=%u built=%s sums=%s runways=%u obstacles=%u airspace=%u at=%lu",
+  logNote("PANEL TERRAIN card=ok khz=%d store=%.0fs levels=%d tiles=%u built=%s sums=%s runways=%u obstacles=%u at=%lu",
                 cardKhz, terrainpack::store.base, terrainpack::store.levels, terrainpack::store.tiles,
                 terrainpack::store.built, terrainpack::store.sealed ? "crc32" : "none", runways, obstacleCount,
-                airspaceCount, (unsigned long)mountedAt);
+                (unsigned long)mountedAt);
   terrain::sealed = terrainpack::store.sealed;
   terrain::checkStore = terrainpack::checkTables;
   {
@@ -361,6 +429,7 @@ void run(void*) {
     __atomic_store_n(&storeTag, tag ? tag : 1u, __ATOMIC_RELEASE);
   }
   noteFault();  // A table that failed its sum.
+#endif
   __atomic_store_n(&terrain::fetch, &request, __ATOMIC_RELEASE);  // The display may ask from now on.
   uint32_t reported = millis(), displayAskedAt = 0;
   int phone = 0;
@@ -393,7 +462,11 @@ void run(void*) {
       displayAskedAt = millis();
       if (!displayAskedAt) displayAskedAt = 1;
       uint32_t t = micros();
+#if TH_BENCH7
+      region::fetch(c);
+#else
       readChunk(c);
+#endif
       noteFault();
       t = micros() - t;
       if (t > 400000 && !quiet && !usbdisk::closing)
@@ -413,10 +486,10 @@ void run(void*) {
       noteFault();
       logNote("PANEL TERRAIN obstacles=%u reloaded", obstacleCount);
     }
-    if (reloadAirspace) {
+    if (reloadAirspace && !c) {  // Once no terrain is waited for.
       reloadAirspace = false;
       loadAirspace();
-      logNote("PANEL TERRAIN airspace=%u reloaded", airspaceCount);
+      logNote("PANEL TERRAIN airspace=%u loaded", airspaceCount);
     }
     if (millis() - reported >= 10000 && !quiet) {
       reported = millis();
@@ -466,8 +539,8 @@ void helperRun(void*) {
     xSemaphoreGive(helperDone);
   }
 }
-void helpStart(int l, int t, int r, int b) {
-  terrain::helped = {l, t, r, b, 0, 0};
+void helpStart(const terrain::Fill& f) {
+  terrain::helped = f;
   xTaskNotifyGive(helper);
 }
 void helpWait() {
@@ -476,8 +549,15 @@ void helpWait() {
 // The worker: each frame's request, the newest only, worked out on the second core while the
 // drawing core draws the frame before. Below the fill and the card, which it gives way to.
 QueueHandle_t work = nullptr;
+// The 7-inch build's second drawer runs above the worker (Drawers.h), which has what a frame leaves it. When a
+// request has gone unanswered for this long the two take turns until it is: the look-ahead's alerts are worked out
+// here, and nothing on the screen comes before them.
+constexpr uint32_t waitedLongMs = 500;  // A build takes 250 to 310 ms: at 200 every one of them took the drawer's core.
+TaskHandle_t worker = nullptr;
+volatile uint32_t answeredAt = 0;
 void post(const terrain::Request& q) {
   xQueueOverwrite(work, &q);
+  if (TH_PANEL7 == 2 && worker && millis() - answeredAt > waitedLongMs) vTaskPrioritySet(worker, 3);
 }
 // Each request's parts (terrain::part): how long each took, and once the request has run 100 ms a tick's
 // pause between them, so the idle task has its turn and the task watchdog is fed however long a request runs.
@@ -537,11 +617,18 @@ void workRun(void*) {
       logNote("PANEL TERRAIN slow request %lu ms, its parts in ms: %s",
               (unsigned long)((now - requestAt) / 1000), parts);
     }
+    if (TH_PANEL7 == 2) {
+      answeredAt = millis();
+      vTaskPrioritySet(nullptr, 1);
+    }
     vTaskDelay(1);
   }
 }
 // From setup(), once the pod radio has been started.
 void begin() {
+#if TH_BENCH7
+  readBuiltIn();
+#endif
   // The reads' buffer now, while internal memory is still in large pieces. Taken after the radios
   // were up, with the phone's network beside the pod's, no block of 4 KB was left and the card was
   // never mounted (PANEL TERRAIN card=none with a card in the slot).
@@ -557,14 +644,14 @@ void begin() {
   // each request, and between its parts once one has run 100 ms (onPart), so the idle task has its turn. Not
   // at the idle task's own level: that task waits for an interrupt each turn, and would take half of the
   // worker's.
-  if (work && xTaskCreatePinnedToCoreWithCaps(workRun, "terrain_work", 8192, nullptr, 1, nullptr, 0,
+  if (work && xTaskCreatePinnedToCoreWithCaps(workRun, "terrain_work", 8192, nullptr, 1, &worker, 0,
                                               MALLOC_CAP_SPIRAM) == pdPASS) {
     terrain::partHook = onPart;
     terrain::post = post;
   }
   helperDone = xSemaphoreCreateBinary();
   // Its stack in PSRAM: internal memory is short, and the fill keeps its work in registers.
-  if (helperDone &&
+  if (TH_PANEL7 != 2 && helperDone &&
       xTaskCreatePinnedToCoreWithCaps(helperRun, "terrain_fill", 4096, nullptr, 3, &helper, 0, MALLOC_CAP_SPIRAM) == pdPASS) {
     terrain::helpStart = helpStart;
     terrain::helpWait = helpWait;

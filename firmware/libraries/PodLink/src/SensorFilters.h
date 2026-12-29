@@ -49,6 +49,22 @@ struct BarometerSetup {
   }
 };
 
+// A barometer that answers with the same reading for ever: its bus alive and its numbers still. The altitude would stand
+// where it was through a climb, and with no second static port the GPS's altitude is the one the panel would doubt. The
+// sensor's own noise moves its last digits: over 46 minutes of this one's readings, ten a second, the same came four
+// times running at most.
+struct PressureRepeat {
+  static constexpr unsigned stuck = 20;  // Two seconds.
+  uint32_t last = 0;
+  unsigned times = 0;
+  // Each reading as the sensor gives it. True when it is to be taken for a fault.
+  bool add(uint32_t raw) {
+    times = raw == last ? (times < stuck ? times + 1 : times) : 0;
+    last = raw;
+    return times >= stuck;
+  }
+};
+
 struct PitotIndication {
   static constexpr uint32_t lifetime = 650;
   // The tape comes alive at 20 kt and goes back to zero under 15 kt, as an airspeed tape does. The sensor

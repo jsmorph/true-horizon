@@ -71,6 +71,7 @@ struct Chunk {
   long row = 0, col = 0;
   uint8_t state = Empty;  // Written by the reader; read with acquire.
   uint32_t used = 0;
+  uint32_t failedAt = 0;  // When the reader last could not read it, ms; 0 not since it was asked for.
   int16_t* heights = nullptr;
 };
 // The platform's reader: fills c->heights with chunk (c->row, c->col) of level c->level and
@@ -115,7 +116,8 @@ inline Chunk* chunkAt(int level, long row, long col) {
   for (Chunk& each : cache) {
     if (each.level == level && each.row == row && each.col == col) {
       each.used = ++cacheClock;
-      if (stateOf(&each) == Empty) {
+      // One that could not be read is asked for again 2 s later, not at every sample that wants it.
+      if (stateOf(&each) == Empty && (!each.failedAt || millis() - each.failedAt >= 2000)) {
         chunkRequests++;
         fetch(&each);
       }
@@ -128,6 +130,7 @@ inline Chunk* chunkAt(int level, long row, long col) {
   oldest->row = row;
   oldest->col = col;
   oldest->used = ++cacheClock;
+  oldest->failedAt = 0;
   oldest->state = Empty;
   chunkRequests++;
   fetch(oldest);
@@ -154,6 +157,7 @@ struct Window {
   long row = -1, col = -1;  // Global sample of the north-west vertex, always even.
   bool complete = false;    // Every chunk it needs had been read.
   uint32_t tried = 0;       // Build of the last attempt while incomplete.
+  uint32_t seen = 0, wantingAt = 0;  // The last build that asked for it; since when it has not been whole, ms, 0 while it is.
   int16_t height[across][across];
   uint8_t light[across][across];  // Sunlight, 0..255 for 0..1.25 of full.
 };
@@ -165,6 +169,9 @@ struct Space {
 struct Vertex {
   float x, y;
   float r, g, b;  // RGB565 units: 0..31, 0..63, 0..31.
+#if TH_PANEL7 == 2
+  float ahead;  // In a mesh: metres from the eye along its heading (Carry).
+#endif
 };
 struct Triangle {
   uint16_t v[3];
@@ -279,13 +286,14 @@ struct Request {
 // the one being flown to; dimmer when a ridge stands between it and the aircraft.
 struct SignAt {
   float x, y;  // The foot of the post, as a mesh vertex.
+  float ahead;
   char ident[8];
   bool navigation, hidden;
 };
 constexpr int meshSigns = 10, maxSigns = 6;
 // An obstacle near the path: a mast from the ground to its top, as mesh vertices.
 struct ObstacleAt {
-  float x, y, topY;
+  float x, y, topY, ahead;
   bool warning;  // Its top is within 100 ft below the aircraft, or above it: red, else amber.
 };
 constexpr int maxObstacles = 24;
@@ -302,12 +310,12 @@ struct AirWallAt {
     Rib1 = 64,     // and at its second.
     Told = 128,    // Of the very airspace told of: the one the path goes into.
   };
-  float x[2], top[2], foot[2];
+  float x[2], top[2], foot[2], metres[2];  // `metres`: each post's distance over the ground.
   uint8_t flags, strength;  // 0..32, by its distance.
 };
 struct AirGateAt {
   bool on, keepOut;
-  float x, y;
+  float x, y, ahead;
 };
 constexpr int maxAirWalls = 224, airChosen = 12;
 constexpr float airReach = 10, airSubjectReach = 20;  // Miles: what is told of stands from farther.
@@ -316,6 +324,10 @@ struct Mesh {
   bool active;  // There is ground to draw.
   bool looked;  // `ahead` was worked out.
   uint32_t at;  // The request's.
+  // The eye it was seen from, for the frames drawn while the next is built (Carry): its altitude, and the least
+  // that may be there (the runway under it and a cockpit's height).
+  double eyeLatitude, eyeLongitude;
+  float eyeAltitude, eyeFloor, eyeHeading, eyeNear;
   float ground;  // Metres of ground under the request's position; NAN until its window is read.
   float slopeEast, slopeNorth;  // Its rise there, metres a metre.
   // The simulator's, when asked: its place, the ground there and its rise, from the store's finest
@@ -351,9 +363,9 @@ struct RowSheets {
 };
 // The glass on the rows being filled, worked out once for all their runs. In internal memory:
 // every run reads it.
-constexpr int sheetRows = 80;
-RowSheets sheetRow[sheetRows];
-int sheetTop = 0;
+constexpr int sheetRows = TH_PANEL7 == 2 ? 96 : 80;  // Whole strips.
+RowSheets sheetRowsOf[2][sheetRows];  // Each drawer's own.
+
 // The drawing core's own.
 struct View {
   Vertex vertex[maxVertices];  // On the screen.
@@ -437,8 +449,11 @@ inline int16_t coarseEdge(int level, long row, long col) {
   int16_t mean = int16_t(((metres(a) + metres(b)) / 2));
   return int16_t((mean & ~1) | (a & b & 1));
 }
+uint32_t wantedNow = 0;  // The request's time.
 void refresh(int level, long row, long col) {
   Window& w = ground->window[level];
+  if (frameCount - w.seen > 8) w.wantingAt = 0;  // Not asked for in a while: it starts afresh.
+  w.seen = frameCount;
   if (w.row == row && w.col == col && (w.complete || frameCount - w.tried < 6)) return;
   w.row = row;
   w.col = col;
@@ -454,6 +469,7 @@ void refresh(int level, long row, long col) {
       w.height[t][cells] = coarseEdge(level, row + t, col + cells);
     }
   w.complete = !missing;
+  w.wantingAt = w.complete ? 0 : w.wantingAt ? w.wantingAt : wantedNow ? wantedNow : 1;
   // Lambert light from a sun in the north-west, 40 degrees up, as on a relief map.
   constexpr float sunEast = -.5417f, sunNorth = .5417f, sunUp = .6428f;
   float spacing = base * float(1 << level) / 3600;  // Degrees between samples.
@@ -546,10 +562,13 @@ inline void level(Vertex& v, const Space& s) {
   float k = focal / s.ahead;
   v.x = s.right * k;
   v.y = s.down * k;
+#if TH_PANEL7 == 2
+  v.ahead = s.ahead;
+#endif
 }
 // Every point the screen can show, at any bank, lies within this of its middle, which is at
 // (0, -pitch) in a mesh. With room for the pitch to move before the mesh is drawn.
-constexpr float viewReach = 464 + 100;
+constexpr float viewReach = (H == 600 ? 638 : 464) + 100;
 float middleY = 0;
 // A vertex's place in the mesh, copying it there the first time.
 HOT inline uint16_t placed(uint16_t i) {
@@ -645,16 +664,27 @@ inline float groundUnder(double latitude, double longitude) {
 // The ground at a point from the windows in memory: the finest whole window that holds it,
 // between its four samples. NAN when none does. Reads no chunk. On the worker only: it
 // refreshes the windows.
-inline float heightAt(double latitude, double longitude) {
+// `lacking`, for the look-ahead: set when it comes from a coarser window where a finer one has gone unread for
+// `wantedMs`. A coarse sample is an average, and a ridge stands lower in it: with the card failed in flight the panel
+// flew into one with neither TERRAIN nor TERRAIN N/A. For those seconds it stands in, as it always has while the card
+// is read.
+constexpr uint32_t wantedMs = 3000;
+inline float heightAt(double latitude, double longitude, bool* lacking = nullptr) {
   if (!ground) return NAN;
   for (int k = fineLevel; k <= coarseLevel; k++) {
     const Window& w = ground->window[k];
-    if (!w.complete || w.row < 0) continue;
+    if (w.row < 0) continue;
+    bool overdue = lacking && !w.complete && w.wantingAt && wantedNow - w.wantingAt > wantedMs;
+    if (!w.complete && !overdue) continue;
     double per = 3600 / (base * double(1 << k));
     double r = (90 - latitude) * per - w.row, c = (longitude + 180) * per - w.col, width = around(k);
     if (c < 0) c += width;
     if (c >= width) c -= width;
     if (!(r >= 0 && c >= 0 && r < cells && c < cells)) continue;
+    if (overdue) {
+      *lacking = true;
+      continue;
+    }
     int i = int(r), j = int(c);
     float fr = float(r - i), fc = float(c - j);
     float top = metres(w.height[i][j]) * (1 - fc) + metres(w.height[i][j + 1]) * fc;
@@ -724,6 +754,7 @@ long windowRow[levels], windowCol[levels];
 Mesh* start(const Request& q) {
   if (!allocate()) return nullptr;
   Mesh& m = *building;
+  wantedNow = q.at;
   m.active = m.looked = false;
   m.at = q.at;
   m.ground = NAN;
@@ -764,7 +795,13 @@ Mesh* start(const Request& q) {
   // On a runway the eye is a cockpit's height over its surface. The position's altitude is the GPS
   // antenna's, and the store's ground there can be feet to tens of feet below the surveyed runway: lined
   // up on Boeing Field's 14R the eye was under the runway's surface, which then could not be seen at all.
-  eyeAltitude = fmaxf(altitude, runwaySurfaceUnder(latitude, longitude) + cockpitEyeM);
+  m.eyeFloor = runwaySurfaceUnder(latitude, longitude) + cockpitEyeM;
+  eyeAltitude = fmaxf(altitude, m.eyeFloor);
+  m.eyeLatitude = latitude;
+  m.eyeLongitude = longitude;
+  m.eyeAltitude = eyeAltitude;
+  m.eyeHeading = q.heading;
+  m.eyeNear = nearPlane;
   eyeSin = sinf(q.heading * degree);
   eyeCos = cosf(q.heading * degree);
   double eyeRow0 = (90 - latitude) * 3600 / base, eyeCol0 = (longitude + 180) * 3600 / base;
@@ -1005,6 +1042,7 @@ void addObstacles() {
     a.x = focal * t.right / t.ahead;
     a.topY = focal * t.down / t.ahead;
     a.y = focal * b.down / b.ahead;
+    a.ahead = t.ahead;
     a.warning = topFt >= eyeFt - 100;
   }
   obstaclesShown = m.obstacleCount;
@@ -1330,6 +1368,7 @@ void addAirspace(const Request& q) {
             AirWallAt& w = z.piece[count];
             w.x[0] = e0.x, w.top[0] = e0.top, w.foot[0] = e0.foot;
             w.x[1] = e1.x, w.top[1] = e1.top, w.foot[1] = e1.foot;
+            w.metres[0] = e0.m, w.metres[1] = e1.m;
             w.flags = uint8_t(flags | (rib0 ? AirWallAt::Rib0 : 0) | (rib1 ? AirWallAt::Rib1 : 0));
             // A foot the ground hides is the skyline's line, not a floor's or the ground's: no rail there.
             // Nor along a top that goes behind the ground.
@@ -1407,6 +1446,7 @@ void addAirspace(const Request& q) {
       m.airGate.keepOut = q.air.gateKeepOut;
       m.airGate.x = focal * p.right / p.ahead;
       m.airGate.y = focal * p.down / p.ahead;
+      m.airGate.ahead = p.ahead;
     }
   }
   airWallsShown = m.airWallCount;
@@ -1503,6 +1543,7 @@ inline bool addSign(const char* ident, double latitude, double longitude, float 
   SignAt& g = m.sign[m.signCount++];
   g.x = focal * p.right / p.ahead;
   g.y = focal * p.down / p.ahead;
+  g.ahead = p.ahead;
   strncpy(g.ident, ident, sizeof(g.ident) - 1);
   g.ident[sizeof(g.ident) - 1] = 0;
   g.navigation = navigation;
@@ -1646,7 +1687,9 @@ inline Ahead lookAhead(double latitude, double longitude, float altitude, float 
     for (int k = -1; k <= 1; k++) {
       double lat = latitude + (north - k * half * sn) / metresPerDegree;
       double lon = longitude + (east + k * half * cs) / (metresPerDegree * cosf(float(lat) * degree));
-      float h = heightAt(lat, lon);
+      bool lacking = false;
+      float h = heightAt(lat, lon, &lacking);
+      if (lacking) read = false;
       if (!isfinite(h)) {
         read = false;
         continue;
@@ -2155,7 +2198,51 @@ AirWall* airWalls = nullptr;  // maxAirWalls of them, from PSRAM at the first: i
 int airWallCount = 0;
 bool airGateOn = false, airGateKeepOut = false;
 float airGateX = 0, airGateY = 0;
-void placeAirspace(const Mesh& m, const Attitude& att) {
+// A mesh is the ground from where the aircraft was when it was asked for. The 7-inch build draws on both cores,
+// and its meshes come every few frames: each frame carries the newest to where the aircraft is by then. Every
+// point keeps its distance, so it is moved and turned in the world, not on the screen, and the ground streams
+// past at every frame, not at every mesh.
+struct Eye {
+  bool known = false;
+  double latitude = 0, longitude = 0;
+  float altitude = 0, heading = 0;
+};
+Eye eyeNow;  // This frame's (terrainAhead).
+struct Carry {
+#if TH_PANEL7 == 2
+  bool on = false;
+  float c = 1, s = 0, fs = 0, forward = 0, side = 0, up = 0, least = 1;
+  Carry(const Mesh& m) {
+    if (!eyeNow.known) return;
+    float north = float(eyeNow.latitude - m.eyeLatitude) * degree * radius,
+          east = float(wrap(eyeNow.longitude - m.eyeLongitude)) * degree * radius * cosf(float(m.eyeLatitude) * degree);
+    float turn = remainderf(eyeNow.heading - m.eyeHeading, 360);
+    // Farther than a second's flight, or a jump: the mesh stays as it is until the next.
+    if (!(north * north + east * east < 400.f * 400) || !(fabsf(turn) < 20)) return;
+    on = true;
+    float hs = sinf(eyeNow.heading * degree), hc = cosf(eyeNow.heading * degree);
+    c = cosf(turn * degree), s = sinf(turn * degree), fs = focal * s;
+    forward = north * hc + east * hs;
+    side = focal * (east * hc - north * hs);
+    up = focal * (fmaxf(eyeNow.altitude, m.eyeFloor) - m.eyeAltitude);
+    least = m.eyeNear * .5f;
+  }
+  // A point `ahead` metres off, from its place in the mesh to its place now.
+  inline __attribute__((always_inline)) void at(float x, float y, float ahead, float& ox, float& oy) const {
+    if (!on) {
+      ox = x, oy = y;
+      return;
+    }
+    float z = ahead * (c + x * (1 / focal) * s) - forward, k = 1 / (z > least ? z : least);
+    ox = (ahead * (x * c - fs) - side) * k;
+    oy = (ahead * y + up) * k;
+  }
+#else
+  Carry(const Mesh&) {}
+  inline void at(float x, float y, float, float& ox, float& oy) const { ox = x, oy = y; }
+#endif
+};
+void placeAirspace(const Mesh& m, const Attitude& att, const Carry& carry) {
   airWallCount = 0;
   airGateOn = false;
   if (!m.airWallCount) return;
@@ -2165,8 +2252,11 @@ void placeAirspace(const Mesh& m, const Attitude& att) {
     const AirWallAt& a = m.airWall[k];
     AirWall& w = airWalls[airWallCount];
     for (int e = 0; e < 2; e++) {
-      att.screen(a.x[e], a.top[e], w.x[e], w.top[e]);
-      att.screen(a.x[e], a.foot[e], w.footX[e], w.foot[e]);
+      float ahead = a.metres[e] / sqrtf(1 + a.x[e] * a.x[e] * (1 / (focal * focal))), x, top, foot;
+      carry.at(a.x[e], a.top[e], ahead, x, top);
+      carry.at(a.x[e], a.foot[e], ahead, x, foot);
+      att.screen(x, top, w.x[e], w.top[e]);
+      att.screen(x, foot, w.footX[e], w.foot[e]);
     }
     // Wholly off the view: no band draws it.
     if ((w.x[0] < 0 && w.x[1] < 0 && w.footX[0] < 0 && w.footX[1] < 0) ||
@@ -2180,7 +2270,11 @@ void placeAirspace(const Mesh& m, const Attitude& att) {
   }
   airGateOn = m.airGate.on;
   airGateKeepOut = m.airGate.keepOut;
-  if (airGateOn) att.screen(m.airGate.x, m.airGate.y, airGateX, airGateY);
+  if (airGateOn) {
+    float x, y;
+    carry.at(m.airGate.x, m.airGate.y, m.airGate.ahead, x, y);
+    att.screen(x, y, airGateX, airGateY);
+  }
 }
 // The light a rail sheds down or up its wall: a few lines beside it, each fainter and farther
 // than the last, between the posts. They follow the wall as it banks and nears, and cost a few
@@ -2251,6 +2345,78 @@ void drawAirspace(uint16_t ink, uint16_t keepOutInk) {
     outline(mark, 4, airGateKeepOut ? keepOutInk : ink);
   }
 }
+// Placing a mesh, in steps two cores can share: each does its half of one, and both finish before the next.
+void (*both)(void (*work)(int)) = nullptr;  // The platform's, when it has a second core to lend (Drawers.h).
+struct Placing {
+  const Mesh* m;
+  Vertex* v;
+  const Attitude* att;
+  const Carry* carry;
+  int kept[2], count[2][strips + 1], at[2][strips + 1];
+};
+Placing placing{};
+HOT void placeVertices(int half) {
+  const Mesh* m = placing.m;
+  const Attitude att = *placing.att;
+  const Carry carry = *placing.carry;
+  Vertex* v = placing.v;
+  int middle = m->vertexCount / 2, end = half ? m->vertexCount : middle;
+  for (int i = half ? middle : 0; i < end; i++) {
+    const Vertex& p = m->vertex[i];
+    float x = p.x, y = p.y;
+#if TH_PANEL7 == 2
+    carry.at(p.x, p.y, p.ahead, x, y);
+#endif
+    att.screen(x, y, v[i].x, v[i].y);
+    v[i].r = p.r;
+    v[i].g = p.g;
+    v[i].b = p.b;
+  }
+}
+// Off the outside view, or holding no pixel centre (most of the slivers near the horizon):
+// left out here, it costs no setup in any band. Each half is kept from its own first place on.
+HOT void placeTriangles(int half) {
+  const Mesh* m = placing.m;
+  const Vertex* v = placing.v;
+  int middle = m->triangleCount / 2, from = half ? middle : 0, end = half ? m->triangleCount : middle, n = from;
+  int* count = placing.count[half];
+  for (int s = 0; s <= strips; s++) count[s] = 0;
+  for (int k = from; k < end; k++) {
+    const uint16_t* t = m->triangle[k];
+    const Vertex &a = v[t[0]], &b = v[t[1]], &c = v[t[2]];
+    float minY = fminf(a.y, fminf(b.y, c.y)), maxY = fmaxf(a.y, fmaxf(b.y, c.y));
+    if (maxY < 0 || !(minY < horizonBottom) || ceiling(minY - .5f) >= ceiling(maxY - .5f)) continue;
+    float minX = fminf(a.x, fminf(b.x, c.x)), maxX = fmaxf(a.x, fmaxf(b.x, c.x));
+    if (maxX < 0 || minX > W || ceiling(minX - .5f) >= ceiling(maxX - .5f)) continue;
+    float top = fmaxf(0, minY), bottom = fminf(horizonBottom - 1, maxY);
+    Triangle& out = view->triangle[n++];
+    out.v[0] = t[0];
+    out.v[1] = t[1];
+    out.v[2] = t[2];
+    out.top = uint8_t(int(top) / stripRows);
+    out.bottom = uint8_t(int(bottom) / stripRows);
+    for (int s = out.top; s <= out.bottom; s++) count[s]++;
+  }
+  placing.kept[half] = n - from;
+}
+// Where each strip's triangles start, the first half's before the second's: the order far to near is kept.
+void placeStrips() {
+  int* start = view->stripStart;
+  start[0] = 0;
+  for (int s = 0; s < strips; s++) {
+    placing.at[0][s] = start[s];
+    placing.at[1][s] = start[s] + placing.count[0][s];
+    start[s + 1] = placing.at[1][s] + placing.count[1][s];
+  }
+  entryCount = start[strips] < maxEntries ? start[strips] : maxEntries;
+  drawnTriangles = placing.kept[0] + placing.kept[1];
+}
+HOT void placeEntries(int half) {
+  int from = half ? placing.m->triangleCount / 2 : 0, end = from + placing.kept[half], *at = placing.at[half];
+  for (int t = from; t < end; t++)
+    for (int s = view->triangle[t].top; s <= view->triangle[t].bottom; s++)
+      if (at[s] < maxEntries) view->entry[at[s]++] = uint16_t(t);
+}
 // The newest mesh, turned to this frame's bank and pitch and sorted into strips of rows. `now`
 // is millis(): a mesh more than a second old is not drawn.
 HOT void place(const Attitude& att, uint32_t now) {
@@ -2265,45 +2431,17 @@ HOT void place(const Attitude& att, uint32_t now) {
     if (!view) return;
   }
   uint32_t started = micros();
-  Vertex* v = view->vertex;
-  for (int i = 0; i < m->vertexCount; i++) {
-    const Vertex& p = m->vertex[i];
-    att.screen(p.x, p.y, v[i].x, v[i].y);
-    v[i].r = p.r;
-    v[i].g = p.g;
-    v[i].b = p.b;
+  const Carry carry(*m);
+  placing = {m, view->vertex, &att, &carry};
+  if (both) {  // The two cores take half each.
+    for (void (*part)(int) : {placeVertices, placeTriangles}) both(part);
+    placeStrips();
+    both(placeEntries);
+  } else {
+    for (void (*part)(int) : {placeVertices, placeTriangles}) part(0), part(1);
+    placeStrips();
+    placeEntries(0), placeEntries(1);
   }
-  // Off the outside view, or holding no pixel centre (most of the slivers near the horizon):
-  // left out here, it costs no setup in any band.
-  int n = 0;
-  for (int k = 0; k < m->triangleCount; k++) {
-    const uint16_t* t = m->triangle[k];
-    const Vertex &a = v[t[0]], &b = v[t[1]], &c = v[t[2]];
-    float minX = fminf(a.x, fminf(b.x, c.x)), maxX = fmaxf(a.x, fmaxf(b.x, c.x));
-    float minY = fminf(a.y, fminf(b.y, c.y)), maxY = fmaxf(a.y, fmaxf(b.y, c.y));
-    if (maxX < 0 || minX > W || maxY < 0 || !(minY < horizonBottom)) continue;
-    if (ceiling(minY - .5f) >= ceiling(maxY - .5f) || ceiling(minX - .5f) >= ceiling(maxX - .5f)) continue;
-    float top = fmaxf(0, minY), bottom = fminf(horizonBottom - 1, maxY);
-    Triangle& out = view->triangle[n++];
-    out.v[0] = t[0];
-    out.v[1] = t[1];
-    out.v[2] = t[2];
-    out.top = uint8_t(int(top) / stripRows);
-    out.bottom = uint8_t(int(bottom) / stripRows);
-  }
-  drawnTriangles = n;
-  // Sort into strips of rows, keeping the order within each.
-  int* start = view->stripStart;
-  for (int s = 0; s <= strips; s++) start[s] = 0;
-  for (int t = 0; t < n; t++)
-    for (int s = view->triangle[t].top; s <= view->triangle[t].bottom; s++) start[s + 1]++;
-  for (int s = 0; s < strips; s++) start[s + 1] += start[s];
-  entryCount = start[strips] < maxEntries ? start[strips] : maxEntries;
-  int fill[strips];
-  for (int s = 0; s < strips; s++) fill[s] = start[s];
-  for (int t = 0; t < n; t++)
-    for (int s = view->triangle[t].top; s <= view->triangle[t].bottom; s++)
-      if (fill[s] < maxEntries) view->entry[fill[s]++] = uint16_t(t);
   // The signs: the post stands up in the world, and leans with a bank. Clear of the tapes and
   // the other glass, the identifier and the foot of the post both.
   int half[maxSigns], leftOut = 0;
@@ -2311,8 +2449,10 @@ HOT void place(const Attitude& att, uint32_t now) {
   for (int k = 0; k < m->signCount && signCount < maxSigns; k++) {
     const SignAt& s = m->sign[k];
     Sign& g = signs[signCount];
-    att.screen(s.x, s.y, g.x, g.y);
-    att.screen(s.x, s.y - 26, g.topX, g.topY);
+    float signX, signY;
+    carry.at(s.x, s.y, s.ahead, signX, signY);
+    att.screen(signX, signY, g.x, g.y);
+    att.screen(signX, signY - 26, g.topX, g.topY);
     int tx = int(g.topX), ty = int(g.topY);
     if (tx < 24 || tx > W - 24 || ty < 30 || ty > barTop || underSheet(tx - 22, ty - 14) ||
         underSheet(tx + 22, ty - 14) || underSheet(int(g.x), int(g.y)))
@@ -2356,9 +2496,12 @@ HOT void place(const Attitude& att, uint32_t now) {
     const ObstacleAt& o = m->obstacle[k];
     Mast& g = masts[mastCount];
     // Never shorter than 9 px, so a distant one still reads as a mast.
-    float topY = fminf(o.topY, o.y - 9);
-    att.screen(o.x, o.y, g.x, g.y);
-    att.screen(o.x, topY, g.topX, g.topY);
+    float mastX, footY, topY;
+    carry.at(o.x, o.topY, o.ahead, mastX, topY);
+    carry.at(o.x, o.y, o.ahead, mastX, footY);
+    topY = fminf(topY, footY - 9);
+    att.screen(mastX, footY, g.x, g.y);
+    att.screen(mastX, topY, g.topX, g.topY);
     int tx = int(g.topX), ty = int(g.topY);
     if (tx < 8 || tx > W - 8 || ty < 8 || ty > barTop - 2 || underSheet(tx, ty) || underSheet(int(g.x), int(g.y)))
       continue;
@@ -2378,7 +2521,7 @@ HOT void place(const Attitude& att, uint32_t now) {
     g.warning = o.warning;
     mastCount++;
   }
-  placeAirspace(*m, att);
+  placeAirspace(*m, att, carry);
   placeMicros += micros() - started;
   timedFrames++;
   active = true;
@@ -2440,16 +2583,25 @@ HOT inline void stretch(uint16_t* p, const uint32_t* dither, int x0, int x1, uin
 struct Fill {
   int l, t, r, b;
   uint32_t pixels, triangles;
+  uint16_t* frame;         // The band's, handed on to whoever fills for the drawer.
+  const RowSheets* glass;  // The glass on row `glassTop` and those under it.
+  int glassTop;
+  // The columns of the rows being filled, left to right: open, under glass, or not alike in every row.
+  struct Alike {
+    int l, r;
+    enum Kind : uint8_t { Open, Glass, Mixed } kind;
+  } alike[24];
+  int alikeCount;
 };
 // One run of a row, tinted under the glass panels as the horizon is. The colours are those of
 // its first pixel, in 1/65536 of a unit, and the step to the next.
-HOT inline void run(int y, int x0, int x1, uint32_t r, uint32_t g, uint32_t b, uint32_t dr, uint32_t dg, uint32_t db) {
+HOT inline void run(const Fill& f, int y, int x0, int x1, uint32_t r, uint32_t g, uint32_t b, uint32_t dr, uint32_t dg, uint32_t db) {
   static const DRAM_ATTR uint32_t bayer[16] = {2048,  34816, 10240, 43008, 51200, 18432, 59392, 26624,
                                      14336, 47104, 6144,  38912, 63488, 30720, 55296, 22528};  // (n + .5) / 16.
   const uint32_t* dither = bayer + (y & 3) * 4;
-  const RowSheets& sheets = sheetRow[y - sheetTop];
+  const RowSheets& sheets = f.glass[y - f.glassTop];
   unsigned fade = sheets.fade;
-  uint16_t* p = frame + y * W;
+  uint16_t* p = f.frame + y * W;
   if (!sheets.count) {  // Most rows of most triangles: no glass on the row at all.
     stretch<false>(p, dither, x0, x1, r, g, b, dr, dg, db, fade);
     return;
@@ -2539,7 +2691,7 @@ HOT void fillTriangle(const Vertex* a, const Vertex* b, const Vertex* c, Fill& f
         rowB = first(o->b + bdx * px + bdy * py, 31);
       }
       uint32_t along = uint32_t(x0 - firstX);
-      run(y, x0, x1, rowR + dr * along, rowG + dg * along, rowB + db * along, dr, dg, db);
+      run(f, y, x0, x1, rowR + dr * along, rowG + dg * along, rowB + db * along, dr, dg, db);
     }
     if (begun) {
       rowR += drY;
@@ -2548,6 +2700,284 @@ HOT void fillTriangle(const Vertex* a, const Vertex* b, const Vertex* c, Fill& f
     }
   }
 }
+#if TH_PANEL7 == 2
+// The 7-inch build's fill: the same triangles, shading and rules for which pixels are inside, with the edges
+// stepped in whole numbers and the colours laid down eight pixels at a time (Vector.h). Glass and the dark at the
+// top of the screen are blended into a run's colours before they are dithered, not after, so they step finer.
+// One treatment of a triangle: its colours' steps, as whole numbers and as the vector loop takes them.
+struct Paint {
+  int32_t dr, dg, db;
+  vec::Run run;
+  inline __attribute__((always_inline)) void steps(int32_t r, int32_t g, int32_t b) {
+    dr = r, dg = g, db = b;
+    run.dr = int16_t(r >> 7), run.dg = int16_t(g >> 8), run.db = int16_t(b >> 7);
+    run.sr = int16_t(r >> 4), run.sg = int16_t(g >> 5), run.sb = int16_t(b >> 4);
+  }
+};
+struct Paints {
+  int32_t dr, dg, db;
+  bool eights;            // Not too steep for eight at a time.
+  int fade = 0;           // The dark the two are made for.
+  bool glassy = false;    // `glass` is made.
+  Paint plain, glass;
+};
+// A stretch of a row from its colours at x0, in 1/65536 of a unit.
+HOT inline void lay(uint16_t* p, int y, int x0, int x1, int32_t r, int32_t g, int32_t b, Paint& paint, bool eights) {
+  if (x1 - x0 < 4 || !eights) {
+    static const DRAM_ATTR uint32_t bayer[16] = {2048,  34816, 10240, 43008, 51200, 18432, 59392, 26624,
+                                                 14336, 47104, 6144,  38912, 63488, 30720, 55296, 22528};
+    const uint32_t* dither = bayer + (y & 3) * 4;
+    for (int x = x0; x < x1; x++, r += paint.dr, g += paint.dg, b += paint.db) {
+      uint32_t d = dither[x & 3];
+      p[x] = uint16_t(((uint32_t(r) + d) >> 16) << 11 | ((uint32_t(g) + d) >> 16) << 5 | ((uint32_t(b) + d) >> 16));
+    }
+    return;
+  }
+  const vec::Lanes* row = vec::dither + 2 * (y & 3);
+  int start = x0 & ~7;
+  const vec::Lanes* first = vec::from + (x0 - start);
+  r -= paint.dr * (x0 - start), g -= paint.dg * (x0 - start), b -= paint.db * (x0 - start);
+  for (;;) {
+    int end = start + vec::span < x1 ? start + vec::span : x1;
+    paint.run.r = int16_t(r >> 7), paint.run.g = int16_t(g >> 8), paint.run.b = int16_t(b >> 7);
+    vec::run(p + start, (end - start + 7) >> 3, &paint.run, row, first, vec::upTo + ((end - 1) & 7));
+    if (end == x1) return;
+    start = end, first = vec::from;
+    r += paint.dr * vec::span, g += paint.dg * vec::span, b += paint.db * vec::span;
+  }
+}
+// Blended toward `over`, `a` of 32, a straight line of colour stays one.
+HOT inline int32_t toward(int32_t v, int32_t over, int32_t a) { return (v >> 5) * (32 - a) + over * a * 2048; }
+HOT inline void runWide(const Fill& f, int y, int x0, int x1, int32_t r, int32_t g, int32_t b, Paints& ps) {
+  const RowSheets& sheets = f.glass[y - f.glassTop];
+  uint16_t* p = f.frame + y * W;
+  if (sheets.fade != ps.fade) {
+    int32_t k = 32 - (ps.fade = sheets.fade);
+    ps.plain.steps(ps.dr * k >> 5, ps.dg * k >> 5, ps.db * k >> 5);
+    ps.glassy = false;
+  }
+  if (sheets.fade) {
+    r = toward(r, topEdge >> 11, sheets.fade);
+    g = toward(g, topEdge >> 5 & 63, sheets.fade);
+    b = toward(b, topEdge & 31, sheets.fade);
+  }
+  Paint& c = ps.plain;
+  int x = x0;
+  for (int k = 0; k < sheets.count; k++) {
+    int a = sheets.left[k] > x ? sheets.left[k] : x, e = sheets.right[k] < x1 ? sheets.right[k] : x1;
+    if (e <= a) continue;
+    if (a > x) lay(p, y, x, a, r + c.dr * (x - x0), g + c.dg * (x - x0), b + c.db * (x - x0), c, ps.eights);
+    if (!ps.glassy) {
+      constexpr int32_t k = 32 - int32_t(sheetStrength);
+      ps.glassy = true;
+      ps.glass.steps(c.dr * k >> 5, c.dg * k >> 5, c.db * k >> 5);
+    }
+    lay(p, y, a, e, toward(r + c.dr * (a - x0), glassTint >> 11, sheetStrength),
+        toward(g + c.dg * (a - x0), glassTint >> 5 & 63, sheetStrength),
+        toward(b + c.db * (a - x0), glassTint & 31, sheetStrength), ps.glass, ps.eights);
+    x = e;
+  }
+  if (x < x1) lay(p, y, x, x1, r + c.dr * (x - x0), g + c.dg * (x - x0), b + c.db * (x - x0), c, ps.eights);
+}
+// An edge's x at each row's middle from the first row it crosses in the strip, in 1/4096 of a pixel. Both
+// triangles on it step it from the same row, so they agree on every pixel between them.
+struct Side {
+  uint32_t x, step;
+  inline __attribute__((always_inline)) Side(uint32_t at, uint32_t by) : x(at), step(by) {}
+  inline __attribute__((always_inline)) Side(const Vertex& top, const Vertex& bottom, int row) {
+    float s = slope(top, bottom);
+    x = uint32_t(int32_t((top.x + (row + .5f - top.y) * s) * 4096));
+    step = uint32_t(int32_t(fmaxf(-4e5f, fminf(4e5f, s)) * 4096));
+  }
+  inline __attribute__((always_inline)) int first() const { return int32_t(x + 2047) >> 12; }  // The first pixel whose middle is at or past it.
+};
+HOT void fillWide(const Vertex* a, const Vertex* b, const Vertex* c, Fill& f) {
+  if (b->y < a->y) std::swap(a, b);
+  if (c->y < a->y) std::swap(a, c);
+  if (c->y < b->y) std::swap(b, c);
+  // Far outside, where 1/4096 of a pixel would not fit: a few triangles close under the aircraft.
+  constexpr float far = 1e5f;
+  if (!(fabsf(a->x) < far && fabsf(b->x) < far && fabsf(c->x) < far)) return fillTriangle(a, b, c, f);
+  float ux = b->x - a->x, uy = b->y - a->y, vx = c->x - a->x, vy = c->y - a->y, area = ux * vy - uy * vx;
+  if (fabsf(area) < 1e-3f) return;
+  int y0 = ceiling(a->y - .5f), y1 = ceiling(c->y - .5f), mid = ceiling(b->y - .5f);
+  if (y0 < f.t) y0 = f.t;
+  if (y1 > f.b) y1 = f.b;
+  if (y0 >= y1) return;
+  if (mid < f.t) mid = f.t;
+  float rdx = 0, rdy = 0, gdx = 0, gdy = 0, bdx = 0, bdy = 0;
+  Vertex m;
+  const Vertex* o = a;
+  bool eights = true;
+  auto middle = [&] {  // As fillTriangle does: a sliver, or one too steep, takes the colour of its middle.
+    m = {a->x, a->y, (a->r + b->r + c->r) / 3, (a->g + b->g + c->g) / 3, (a->b + b->b + c->b) / 3};
+    o = &m;
+    rdx = rdy = gdx = gdy = bdx = bdy = 0;
+  };
+  if (fabsf(area) < 2)
+    middle();
+  else {
+    float inv = 1 / area;
+    ux *= inv, uy *= inv, vx *= inv, vy *= inv;
+    float r1 = b->r - a->r, r2 = c->r - a->r, g1 = b->g - a->g, g2 = c->g - a->g, b1 = b->b - a->b, b2 = c->b - a->b;
+    rdx = r1 * vy - r2 * uy, rdy = r2 * ux - r1 * vx;
+    gdx = g1 * vy - g2 * uy, gdy = g2 * ux - g1 * vx;
+    bdx = b1 * vy - b2 * uy, bdy = b2 * ux - b1 * vx;
+    float along = fmaxf(fabsf(rdx), fmaxf(fabsf(gdx), fabsf(bdx))), down = fmaxf(fabsf(rdy), fmaxf(fabsf(gdy), fabsf(bdy)));
+    if (!(along <= steepest && down <= steepest)) middle();
+    eights = along <= vec::steep || o == &m;
+  }
+  auto fixed = [](float v) { return int32_t(v * 65536); };
+  auto first = [](float v, int32_t top) {
+    int32_t i = int32_t(v * 65536);
+    top = top * 65536 + 2047;
+    return i < 0 ? 0 : i > top ? top : i;
+  };
+  int32_t drY = fixed(rdy), dgY = fixed(gdy), dbY = fixed(bdy);
+  Paints ps;
+  ps.dr = fixed(rdx), ps.dg = fixed(gdx), ps.db = fixed(bdx), ps.eights = eights;
+  ps.plain.steps(ps.dr, ps.dg, ps.db);
+  const bool longLeft = area > 0;  // The long edge, a to c, is on the left.
+  // The rows between each pair of edges, and the first pixel inside: the colours are taken there.
+  struct Part {
+    uint32_t left, leftStep, right, rightStep;
+    int y, count;
+  } parts[2];
+  int n = 0, x0 = 0;
+  {
+    Side ac(*a, *c, y0);
+    for (int y = y0, half = 0; half < 2; half++) {
+      int stop = half ? y1 : mid < y1 ? mid : y1;
+      if (y >= stop) continue;
+      Side side = half ? Side(*b, *c, mid) : Side(*a, *b, y0);
+      Side &l = longLeft ? ac : side, &r = longLeft ? side : ac;
+      if (!n) {
+        for (; y < stop; y++, ac.x += ac.step, side.x += side.step)
+          if ((x0 = l.first()) < r.first()) break;
+        if (y == stop) continue;
+      }
+      parts[n++] = {l.x, l.step, r.x, r.step, y, stop - y};
+      ac.x += ac.step * unsigned(stop - y);
+      y = stop;
+    }
+  }
+  if (!n) return;
+  float px = x0 + .5f - a->x, py = parts[0].y + .5f - a->y;
+  const int32_t r0 = first(o->r + rdx * px + rdy * py, 31), g0 = first(o->g + gdx * px + gdy * py, 63),
+                b0 = first(o->b + bdx * px + bdy * py, 31);
+  const float minX = fminf(a->x, fminf(b->x, c->x)), maxX = fmaxf(a->x, fmaxf(b->x, c->x));
+  vec::Rows t;
+  // Each stretch of the strip's columns it reaches: for most triangles that is one, and its rows are one loop.
+  for (int k = 0; k < f.alikeCount; k++) {
+    const Fill::Alike& alike = f.alike[k];
+    if (maxX <= alike.l) break;
+    if (minX >= alike.r) continue;
+    if (alike.kind == Fill::Alike::Mixed || !eights) {
+      for (int i = 0; i < n; i++) {
+        const Part& p = parts[i];
+        Side l(p.left, p.leftStep), r(p.right, p.rightStep);
+        for (int y = p.y; y < p.y + p.count; y++, l.x += l.step, r.x += r.step) {
+          int from = l.first(), to = r.first(), down = y - parts[0].y;
+          if (from < alike.l) from = alike.l;
+          if (to > alike.r) to = alike.r;
+          if (from >= to) continue;
+          int32_t along = from - x0;
+          runWide(f, y, from, to, r0 + drY * down + ps.dr * along, g0 + dgY * down + ps.dg * along,
+                  b0 + dbY * down + ps.db * along, ps);
+        }
+      }
+      continue;
+    }
+    const Paint* paint = &ps.plain;
+    int32_t r = r0, g = g0, b = b0;
+    t.drY = drY, t.dgY = dgY, t.dbY = dbY;
+    if (alike.kind == Fill::Alike::Glass) {
+      constexpr int32_t k = 32 - int32_t(sheetStrength);
+      ps.glass.steps(ps.dr * k >> 5, ps.dg * k >> 5, ps.db * k >> 5);
+      ps.glassy = ps.fade == 0;
+      paint = &ps.glass;
+      r = toward(r, glassTint >> 11, sheetStrength);
+      g = toward(g, glassTint >> 5 & 63, sheetStrength);
+      b = toward(b, glassTint & 31, sheetStrength);
+      t.drY = drY * k >> 5, t.dgY = dgY * k >> 5, t.dbY = dbY * k >> 5;
+    }
+    t.dr = paint->dr, t.dg = paint->dg, t.db = paint->db;
+    t.d[0] = paint->run.dr, t.d[1] = paint->run.dg, t.d[2] = paint->run.db;
+    t.s[0] = paint->run.sr, t.s[1] = paint->run.sg, t.s[2] = paint->run.sb;
+    r -= t.dr * x0, g -= t.dg * x0, b -= t.db * x0;
+    int from = alike.l, to = alike.r;
+    if (minX > from) from = int(minX);
+    if (maxX < to) to = int(maxX) + 1;
+    for (int next; from < to; from = next) {
+      next = (from & ~7) + vec::span;
+      t.from = from, t.to = next < to ? next : to;
+      for (int i = 0; i < n; i++) {
+        const Part& p = parts[i];
+        int down = p.y - parts[0].y;
+        t.left = p.left, t.leftStep = p.leftStep, t.right = p.right, t.rightStep = p.rightStep;
+        t.r = r + t.drY * down, t.g = g + t.dgY * down, t.b = b + t.dbY * down;
+        t.line = f.frame + p.y * W;
+        t.y = p.y, t.count = p.count;
+        vec::rows(&t, W);
+      }
+    }
+  }
+  f.pixels += unsigned(fabsf(area) * .5f);  // About, and whole in every strip it reaches.
+}
+#endif
+#if TH_PANEL7 == 2
+// The strip's columns as stretches under one treatment each, or none: open, or glass over every row. A panel's
+// rounded corners, and all of a strip that darkens toward the top, are neither.
+void findAlike(Fill& f) {
+  constexpr int most = 24;
+  int edge[most + 1], edges = 0;
+  f.alikeCount = 0;
+  auto put = [&](int x) {
+    x = x < f.l ? f.l : x > f.r ? f.r : x;
+    int at = edges;
+    while (at > 0 && edge[at - 1] >= x) at--;
+    if (at < edges && edge[at] == x) return true;
+    if (edges > most) return false;
+    for (int k = edges++; k > at; k--) edge[k] = edge[k - 1];
+    edge[at] = x;
+    return true;
+  };
+  bool whole = put(f.l) && put(f.r);
+  for (int y = f.t; y < f.b && whole; y++) {
+    const RowSheets& row = f.glass[y - f.glassTop];
+    whole = !row.fade;
+    for (int k = 0; k < row.count && whole; k++) whole = put(row.left[k]) && put(row.right[k]);
+  }
+  if (!whole) {
+    f.alike[f.alikeCount++] = {f.l, f.r, Fill::Alike::Mixed};
+    return;
+  }
+  for (int e = 0; e + 1 < edges; e++) {
+    int under = 0;
+    for (int y = f.t; y < f.b; y++) {
+      const RowSheets& row = f.glass[y - f.glassTop];
+      for (int k = 0; k < row.count; k++)
+        if (row.left[k] <= edge[e] && row.right[k] >= edge[e + 1]) {
+          under++;
+          break;
+        }
+    }
+    Fill::Alike::Kind kind = !under ? Fill::Alike::Open : under == f.b - f.t ? Fill::Alike::Glass : Fill::Alike::Mixed;
+    if (f.alikeCount && f.alike[f.alikeCount - 1].kind == kind)
+      f.alike[f.alikeCount - 1].r = edge[e + 1];
+    else
+      f.alike[f.alikeCount++] = {edge[e], edge[e + 1], kind};
+  }
+#ifdef SHOW_ALIKE
+  static int shows = 0;
+  if (shows++ < 40) {
+    fprintf(stderr, "strip %d..%d:", f.t, f.b);
+    for (int k = 0; k < f.alikeCount; k++) fprintf(stderr, " %d-%d%c", f.alike[k].l, f.alike[k].r, "OGM"[f.alike[k].kind]);
+    fprintf(stderr, "\n");
+  }
+#endif
+}
+#endif
 // The strips of the band in `f` with this parity (0 even, 1 odd, -1 all), each clipped to
 // its rows.
 HOT void fillStrips(Fill& f, int parity) {
@@ -2557,9 +2987,16 @@ HOT void fillStrips(Fill& f, int parity) {
     if (parity >= 0 && (s & 1) != parity) continue;
     f.t = s * stripRows > top ? s * stripRows : top;
     f.b = s * stripRows + stripRows < bottom ? s * stripRows + stripRows : bottom;
+#if TH_PANEL7 == 2
+    findAlike(f);
+#endif
     for (int e = view->stripStart[s]; e < view->stripStart[s + 1] && e < entryCount; e++) {
       const Triangle& t = view->triangle[view->entry[e]];
+#if TH_PANEL7 == 2
+      fillWide(v + t.v[0], v + t.v[1], v + t.v[2], f);
+#else
       fillTriangle(v + t.v[0], v + t.v[1], v + t.v[2], f);
+#endif
       f.triangles++;
     }
   }
@@ -2568,7 +3005,7 @@ HOT void fillStrips(Fill& f, int parity) {
 }
 // The platform's second core, when it has one: helpStart has it fill the even strips of the
 // band (left, top, right, bottom) with fillStrips(helped, 0), and helpWait returns once it has.
-void (*helpStart)(int l, int t, int r, int b) = nullptr;
+void (*helpStart)(const Fill& f) = nullptr;
 void (*helpWait)() = nullptr;
 Fill helped{};
 HOT void draw() {
@@ -2576,15 +3013,15 @@ HOT void draw() {
   uint32_t started = micros();
   int clipTop = clipT > 0 ? clipT : 0, clipBottom = clipB < horizonBottom ? clipB : horizonBottom;
   uint32_t filling = 0;
+  RowSheets* const sheetRow = sheetRowsOf[drawer];
   for (int top = clipTop; top < clipBottom; top += sheetRows) {
     int bottom = top + sheetRows < clipBottom ? top + sheetRows : clipBottom;
     // The glass on each row, left to right.
-    sheetTop = top;
     for (int y = top; y < bottom; y++) {
       RowSheets& r = sheetRow[y - top];
       r.count = 0;
       r.fade = uint8_t(y < stripFade ? (stripFade - y) * 18 / stripFade : 0);
-      for (int k = 0; k < activeSheetCount && r.count < 5; k++) {
+      for (int k = 0; k < sheetsNow() && r.count < 5; k++) {
         const Sheet& s = *activeSheets[k];
         if (y < s.y || y >= s.y + s.h) continue;
         int inset = y < s.y + sheetRadius || y >= s.y + s.h - sheetRadius ? sheetRadius : 0;
@@ -2600,9 +3037,9 @@ HOT void draw() {
     }
     uint32_t started = micros();
     // The other core fills every other strip when the platform lends it.
-    Fill mine{clipL, top, clipR, bottom, 0, 0};
+    Fill mine{clipL, top, clipR, bottom, 0, 0, frame, sheetRow, top, {}, 0};
     if (helpStart && helpWait) {
-      helpStart(clipL, top, clipR, bottom);
+      helpStart(mine);
       {
         PerfTimer t{33};
         fillStrips(mine, 1);
@@ -2616,13 +3053,15 @@ HOT void draw() {
     } else {
       fillStrips(mine, -1);
     }
+    if (drawer) continue;  // The counts are the main loop's share alone.
     pixels += mine.pixels;
     filled += mine.triangles;
     filling += micros() - started;
   }
-  fillMicros += filling;
   drawMasts();
   drawSigns();
+  if (drawer) return;
+  fillMicros += filling;
   drawMicros += micros() - started;
 }
 
@@ -2646,7 +3085,7 @@ inline void* mapMalloc(size_t bytes) {
 #endif
   return malloc(bytes);
 }
-constexpr int mapSide = 1024;  // Pixels each way: the map's farthest corner from its centre, and room to move.
+constexpr int mapSide = W >= 1024 ? 1408 : 1024;  // Pixels each way: the map's farthest corner from its centre, and room to move.
 constexpr int mapStep = 4;     // Pixels between the heights the picture is shaded from.
 constexpr int mapNodes = mapSide / mapStep + 3;
 struct MapPicture {
@@ -3220,17 +3659,20 @@ inline void terrainWork(const terrain::Request& q) {
 // groundspeed: 20 kt, so a headwind that holds the groundspeed under the flying speed still looks.
 inline bool terrainSpeed(const Shown& s) {
   float flying = flyingSpeedKt();
+  // In the air it goes on, by a rough speed and track too: at 90 kt a stated error of 3.5 kt stopped every terrain alert
+  // with nothing said, and a single such report took PULL UP down for 2.5 s. To take off needs the good ones.
+  if (airGroundState.state == AirGround::Airborne) return (s.gs || s.anyTrack) && s.gsKt >= 20;
   return s.gs && s.gsKt >= 20 && (s.gsKt >= flying || (s.ias && s.iasKt >= flying));
 }
 inline bool terrainLooking(const Shown& s) {
-  return s.trk && terrainSpeed(s);
+  return (s.trk || (airGroundState.state == AirGround::Airborne && s.anyTrack)) && terrainSpeed(s);
 }
 // The ways out of the ground ahead the worker tries (Terrain.h, Escape): the manual's climb here, or the
 // glide's descent while the director glides; the groundspeed at the climb speed, in today's wind; the rate
 // of the director's escape turn at the speed now. Nothing without an altitude or a speed.
 inline terrain::Escape escapeFor(const Shown& s) {
   terrain::Escape e;
-  if (!s.alt || !s.gs || s.gsKt < 20) return e;
+  if (!s.alt || !(s.gs || s.anyTrack) || s.gsKt < 20) return e;
   float tas = s.tas && s.tasKt > 40 ? s.tasKt : s.gsKt;
   bool gliding = glide::panel->active || (director.on && director.vertical == FlightDirector::Glide);
   if (gliding) {
@@ -3300,6 +3742,7 @@ inline terrain::Ahead terrainAhead(const Shown& s, uint32_t now) {
   q.glide = glide::ask;
   q.groundAsk = terrain::groundAsk;
   q.air = terrain::airAsk;
+  terrain::eyeNow = {q.valid, q.latitude, q.longitude, q.altitude, q.heading};
   if (terrain::post)
     terrain::post(q);
   else

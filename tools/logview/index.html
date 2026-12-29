@@ -20,13 +20,14 @@
     <div class="figures" id="figures"></div>
     <nav class="tabs" role="tablist">
       <button class="tab" role="tab" data-tab="log">Log</button>
+      <button class="tab" role="tab" data-tab="traffic">Traffic</button>
       <button class="tab" role="tab" data-tab="records">Records</button>
       <button class="tab" role="tab" data-tab="figures">Figures</button>
     </nav>
   </header>
 
   <div class="list" id="list" hidden>
-    <div class="list-head"><span>Session</span><span>Started</span><span>Ran</span><span>Went</span><span>Top</span><span>Alerts</span><span>Ended</span><span>Firmware</span><span>Size</span></div>
+    <div class="list-head"><span>Session</span><span>Started</span><span>Ran</span><span>Went</span><span>Top</span><span>Aircraft</span><span>Alerts</span><span>Ended</span><span>Firmware</span><span>Size</span></div>
     <div class="logs" id="logs" role="listbox" aria-label="Logs"></div>
     <footer class="foot" id="folders"></footer>
   </div>
@@ -34,10 +35,13 @@
   <section class="map" id="mapCell">
     <div id="map"></div>
     <div class="legend" id="legend" hidden></div>
+    <canvas class="pfd" id="pfd" title="What the panel showed at this moment" hidden></canvas>
     <div class="mapkeys">
+      <button class="key zoom" id="kIn" title="Closer (or the wheel)">+</button>
+      <button class="key zoom" id="kOut" title="Farther">−</button>
       <button class="key" id="kBase" title="Streets, or a satellite picture">Satellite</button>
       <button class="key" id="kFollow" aria-pressed="false" title="Keep the cursor in the picture">Follow</button>
-      <button class="key" id="kFit" title="The whole track">Fit</button>
+      <button class="key" id="kFit" title="All of our track">Fit</button>
     </div>
   </section>
 
@@ -46,6 +50,7 @@
       <div class="filters" id="logFilters"></div>
       <div class="lines" id="lines"></div>
     </div>
+    <div class="pane" id="paneTraffic" hidden></div>
     <div class="pane" id="paneRecords" hidden></div>
     <div class="pane" id="paneFigures" hidden></div>
   </aside>

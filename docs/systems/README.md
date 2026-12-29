@@ -25,7 +25,7 @@ True Horizon is an experimental, uncertified prototype that has not been flown. 
 | [Simulator](simulator.md) | Built | A DA40 NG flown through the panel's own sensor path, with faults |
 | [Phone link](phone-link.md) | Partial | The panel's own Wi-Fi network for the Android app: the stream, signed commands, pairing |
 | [Phone companion](companion.md) | Exploring | Android and iOS, other attitude sources, local processing, camera and audio |
-| [Traffic](traffic.md) | Exploring | ADS-B IN in the cabin |
+| [Traffic](traffic.md) | Partial | Other aircraft by ADS-B on the cabin unit v2: drawn, told of and recorded |
 
 **Status** is one of:
 

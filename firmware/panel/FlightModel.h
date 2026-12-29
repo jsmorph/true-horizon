@@ -59,6 +59,7 @@ struct FlightModel {
   // The airframe, from the aircraft profile (airframe): kg, m2, W at the shaft at 100 % load, and the
   // height its turbocharger holds that to, m. Set before fit.
   float mass = 0, area = 0, shaftPower = 0, criticalMetres = 0;
+  bool fitted = false;  // The host has fitted it (fitSimulator).
   void airframe(float massKg, float wingAreaM2, float powerKw, float turboToFt) {
     mass = massKg, area = wingAreaM2, shaftPower = powerKw * 1000, criticalMetres = turboToFt * foot;
   }

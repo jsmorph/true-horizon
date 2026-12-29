@@ -31,8 +31,8 @@ bool glideFollow = false;  // Follow the leg once it has a course.
 bool glideMapFitted = false;
 // The Emergency page's field list: its rows, from the top of the first.
 // The Emergency page: its left column, then the fields' list to the right of the line, a row each.
-constexpr int emergencySplit = 272, emergencyListX = emergencySplit + 1, emergencyListW = W - emergencyListX,
-              emergencyRowsTop = headH + 41, emergencyRowH = 76;
+constexpr int emergencySplit = dp(272), emergencyListX = emergencySplit + 1, emergencyListW = W - emergencyListX,
+              emergencyRowsTop = headH + dp(41), emergencyRowH = dp(76);
 
 inline void glideSay(const char* words, bool caution) {
   glide::Panel& p = *glide::panel;
@@ -98,7 +98,7 @@ void glideTo(const Waypoint& w) {
   FdInputs in = directorInputs();
   setBothAxes(in);
   in.glideKt = aircraft.glideKt;
-  director.selectGlide(in);
+  if (!director.selectGlide(in)) director.holdGlidePitch(in);
   glideFollow = !director.selectNav(directorInputs());
   editor.open = NoEditor;
   glideMapFitted = false;
@@ -261,7 +261,9 @@ void stepGlide(uint32_t now) {
     FdInputs in = directorInputs();
     float off = s.ias ? fabsf((isfinite(director.iasSmooth) ? director.iasSmooth : s.iasKt) - aircraft.glideKt) : NAN;
     p.onSpeed = isfinite(off) && off < (p.onSpeed ? 5 : 3);
-    if (director.on && director.vertical != FlightDirector::Glide) director.selectGlide(in);
+    if (director.on && director.vertical != FlightDirector::Glide && !director.selectGlide(in) &&
+        director.vertical != FlightDirector::Pitch)
+      director.holdGlidePitch(in);
     // An escape from the ground ahead ends on a heading: the glide goes back to its field after it.
     if (p.escaping && !director.escaping()) glideFollow = true;
     p.escaping = director.escaping();
@@ -360,7 +362,7 @@ inline const char* runwayWords(uint16_t airport) {
 // bearing pointers of other avionics. A dot without a track to turn from.
 void fieldPointer(int x, int y, float bearing, uint16_t c) {
   const Shown& s = shown;
-  circle(x, y, 15, white, 4, 1);
+  circle(x, y, dp(15), white, 4, 1);
   if (!s.course || !isfinite(bearing)) {
     circle(x, y, 2, faint);
     return;
@@ -371,10 +373,10 @@ void fieldPointer(int x, int y, float bearing, uint16_t c) {
     py = y - along * cs + across * sn;
   };
   float tx, ty, bx, by, lx, ly, rx, ry;
-  at(10, 0, tx, ty);
-  at(-9, 0, bx, by);
-  at(4, -5, lx, ly);
-  at(4, 5, rx, ry);
+  at(dp(10), 0, tx, ty);
+  at(-dp(9), 0, bx, by);
+  at(dp(4), -dp(5), lx, ly);
+  at(dp(4), dp(5), rx, ry);
   stroke(bx, by, tx, ty, 1.2f, c);
   stroke(lx, ly, tx, ty, 1.2f, c);
   stroke(rx, ry, tx, ty, 1.2f, c);
@@ -395,25 +397,26 @@ const char* fieldDetail(const glide::Field& f) {
 // One field, a row of the list: `style` 0 the best, the one to tap first; 1 another; 2 the one being
 // glided to (not a key). The best in reach and the one flown to carry the director's magenta.
 void emergencyRow(int y, const glide::Field& f, const char* ident, int style, int arg) {
-  constexpr int x = emergencyListX, w = emergencyListW, h = emergencyRowH - 1, right = W - 16;
+  constexpr int x = emergencyListX, w = emergencyListW, h = emergencyRowH - 1, right = W - dp(16);
   bool reaches = f.spare.ft >= 0, primary = style == 0 && reaches;
-  rowGround(x, y, w, h, primary || style == 2, navInk);
+  // Magenta is what is flown: until a glide is declared the best one is only offered, in ice.
+  rowGround(x, y, w, h, primary || style == 2, wide && style != 2 ? ice : navInk);
   uint16_t main = style == 2 ? navInk : ink, quiet = dim;
-  fieldPointer(x + 34, y + h / 2, f.bearing, main);
-  text(k22, x + 64, y + 32, ident, main);
+  fieldPointer(x + dp(34), y + h / 2, f.bearing, main);
+  text(k22, x + dp(64), y + dp(32), ident, main);
   const char* where = fmt("%s NM " DOT " %s" DEG "%s", oneFigure(f.nm), heading3(north.shown(f.bearing)), north.suffix());
-  text(b15s, x + 156, y + 31, where, ink);
+  text(rowFigures, x + dp(156), y + dp(31), where, ink);
   {
-    Clip words(x + 64, y, w - 64 - 132, h);
-    text(b13, x + 64, y + 56, fieldDetail(f), quiet);
+    Clip words(x + dp(64), y, w - dp(64) - dp(132), h);
+    text(barWords, x + dp(64), y + dp(56), fieldDetail(f), quiet);
   }
   long figure = glideRound(f.spare.ft);
-  text(k22, right, y + 32, thousands(labs(figure)), reaches ? good : amber, Right);
-  label(right, y + 56, reaches ? "FT TO SPARE" : "FT SHORT", reaches ? quiet : amber, Right);
+  text(k22, right, y + dp(32), thousands(labs(figure)), reaches ? good : amber, Right);
+  label(right, y + dp(56), reaches ? "FT TO SPARE" : "FT SHORT", reaches ? quiet : amber, Right);
   if (style != 2) target(x, y, w, emergencyRowH, GlideTo, arg);
 }
 // End glide, in the head beside Close while a glide is flown.
-constexpr int endGlideW = 124;
+constexpr int endGlideW = dp(124);
 void drawEmergency() {
   using namespace glide;
   const Shown& s = shown;
@@ -429,61 +432,61 @@ void drawEmergency() {
                                : "Engine out";
   pageHead("EMERGENCY", about, CloseEmergency, p.active ? closeX - endGlideW : closeX);
   if (p.active) headKey(closeX, endGlideW, "End glide", GlideEnd);
-  constexpr int split = emergencySplit, left = 16, right = split - 16;
+  constexpr int split = emergencySplit, left = dp(16), right = split - dp(16);
   vline(split, headH + 1, H);
 
   // A: airspeed.
   constexpr int a = headH;
-  label(left, a + 25, "A " DOT " AIRSPEED");
+  label(left, a + dp(25), "A " DOT " AIRSPEED");
   const char* best = fmt("%.0f", aircraft.glideKt);
-  text(k40, left - 2, a + 80, best, gold);
+  text(k40, left - 2, a + dp(80), best, gold);
   int after = left - 2 + textWidth(k40, best);
-  label(after + 10, a + 60, "KT", ink);
-  label(after + 10, a + 78, "BEST GLIDE");
-  rule(left, right, a + 96);
-  text(b13, left, a + 121, "Indicated", dim);
+  label(after + dp(10), a + dp(60), "KT", ink);
+  label(after + dp(10), a + dp(78), "BEST GLIDE");
+  rule(left, right, a + dp(96));
+  text(barWords, left, a + dp(121), "Indicated", dim);
   if (s.ias) {
     float off = s.iasShownKt - aircraft.glideKt;
     bool on = fabsf(off) < 5;
-    text(b15s, right, a + 121,
+    text(rowFigures, right, a + dp(121),
          on ? fmt("%.0f kt " DOT " on speed", s.iasShownKt) : fmt("%.0f kt " DOT " %s %.0f", s.iasShownKt, off < 0 ? "slow" : "fast", fabsf(off)),
          on ? good : amber, Right);
   } else {
-    text(b15s, right, a + 121, "No airspeed", faint, Right);
+    text(rowFigures, right, a + dp(121), "No airspeed", faint, Right);
   }
-  rule(left, right, a + 134);
-  text(b13, left, a + 159, "Glide ratio", dim);
-  text(b15s, right, a + 159, fmt("%.1f : 1", aircraft.glideRatio), ink, Right);
+  rule(left, right, a + dp(134));
+  text(barWords, left, a + dp(159), "Glide ratio", dim);
+  text(rowFigures, right, a + dp(159), fmt("%.1f : 1", aircraft.glideRatio), ink, Right);
 
   // C: the calls.
-  constexpr int c = a + 176;
+  constexpr int c = a + dp(176);
   hline(0, split, c);
-  label(left, c + 25, "C " DOT " CALL");
+  label(left, c + dp(25), "C " DOT " CALL");
   auto call = [&](int y, const char* name, const char* value) {
-    text(b13, left, y, name, dim);
-    text(k29, right, y + 4, value, ink, Right);
+    text(barWords, left, y, name, dim);
+    text(k29, right, y + dp(4), value, ink, Right);
   };
-  call(c + 62, "Squawk", "7700");
-  rule(left, right, c + 78);
-  call(c + 112, "Guard", "121.5");
-  rule(left, right, c + 128);
+  call(c + dp(62), "Squawk", "7700");
+  rule(left, right, c + dp(78));
+  call(c + dp(112), "Guard", "121.5");
+  rule(left, right, c + dp(128));
   // The field's own frequency: the one being glided to, else the best.
   uint16_t field = p.active ? p.airport : p.known && p.anyField ? p.best.airport : noAirport;
   if (field != noAirport && navdata::airports[field].commKhz) {
     const navdata::Airport& ap = navdata::airports[field];
-    call(c + 162, fmt("%s %s", ap.ident, ap.flags & 32 ? "Tower" : "CTAF"), frequencyText(ap.commKhz));
+    call(c + dp(162), fmt("%s %s", ap.ident, ap.flags & 32 ? "Tower" : "CTAF"), frequencyText(ap.commKhz));
   } else {
-    text(b13, left, c + 162, "Mayday " DOT " position " DOT " intentions", faint);
+    text(barWords, left, c + dp(162), "Mayday " DOT " position " DOT " intentions", faint);
   }
   // What the figures stand on, at the foot of the column. Only what is short of the best is amber:
-  // the terrain not read yet, never the wind.
-  constexpr int foot = c + 180;
+  // the terrain not read yet, and a wind that is not known: 25 kt on the nose takes a quarter off the reach.
+  constexpr int foot = c + dp(180);
   hline(0, split, foot);
-  label(left, foot + 24, positionKeeper.windKnown()
+  label(left, foot + dp(24), positionKeeper.windKnown()
                              ? fmt("WIND %s" DEG " %.0f KT", heading3(north.shown(positionKeeper.windFrom())), positionKeeper.windKt())
-                             : "STILL AIR");
+                             : "WIND NOT KNOWN", positionKeeper.windKnown() ? dim : amber);
   // What the figures were checked against: "OVER TERRAIN" read as where the aircraft was, mid-lake.
-  if (p.known) label(left, foot + 44, r.terrain ? "TERRAIN CHECKED" : "TERRAIN NOT CHECKED", r.terrain ? dim : amber);
+  if (p.known) text(wide ? b15s : b12, left, foot + dp(44), r.terrain ? "TERRAIN CHECKED" : "TERRAIN NOT CHECKED", r.terrain ? dim : amber, Left, wide ? .6f : 1.3f);
 
   // B: the fields.
   int fields = 0;
@@ -494,14 +497,14 @@ void drawEmergency() {
                       : p.anyField ? "B " DOT " NO FIELD IN REACH " DOT " GLIDE TOWARD"
                                    : "B " DOT " NO FIELD NEAR";
   constexpr int listMid = emergencyListX + emergencyListW / 2;
-  label(emergencyListX + 16, headH + 25, title, p.known && !p.active && !p.inReach ? amber : dim);
+  label(emergencyListX + dp(16), headH + dp(25), title, p.known && !p.active && !p.inReach ? amber : dim);
   hline(emergencyListX, W, emergencyRowsTop - 1);
   if (!p.known) {
-    textMid(b15, listMid, 252, "A glide needs a position and an altitude", dim, Centre);
-    textMid(b13, listMid, 278, !s.place ? "No GPS fix, and no position reckoned" : "No altitude to glide from", faint, Centre);
+    textMid(b15, listMid, dp(252), "A glide needs a position and an altitude", dim, Centre);
+    textMid(barWords, listMid, dp(278), !s.place ? "No GPS fix, and no position reckoned" : "No altitude to glide from", faint, Centre);
     return;
   }
-  if (fields) label(W - 16, headH + 25, p.active ? "TAP ANOTHER TO CHANGE" : "TAP A FIELD TO GLIDE", faint, Right);
+  if (fields) label(W - dp(16), headH + dp(25), p.active ? "TAP ANOTHER TO CHANGE" : "TAP A FIELD TO GLIDE", faint, Right);
   int y = emergencyRowsTop;
   if (p.active) {
     Field now = p.now;
@@ -516,5 +519,5 @@ void drawEmergency() {
       emergencyRow(y, *f, airportIdent(f->airport), p.active ? 1 : i == 0 ? 0 : 1, i);
       y += emergencyRowH;
     }
-  if (!p.active && !fields) textMid(b15, listMid, 262, "No runway of 1,500 ft or more is near", dim, Centre);
+  if (!p.active && !fields) textMid(b15, listMid, dp(262), "No runway of 1,500 ft or more is near", dim, Centre);
 }

@@ -65,6 +65,19 @@ void begin() {
 void service() {
   static char text[200];
   static size_t used = 0;
+  // Twenty lines a second, and only what the port can take without a wait: a card or a touch chip that fails says so
+  // hundreds of times a second, and the drawing loop waited for the port to say it all.
+  static uint32_t second = 0, lines = 0;
+  if (millis() - second >= 1000) second = millis(), lines = 0;
+  if (lines >= 20) {
+    portENTER_CRITICAL(&lock);
+    lost = lost + (put - taken);
+    taken = put;
+    portEXIT_CRITICAL(&lock);
+    used = 0;
+    return;
+  }
+  if (Serial.availableForWrite() < 256) return;
   for (int budget = 600; budget > 0 && taken != put; budget--) {
     portENTER_CRITICAL(&lock);
     char c = held[taken & (capacity - 1)];
@@ -74,13 +87,13 @@ void service() {
     bool end = c == '\n';
     if (end || used == sizeof(text) - 1) {
       text[used] = 0;
-      if (used) logNote("PANEL CHIP %s", text);
+      if (used) logNote("PANEL CHIP %s", text), lines++;
       used = 0;
       if (end) continue;
     }
     text[used++] = c >= ' ' && c < 127 ? c : '?';
   }
-  if (lost) {
+  if (lost && !lines) {
     portENTER_CRITICAL(&lock);
     uint32_t n = lost;
     lost = 0;

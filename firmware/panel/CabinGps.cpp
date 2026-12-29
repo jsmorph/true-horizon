@@ -1,4 +1,8 @@
 #include "UbxPvt.h"
+#include "Board.h"
+#if TH_CABIN2
+#include <CabinV2Board.h>
+#endif
 
 namespace {
 constexpr uint8_t pollPvt[] = {0xb5, 0x62, 1, 7, 0, 0, 8, 0x19};
@@ -39,12 +43,17 @@ void send(const UbxSetting* settings, size_t count, uint8_t layers = ubxKey::ram
 }
 }  // namespace
 
+#if TH_CABIN2
+constexpr int rxPin = cabin2::gpsIn, txPin = cabin2::gpsOut;
+#else
+constexpr int rxPin = 29, txPin = 31;
+#endif
 void beginCabinGps() {
   Serial2.setRxBufferSize(4096);
-  Serial2.begin(bauds[0], SERIAL_8N1, 29, 31);
+  Serial2.begin(bauds[0], SERIAL_8N1, rxPin, txPin);
   // Held high when nothing drives it: a receiver's lead that loses contact for a moment then reads as an idle
   // line, not as noise, every edge of which is an interrupt on the drawing core.
-  gpio_pullup_en(GPIO_NUM_29);
+  gpio_pullup_en(gpio_num_t(rxPin));
 }
 void pollCabinGps(CabinGps& gps) {
   if (!gps.baud) listenAt(0, gps);
@@ -178,6 +187,7 @@ void pollCabinGps(CabinGps& gps) {
   // any.
   if (configured && now - lastCommsPoll >= 1000) {
     Serial2.write(ubxPollComms, sizeof(ubxPollComms));
+    Serial2.write(ubxPollRf, sizeof(ubxPollRf));
     lastCommsPoll = now;
   }
   if (!gps.software[0] && now - lastVersionPoll >= 2000) {

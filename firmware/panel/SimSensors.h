@@ -702,16 +702,18 @@ struct SimSensors {
 
   // ---- Cabin static ----
   uint32_t nextBaro = 0;
+  PressureRepeat cabinRepeat;
   float cabinDriftPa = 0;  // How far the cabin's sensor has drifted, read low.
   static constexpr float cabinDriftPerSecond = 4, cabinDriftTo = 500;
   void stepBaro(const FlightModel& f, uint32_t now) {
     if (faults.cabinStatic || int32_t(now - nextBaro) < 0) return;
     nextBaro = now + 100;
-    // Repeating itself: the reading it has, as a new sample.
+    // Repeating itself: the reading it has, as a new sample, until the driver has had enough of it (PressureRepeat).
     if (faults.cabinFrozen && pressure.at) {
-      pressure.at = now;
+      if (!cabinRepeat.add(uint32_t(lroundf(pressure.hPa * 6400)))) pressure.at = now;
       return;
     }
+    cabinRepeat = PressureRepeat{};
     cabinDriftPa = faults.cabinDrift ? fminf(cabinDriftTo, cabinDriftPa + cabinDriftPerSecond * .1f) : 0;
     // The cabin sits a little below the outside air once moving: the slipstream draws on its vents.
     float q = .5f * f.density() * sq(f.trueAirspeed());

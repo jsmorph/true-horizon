@@ -6,6 +6,7 @@ profiles:
         platform_index_url: https://espressif.github.io/arduino-esp32/package_esp32_index.json
     libraries:
       - dir: ../libraries/PodLink
+      - dir: ../libraries/CabinV2
       - Adafruit BNO08x (1.2.7)
       - Adafruit BMP5xx Library (1.0.3)
       - dependency: Adafruit Unified Sensor (1.1.15)

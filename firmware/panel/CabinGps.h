@@ -129,6 +129,8 @@ struct CabinGps {
   float knots = 0, track = 0, courseAccuracy = 0;
   float altitudeFt = 0, verticalAccuracyFt = 0, horizontalAccuracyM = 0;  // Above mean sea level.
   float climbFpm = 0, speedAccuracyKt = 0, pdop = 0;
+  mutable bool rolling = false;  // From 3 kt, and until under 1.5: at a walk the map went back and forth between track and nose.
+  bool velocityPoor = false;  // Its speed, track and climb are not to be used (GpsVelocityGate).
   bool corrected = false;      // SBAS (WAAS) corrections are in the solution.
   bool authenticated = false;  // Galileo OSNMA confirms the solution.
   // The pilot's setting: use only the GPS satellites WAAS gives integrity for. The receiver is told
@@ -156,6 +158,13 @@ struct CabinGps {
   // Signal security, from UBX-SEC-SIG: 0 unknown, 1 clear, 2 indicated, 3 critical (jamming,
   // no fix) or affirmed (spoofing).
   uint8_t jamming = 0, spoofing = 0;
+  // What each antenna input hears besides satellites, L1 then L5, from UBX-MON-RF asked for once a second: a steady
+  // tone's strength (0 to 255), the noise, and the amplifier's gain (0 to 8191).
+  struct Rf {
+    uint8_t jam = 0;
+    uint16_t noise = 0, gain = 0;
+  } rf[2];
+  uint32_t rfAt = 0;
   int8_t monitorSet = 0;  // The monitor's settings as asked for: 1 they are, -1 they are not, 0 not said.
   bool monitorSent = false;  // They were sent in this session.
   uint32_t securityAt = 0;
@@ -191,12 +200,25 @@ struct CabinGps {
   bool hasDate() const { return fresh() && dateValid; }
   bool fresh() const { return packets && millis() - updated < 2500; }
   bool hasFix() const { return fresh() && valid && !position.doubted; }
-  bool hasTrack() const { return hasFix() && knots >= 2 && courseAccuracy < 30; }
+  // A speed, track and climb good enough to work with. A position can stand without them.
+  bool hasVelocity() const { return hasFix() && !velocityPoor; }
+  bool hasTrack() const {
+    rolling = knots >= (rolling ? 1.5f : 3);
+    return hasVelocity() && rolling && courseAccuracy < 30;
+  }
+  // One rough or not, for what is not to stop in the air: the ground and the traffic ahead (terrainSpeed, stepTraffic).
+  bool hasAnyTrack() const { return hasFix() && knots >= 20 && courseAccuracy < 30; }
   // A 3D fix good enough to compare with the altimeter.
   bool hasAltitude() const { return hasFix() && fixType == 3 && verticalAccuracyFt < 150; }
   bool hasSky() const { return skyAt && millis() - skyAt < 3500; }
   bool securityKnown() const { return securityAt && millis() - securityAt < 3500; }
-  bool jammed() const { return securityKnown() && jamming >= 2; }
+  // Its receiver hears interference: nearly always so beside the panel's own electronics, and harmless while the fix is good.
+  bool interfered() const { return securityKnown() && jamming >= 2; }
+  // Interference that costs us the fix, or its accuracy. Outdoors on 25 December 2026 the receiver gave its warning for
+  // the whole of a fix on 16 satellites, good to 1 m. Taken as jamming, that would have stood amber for every flight
+  // and kept the attitude, the altimeter and the static ports from being checked against the GPS.
+  bool jammed() const { return interfered() && (jamming >= 3 || !fixStands()); }
+  bool fixStands() const { return hasFix() && fixType == 3 && satellites >= 6 && horizontalAccuracyM <= 10; }
   bool spoofed() const { return securityKnown() && spoofing >= 2; }
   unsigned inView() const {
     unsigned n = 0;
@@ -212,6 +234,33 @@ struct CabinGps {
     if (hasFix()) return fixType == 2 ? "2D FIX" : "3D FIX";
     if (fresh()) return "NO FIX";
     return bytes && millis() - lastByte < 2500 ? "NO PVT" : "NO FEED";
+  }
+};
+
+// Whether the receiver's velocity is to be used, by its own estimate of the speed's error (NAV-PVT sAcc). Indoors it
+// goes on giving a 3D fix, on echoes, with a speed that wanders: on 28 December 2026 the unit lay still on a bench
+// with the speed going to 86 kt and back, sAcc 3.5 to 13 kt. Its changes were taken for the aircraft's own
+// acceleration and drew the nose from 7 degrees down to 8 up, its track turned the heading right round, and a
+// take-off and TERRAIN PULL UP were said. On three drives, 17,700 fixes on the move, sAcc was never over 1.9 kt.
+// Poor at once over `poorKt`; good again after `backMs` within `goodKt`, so that it does not come and go at the edge.
+struct GpsVelocityGate {
+  static constexpr float poorKt = 3, goodKt = 2;
+  static constexpr uint32_t backMs = 2000;
+  bool poor = true;  // Until it has been good for `backMs`.
+  uint32_t goodSince = 0;
+  bool step(const CabinGps& gps, uint32_t now) {
+    if (!gps.hasFix()) {  // No velocity either way; the next fix is judged afresh, as poor until it proves good.
+      goodSince = 0;
+      if (gps.speedAccuracyKt > goodKt) poor = true;
+      return poor;
+    }
+    if (!(gps.speedAccuracyKt <= poorKt)) poor = true;
+    if (!(gps.speedAccuracyKt <= goodKt))
+      goodSince = 0;
+    else if (!goodSince)
+      goodSince = now ? now : 1;
+    if (poor && goodSince && now - goodSince >= backMs) poor = false;
+    return poor;
   }
 };
 

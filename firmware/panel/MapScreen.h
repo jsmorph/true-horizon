@@ -47,17 +47,21 @@ struct ProfileBox {
 constexpr int mapBottom = H;
 // The profile in the map's place: the whole screen under the keys' row, the altitudes down the
 // left beside the range keys, the miles along the foot.
-constexpr ProfileBox sideBox{0, 56, W, H - 56, 140, 776, 104, 432};
+constexpr ProfileBox sideBox{0, dp(56), W, H - dp(56), dp(140), W - dp(24), dp(104), H - dp(48)};
 // Off the foot of the screen, while the map is shown.
-constexpr ProfileBox sideShut{0, mapBottom, W, 0, 140, 776, mapBottom + 48, mapBottom + 376};
+constexpr ProfileBox sideShut{0, mapBottom, W, 0, dp(140), W - dp(24), mapBottom + dp(48), mapBottom + dp(376)};
 // Where the profile is this frame. Everything that keeps off it or draws in it reads this.
 ProfileBox profileBox = sideShut;
 // The keys' row is every page's head: 48 high, Close in the corner. The view keys, Map and Profile,
 // are beside Close; the place sheet and the wind are under them. Which way up is at the left, and
 // Re-centre beside it while the map is panned. Every key is a cell that shares its edges.
-constexpr int viewKeyW = 160, viewKeyX = closeX - viewKeyW, upKeyW = 192, recentreX = upKeyW, recentreW = 100,
-              keysRowBottom = headH + 6;
-constexpr int sheetX = 552, sheetY = 64, sheetW = 240, sheetH = 262;
+constexpr int viewKeyW = dp(160), viewKeyX = closeX - viewKeyW, upKeyW = dp(192), recentreX = upKeyW, recentreW = dp(100),
+              keysRowBottom = headH + dp(6);
+// The small flight display, as in every page's head: on the 7-inch glass there is room for it before the view keys.
+constexpr int mapMiniW = wide ? 176 : 0, mapMiniX = viewKeyX - mapMiniW;
+constexpr int sheetX = W - dp(248), sheetY = dp(64), sheetW = dp(240), sheetH = dp(262);
+// Its cross's touch: at 1024 x 600 the whole corner.
+constexpr int sheetCloseW = finger(34), sheetCloseX = wide ? sheetCloseW : 42, sheetCloseY = wide ? 0 : 4;
 constexpr uint16_t mapBack = rgb(0x070B11), routeGrey = rgb(0x8D9AA8), towerGrey = rgb(0x9AA6B2);
 
 enum MapPlaceKind : uint8_t { AirportPlace, NavaidPlace, FixPlace, UserPlace };
@@ -321,7 +325,7 @@ inline bool placeShows(uint8_t kind, uint8_t rank, int rangeNm) {
 void gatherPlaces(uint32_t now) {
   const MapFrame& v = mapFrame;
   PlaceScan& s = placeScan;
-  float reach = 640 / v.ppn;  // Past the farthest corner of the screen from the anchor.
+  float reach = dp(640.f) / v.ppn;  // Past the farthest corner of the screen from the anchor.
   bool changed = placesRange != mapState.range || placesUp != mapState.up;
   if (changed || !s.running) {
     if (!changed && now - placesAt < 3000 && roughNm(placesLatitude, placesLongitude, v.latitude, v.longitude) < reach * .12f)
@@ -512,9 +516,9 @@ void placeView() {
   // Without a position there is nothing to be around but the destination.
   if (!v.own && leg.active && m.up != DestinationUp) setMapUp(DestinationUp);
   if (m.up == DestinationUp && strcmp(m.destination, leg.to.ident)) setMapUp(DestinationUp);
-  v.ox = m.up == DestinationUp ? 276 : 400;
-  v.oy = m.up == TrackUp ? 386 : 240;
-  v.ring = m.up == TrackUp ? 212 : 124;
+  v.ox = m.up == DestinationUp ? dp(276) : CX;
+  v.oy = m.up == TrackUp ? H - dp(94) : H / 2;
+  v.ring = m.up == TrackUp ? dp(212) : dp(124);
   v.ppn = v.ring / mapRangeNm();
   float up = m.up == TrackUp && isfinite(m.track) ? m.track : 0;
   v.rot = up * terrain::degree;
@@ -738,31 +742,32 @@ struct ProfileChip {
   bool glide;     // Glide: the field and the height to spare.
   int x, y, w, wordsW, pickW;
 };
+constexpr int chipReach = wide ? 63 : 42;  // A tap on it: on the 7-inch glass, down to the glass's edge.
 ProfileChip chipNow{};  // This frame's, worked out once in prepareMap.
 ProfileChip profileChip() {
   const MapState& m = mapState;
   ProfileChip c{};
   float shut = 1 - m.profileEased;
   if (shut <= 0 || !mapFrame.own) return c;
-  c.y = mapBottom - 46;
+  c.y = mapBottom - dp(46);
   if (m.worstKnown && m.fade > 0 && (m.state == Below || m.state == Tight)) {
     c.caution = true;
     c.alpha = m.fade * shut;
-    c.wordsW = textWidth(b13, clearanceWords());
+    c.wordsW = textWidth(barWords, clearanceWords());
     const char* pick = pickWords();
-    c.pickW = pick ? textWidth(b13s, pick) + 26 : 0;
-    c.w = 14 + c.wordsW + (pick ? 12 + c.pickW : 0) + 40;
+    c.pickW = pick ? textWidth(barWordsS, pick) + dp(26) : 0;
+    c.w = dp(14) + c.wordsW + (pick ? dp(12) + c.pickW : 0) + dp(40);
   } else if (glideProfiled()) {  // Glide: what the profile's header says, while the map is shown.
     bool reaches;
     c.glide = true;
     c.alpha = shut;
-    c.wordsW = textWidth(b13, glideWords(reaches));
-    c.w = 14 + c.wordsW + 40;
+    c.wordsW = textWidth(barWords, glideWords(reaches));
+    c.w = dp(14) + c.wordsW + dp(40);
   } else if (clearanceReported()) {
     uint32_t age = frameNow - m.reportAt;
     c.alpha = fmaxf(0, fminf(1, fminf(age / 300.f, (5000 - age) / 600.f))) * shut;
-    c.wordsW = textWidth(b13, fmt("Cleared by %s ft", thousands(m.reportFt)));
-    c.w = 40 + c.wordsW + 14;
+    c.wordsW = textWidth(barWords, fmt("Cleared by %s ft", thousands(m.reportFt)));
+    c.w = dp(40) + c.wordsW + dp(14);
   } else
     airspaceChip(c);  // Airspace: the heads-up, when the terrain has nothing to say.
   c.x = CX - c.w / 2;
@@ -777,19 +782,40 @@ inline bool windShown() {
 // ---- Layout ---------------------------------------------------------------------------------
 inline bool underKeys(float x, float y) {
   const MapState& m = mapState;
-  return (x < 66 && y < profileBox.y) || (x < upKeyW + 6 && y < keysRowBottom) || (x > viewKeyX - 6 && y < keysRowBottom) ||
-         (m.panned && x > recentreX - 6 && x < recentreX + recentreW + 6 && y < keysRowBottom) ||
-         ((m.selected || airspaceSheetOpen()) && x > sheetX - 6 && y < sheetY + sheetH + 6);
+  return (x < dp(66) && y < profileBox.y) || (x < upKeyW + dp(6) && y < keysRowBottom) || (x > mapMiniX - dp(6) && y < keysRowBottom) ||
+         (m.panned && x > recentreX - dp(6) && x < recentreX + recentreW + dp(6) && y < keysRowBottom) ||
+         ((m.selected || airspaceSheetOpen()) && x > sheetX - dp(6) && y < sheetY + sheetH + dp(6));
 }
 inline bool onMap(float x, float y, float margin = 0) {
   return x > -margin && x < W + margin && y > -margin && y < profileBox.y + margin && !underKeys(x, y);
 }
+// On the 7-inch glass what is taken is kept as a bit for each 4 x 4 pixels, so asking for a place costs a few words
+// whatever is on the map, and every mark, not only the words, can hold its own.
+constexpr int takenShift = 2, takenWords = (W >> takenShift) / 32 + 1, takenRows = (H >> takenShift) + 1;
+uint32_t mapTaken[wide ? takenRows : 1][takenWords];
+template <typename Each>
+inline bool overTaken(int x, int y, int w, int h, Each each) {
+  int x0 = x < 0 ? 0 : x >> takenShift, x1 = x + w > W ? (W - 1) >> takenShift : (x + w - 1) >> takenShift;
+  int y0 = y < 0 ? 0 : y >> takenShift, y1 = y + h > H ? (H - 1) >> takenShift : (y + h - 1) >> takenShift;
+  if (x1 < x0 || y1 < y0) return true;
+  for (int k = x0 >> 5; k <= x1 >> 5; k++) {
+    uint32_t mask = (k == x0 >> 5 ? ~0u << (x0 & 31) : ~0u) & (k == x1 >> 5 ? ~0u >> (31 - (x1 & 31)) : ~0u);
+    for (int r = y0; r <= y1; r++)
+      if (!each(mapTaken[r][k], mask)) return false;
+  }
+  return true;
+}
 inline void reserve(int x, int y, int w, int h) {
+  if (wide) {
+    overTaken(x, y, w, h, [](uint32_t& word, uint32_t mask) { return word |= mask, true; });
+    return;
+  }
   if (mapBoxCount < boxCapacity) mapBoxes[mapBoxCount++] = {int16_t(x), int16_t(y), int16_t(w), int16_t(h)};
 }
 // True, and kept, when the box overlaps nothing placed before it.
 bool freeBox(int x, int y, int w, int h) {
   if (x < 2 || x + w > W - 2 || y < 0 || y + h > profileBox.y) return false;  // Whole, above the profile.
+  if (wide && !overTaken(x, y, w, h, [](uint32_t& word, uint32_t mask) { return !(word & mask); })) return false;
   for (unsigned i = 0; i < mapBoxCount; i++) {
     const Box& b = mapBoxes[i];
     if (x < b.x + b.w && x + w > b.x && y < b.y + b.h && y + h > b.y) return false;
@@ -798,8 +824,30 @@ bool freeBox(int x, int y, int w, int h) {
   return true;
 }
 // A label beside a symbol: to its right, else its left, else none.
+// On the 7-inch glass under or over it too, and where it was last frame before anywhere else, so that a name does not
+// change sides as the map turns while its place is still free.
+uint8_t labelSide[wide ? 256 : 1];
 bool placeLabel(const char* s, const Font& f, float x, float y, int gap, int16_t& lx, int16_t& ly, uint8_t& align) {
   int w = textWidth(f, s, .4f) + 2, h = f.size + 2;
+  if (wide) {
+    unsigned name = 0;
+    for (const char* c = s; *c; c++) name = name * 31 + uint8_t(*c);
+    uint8_t& last = labelSide[name & 255];
+    h = f.cap + 6;
+    for (int k = -1; k < 4; k++) {
+      int side = k < 0 ? last : k;
+      if (k == int(last)) continue;
+      int left = side == 0 ? int(x) + gap : side == 1 ? int(x) - gap - w : int(x) - w / 2;
+      int above = side < 2 ? int(y) - h / 2 : side == 2 ? int(y) + gap - 1 : int(y) - gap - h + 1;
+      if (!freeBox(left, above, w, h)) continue;
+      last = uint8_t(side);
+      lx = int16_t(side == 0 ? left : side == 1 ? left + w : int(x));
+      align = side == 0 ? Left : side == 1 ? Right : Centre;
+      ly = int16_t(above + 3 + f.cap);
+      return true;
+    }
+    return false;
+  }
   int top = int(y) - h / 2;
   if (freeBox(int(x) + gap, top, w, h)) {
     lx = int16_t(x + gap);
@@ -821,29 +869,73 @@ inline bool isDestinationRunway(const terrain::Runway& r) {
 // Everything with a label, placed once a frame: the route's labels first, then the obstacles
 // that matter, then the places by rank. A label that would overlap another is left off.
 // The map's parts are timed into perfParts 0 to 14, for the PANEL MAPX line.
+int airspaceNoteWidth();  // AirspaceMap.h: what is said under the keys of airspace that is not there, or old.
+// The compass arc's figures, every 30 degrees, on the 7-inch glass: placed before the names, which keep off them, and
+// drawn from here (drawMapRings).
+struct ArcFigure {
+  int16_t x, y, w;  // Its middle, and its width.
+  bool cardinal;
+  char text[4];
+};
+ArcFigure arcFigures[5];
+unsigned arcFigureCount = 0;
+void layoutArcFigures(const MapState& m, const MapFrame& v) {
+  arcFigureCount = 0;
+  if (!v.own || m.up != TrackUp || !isfinite(m.track)) return;
+  float shown = north.shown(m.track);
+  for (int a = int(ceilf((shown - 62) / 30)) * 30; a <= shown + 62 && arcFigureCount < 5; a += 30) {
+    if (fabsf(a - shown) <= 8) continue;  // Under the track itself.
+    float rel = (a - shown) * terrain::degree;
+    int n = ((a % 360) + 360) % 360;
+    ArcFigure& f = arcFigures[arcFigureCount++];
+    f.x = int16_t(v.ox + sinf(rel) * (v.ring - dp(14))), f.y = int16_t(v.oy - cosf(rel) * (v.ring - dp(14)));
+    f.cardinal = n % 90 == 0;
+    snprintf(f.text, sizeof(f.text), "%s", n == 0 ? "N" : n == 90 ? "E" : n == 180 ? "S" : n == 270 ? "W" : fmt("%d", n / 10));
+    f.w = int16_t(textWidth(b12, f.text));
+    reserve(f.x - f.w / 2 - 4, f.y - 10, f.w + 8, 20);
+  }
+  // The half range's own, at the inner arc's end.
+  float a = 62 * terrain::degree;
+  reserve(int(v.ox + sinf(a) * v.ring / 2) + 4, int(v.oy - cosf(a) * v.ring / 2) - 8, 34, 22);
+}
+void layoutMapTraffic();  // TrafficView.h, with the next: other aircraft.
+void drawMapTraffic();
 void layoutMap() {
   const MapState& m = mapState;
   const MapFrame& v = mapFrame;
   int rangeNm = mapRanges[m.range];
   mapBoxCount = mapMarkCount = mapRunwayCount = routeMarkCount = 0;
-  reserve(0, 0, 66, profileBox.y);
-  if (windShown()) reserve(728, keysRowBottom, 72, 66);
+  const int noteW = wide ? airspaceNoteWidth() : -100;
+  if (wide) {
+    memset(mapTaken, 0, sizeof(mapTaken));
+    if (noteW) reserve(CX - noteW / 2, keysRowBottom + dp(8), noteW, dp(20));
+    // The ring's own figure, where drawMapRings writes it.
+    float a = 62 * terrain::degree, ring = v.ring;
+    if (m.up == TrackUp && isfinite(m.track))
+      reserve(int(v.ox + sinf(a) * ring) + dp(6), int(v.oy - cosf(a) * ring) - 8, 58, 22);
+    else
+      reserve(int(v.ox + ring * .72f) + dp(4), int(v.oy - ring * .72f) - 16, 58, 22);
+    layoutArcFigures(m, v);
+  }
+  reserve(0, 0, dp(66), profileBox.y);
+  if (windShown()) reserve(W - dp(72), keysRowBottom, dp(72), dp(66));
   {
     const ProfileChip& c = chipNow;
-    if (c.alpha > 0) reserve(c.x - 6, c.y - 6, c.w + 12, 46);
+    if (c.alpha > 0) reserve(c.x - dp(6), c.y - dp(6), c.w + dp(12), dp(46));
   }
-  reserve(0, 0, upKeyW + 6, keysRowBottom);
-  reserve(viewKeyX - 6, 0, W - viewKeyX + 6, keysRowBottom);
-  if (m.up == TrackUp) reserve(350, 0, 100, 32);
-  if (m.panned) reserve(recentreX - 6, 0, recentreW + 12, keysRowBottom);
-  if (m.selected || airspaceSheetOpen()) reserve(sheetX - 6, 0, W - sheetX + 6, sheetY + sheetH + 30);
+  reserve(0, 0, upKeyW + dp(6), keysRowBottom);
+  reserve(mapMiniX - dp(6), 0, W - mapMiniX + dp(6), keysRowBottom);
+  if (m.up == TrackUp) reserve(CX - dp(50), 0, dp(100), dp(32));
+  if (m.panned) reserve(recentreX - dp(6), 0, recentreW + dp(12), keysRowBottom);
+  if (m.selected || airspaceSheetOpen()) reserve(sheetX - dp(6), 0, W - sheetX + dp(6), sheetY + sheetH + dp(30));
   if (v.own) {  // The aircraft, and the first of its track line.
     float ax, ay;
     v.at(v.ownLatitude, v.ownLongitude, ax, ay);
-    reserve(int(ax) - 15, int(ay) - 16, 30, 32);
+    reserve(int(ax) - dp(15), int(ay) - dp(16), dp(30), dp(32));
   }
+  layoutMapTraffic();
   // Runways to scale up close, and the destination's, whose area keeps labels off it.
-  float reach = 640 / v.ppn;
+  float reach = dp(640.f) / v.ppn;
   uint32_t perfT = micros();
   runwaysNear(v.latitude, v.longitude, rangeNm <= 10 ? reach : 0, [&](const terrain::Runway& r) {
     if (mapRunwayCount >= runwayCapacity) return;
@@ -851,7 +943,7 @@ void layoutMap() {
     v.at(r.latitude[0], r.longitude[0], q.ax, q.ay);
     v.at(r.latitude[1], r.longitude[1], q.bx, q.by);
     float dx = q.bx - q.ax, dy = q.by - q.ay, length = sqrtf(dx * dx + dy * dy);
-    if (length < 3 || !onMap(q.ax, q.ay, 40)) return;
+    if (length < 3 || !onMap(q.ax, q.ay, dp(40))) return;
     q.mine = isDestinationRunway(r);
     float half = fmaxf(q.mine ? 1.8f : 1.1f, (r.widthFt ? r.widthFt : 75) / 6076.f * v.ppn / 2);
     float nx = -dy / length * half, ny = dx / length * half;
@@ -870,13 +962,13 @@ void layoutMap() {
   for (unsigned i = 0; i < mapRunwayCount; i++) {
     RunwayQuad& q = mapRunways[i];
     if (!q.mine) continue;
-    reserve(int(fminf(q.ax, q.bx)) - 16, int(fminf(q.ay, q.by)) - 16, int(fabsf(q.bx - q.ax)) + 32, int(fabsf(q.by - q.ay)) + 32);
+    reserve(int(fminf(q.ax, q.bx)) - dp(16), int(fminf(q.ay, q.by)) - dp(16), int(fabsf(q.bx - q.ax)) + dp(32), int(fabsf(q.by - q.ay)) + dp(32));
     // Parallel runways: each one's numbers go to its outer side.
     float dx = q.bx - q.ax, dy = q.by - q.ay, length = sqrtf(dx * dx + dy * dy);
     float ux = dx / length, uy = dy / length, mx = (q.ax + q.bx) / 2 - fieldX, my = (q.ay + q.by) / 2 - fieldY;
     float across = mx * uy - my * ux;
     if (mine > 1 && fabsf(across) > 1.5f) {
-      float side = across < 0 ? 9 : -9;
+      float side = across < 0 ? dp(9) : -dp(9);
       q.sideX = -uy * side;
       q.sideY = ux * side;
     }
@@ -890,11 +982,16 @@ void layoutMap() {
     r.fix = w.kind == FixPoint || w.kind == UserPoint;
     r.to = to;
     copyIdent(r.ident, w.ident, sizeof(r.ident));
-    const Font& f = to ? k17 : b12;
-    r.labelled = placeLabel(r.ident, f, r.x, r.y, 10, r.labelX, r.labelY, r.align);
+    const Font& f = to ? k17 : mapNames;
+    if (wide) {  // Its name after every mark has its place, below.
+      reserve(int(r.x) - 7, int(r.y) - 7, 14, 14);
+      routeMarkCount++;
+      return;
+    }
+    r.labelled = placeLabel(r.ident, f, r.x, r.y, dp(10), r.labelX, r.labelY, r.align);
     if (!r.labelled) {  // Under it, or over it near the bottom.
       r.labelX = int16_t(r.x);
-      r.labelY = int16_t(r.y + (r.y < profileBox.y - 60 ? 26 : -18));
+      r.labelY = int16_t(r.y + (r.y < profileBox.y - dp(60) ? dp(26) : -dp(18)));
       r.align = Centre;
       r.labelled = true;
     }
@@ -964,7 +1061,7 @@ void layoutMap() {
         if (onGround ? heightFt < 300 : topFt < altFt - 1150 && !(rangeNm <= 5 && heightFt >= 300)) continue;
         float x, y;
         v.at(o.latitude, o.longitude, x, y);
-        if (x < -60 || x > W + 60 || y < -60 || y > H + 60) continue;
+        if (x < -dp(60) || x > W + dp(60) || y < -dp(60) || y > H + dp(60)) continue;
         t.found[t.foundCount++] = i;
       }
       t.next = i;
@@ -1021,16 +1118,19 @@ void layoutMap() {
     bool crowded = false;
     for (unsigned j = firstTower; j < towersKept && !crowded; j++) {
       float dx = k.x - mapMarks[j].x, dy = k.y - mapMarks[j].y;
-      crowded = dx * dx + dy * dy < 28 * 28;
+      crowded = dx * dx + dy * dy < dp(28) * dp(28);
     }
     if (crowded) continue;
-    if (k.text[0]) k.labelled = placeLabel(k.text, b12, k.x, k.y - 2, 8, k.labelX, k.labelY, k.align);
+    if (wide) reserve(int(k.x) - 5, int(k.y) - 9, 10, 14);
+    if (k.text[0]) k.labelled = placeLabel(k.text, mapNames, k.x, k.y - 2, dp(8), k.labelX, k.labelY, k.align);
     mapMarks[towersKept++] = k;
   }
   mapMarkCount = towersKept;
   perfParts.part[12] += micros() - perfT;
   PerfTimer perfPlaces{13};
-  // Places, quietly, the route's own left to the route.
+  // Places, quietly, the route's own left to the route. On the 7-inch glass the marks first, each holding its own
+  // place, then their names, so none is written over a mark.
+  unsigned firstPlace = mapMarkCount;
   for (unsigned i = 0; i < mapPlaceCount && mapMarkCount < markCapacity; i++) {
     const MapPlace& p = mapPlaces[i];
     bool routed = leg.active && !strcmp(p.ident, leg.to.ident);
@@ -1039,6 +1139,7 @@ void layoutMap() {
     float x, y;
     v.at(p.latitude, p.longitude, x, y);
     if (!onMap(x, y)) continue;
+    if (wide && fabsf(x - CX) < noteW / 2 + 8 && y > keysRowBottom && y < keysRowBottom + dp(28) + 6) continue;  // Half under the note.
     MapMark& k = mapMarks[mapMarkCount];
     k = MapMark{x, y, 0, AirportMark, 20, ink, false, Left, 0, 0, {}};
     copyIdent(k.text, p.ident, sizeof(k.text));
@@ -1047,22 +1148,57 @@ void layoutMap() {
       bool towered = navdata::airports[p.index].flags & 32;
       k.alpha = towered ? 29 : 20;
       k.angle = isfinite(p.runway) ? v.screenAngle(p.runway) : NAN;
-      if (rangeNm <= 20 || p.rank >= 2) k.labelled = placeLabel(k.text, b12, x + 2, y, 8, k.labelX, k.labelY, k.align);
+      if (wide) k.labelled = rangeNm <= 20 || p.rank >= 2;
+      else if (rangeNm <= 20 || p.rank >= 2) k.labelled = placeLabel(k.text, mapNames, x + 2, y, dp(8), k.labelX, k.labelY, k.align);
     } else if (p.kind == NavaidPlace) {
       k.kind = navdata::navaids[p.index].kind == 0 ? NdbMark : VorMark;
       k.colour = dim;
       k.alpha = 22;
-      if (rangeNm <= 20) k.labelled = placeLabel(k.text, b12, x + 2, y, 8, k.labelX, k.labelY, k.align);
+      if (wide) k.labelled = rangeNm <= 20;
+      else if (rangeNm <= 20) k.labelled = placeLabel(k.text, mapNames, x + 2, y, dp(8), k.labelX, k.labelY, k.align);
     } else {
       // A fix shows only where its name fits.
       k.kind = FixMark;
       k.colour = dim;
       k.alpha = 18;
-      k.labelled = placeLabel(k.text, b12, x, y, 7, k.labelX, k.labelY, k.align);
+      if (wide) k.labelled = true;
+      else k.labelled = placeLabel(k.text, mapNames, x, y, dp(7), k.labelX, k.labelY, k.align);
       if (!k.labelled) continue;
     }
+    if (wide && k.kind != FixMark) reserve(int(x) - 6, int(y) - 6, 12, 12);
     mapMarkCount++;
   }
+  if (!wide) return;
+  // The names: the route's first, the one flown to before any and always, then the places' by rank.
+  for (int to = 1; to >= 0; to--)
+    for (unsigned i = 0; i < routeMarkCount; i++) {
+      RouteMark& r = routeMarks[i];
+      if (r.to != bool(to)) continue;
+      r.labelled = placeLabel(r.ident, to ? k17 : mapNames, r.x, r.y, 14, r.labelX, r.labelY, r.align);
+      if (r.labelled || !to) continue;
+      r.labelX = int16_t(r.x);
+      r.labelY = int16_t(r.y + (r.y < profileBox.y - dp(60) ? dp(26) : -dp(18)));
+      r.align = Centre;
+      r.labelled = true;
+      // Written wherever it falls: a figure of the arc's under it is left out.
+      int w = textWidth(k17, r.ident, .6f) / 2 + 4;
+      for (unsigned j = 0; j < arcFigureCount;) {
+        const ArcFigure& f = arcFigures[j];
+        if (abs(f.x - r.labelX) < w + f.w / 2 && f.y + 8 > r.labelY - k17.cap - 4 && f.y - 8 < r.labelY + 4) arcFigures[j] = arcFigures[--arcFigureCount];
+        else j++;
+      }
+    }
+  unsigned kept = firstPlace;
+  for (unsigned i = firstPlace; i < mapMarkCount; i++) {
+    MapMark k = mapMarks[i];
+    if (k.labelled) k.labelled = placeLabel(k.text, mapNames, k.x, k.y, m.selected && !strcmp(k.text, m.selection.ident) ? 20 : k.kind == FixMark ? 9 : 13, k.labelX, k.labelY, k.align);
+    if (k.kind == FixMark) {
+      if (!k.labelled) continue;
+      reserve(int(k.x) - 5, int(k.y) - 5, 10, 10);
+    }
+    mapMarks[kept++] = k;
+  }
+  mapMarkCount = kept;
 }
 
 // ---- Once a frame ---------------------------------------------------------------------------
@@ -1095,7 +1231,7 @@ void prepareMap(uint32_t now) {
     if (m.up == TrackUp)
       v.world(v.ox, v.oy, latitude, longitude);
     else
-      v.world(400, 205, latitude, longitude);
+      v.world(CX, dp(205), latitude, longitude);
     // On the ground there is no path yet to judge the ground against: lined up at Boeing Field
     // every hill around was amber. The relief alone until the wheels leave.
     float altFt = s.alt && airGroundState.state != AirGround::Ground ? s.altFt : NAN;
@@ -1104,7 +1240,7 @@ void prepareMap(uint32_t now) {
     bool climbed = isfinite(altFt) != isfinite(m.askAltitudeFt) || fabsf(altFt - m.askAltitudeFt) >= 50;
     const terrain::MapPicture* p = terrain::picture;
     bool idle = (p && p->serial == m.serial) || now - m.askedAt > 2500;
-    if (!m.serial || rescaled || (idle && (movedPx > 48 || climbed))) {
+    if (!m.serial || rescaled || (idle && (movedPx > dp(48) || climbed))) {
       m.serial++;
       m.askedAt = now;
       m.askLatitude = latitude;
@@ -1257,18 +1393,19 @@ void drawMapRings() {
     float trackShown = north.shown(m.track);
     for (int a = int(ceilf((trackShown - span) / 5)) * 5; a <= trackShown + span; a += 5) {
       float rel = (a - trackShown) * terrain::degree, sx = sinf(rel), sy = -cosf(rel);
-      float length = a % 10 ? 4 : 8;
+      float length = a % 10 ? dp(4) : dp(8);
       line(v.ox + sx * v.ring, v.oy + sy * v.ring, v.ox + sx * (v.ring + length), v.oy + sy * (v.ring + length), ink, 14);
       int n = ((a % 360) + 360) % 360;
-      if (n % 30 == 0 && fabsf(a - trackShown) > 8) {
+      if (!wide && n % 30 == 0 && fabsf(a - trackShown) > 8) {
         const char* s = n == 0 ? "N" : n == 90 ? "E" : n == 180 ? "S" : n == 270 ? "W" : fmt("%d", n / 10);
-        textMid(b12, int(v.ox + sx * (v.ring - 14)), int(v.oy + sy * (v.ring - 14)), s, n % 90 ? dim : ink, Centre, 0, 27);
+        textMid(b12, int(v.ox + sx * (v.ring - dp(14))), int(v.oy + sy * (v.ring - dp(14))), s, n % 90 ? dim : ink, Centre, 0, 27);
       }
     }
+    for (unsigned i = 0; wide && i < arcFigureCount; i++) textMid(b12, arcFigures[i].x, arcFigures[i].y, arcFigures[i].text, arcFigures[i].cardinal ? ink : dim, Centre, 0, 27);
     float ex = v.ox + sinf(span * terrain::degree) * v.ring, ey = v.oy - cosf(span * terrain::degree) * v.ring;
-    text(b12, int(ex + 8), int(ey + 6), fmt("%d NM", rangeNm), dim, Left, .5f, 29);
+    text(b12, int(ex + dp(8)), int(ey + dp(6)), fmt("%d NM", rangeNm), dim, Left, .5f, 29);
     float hx = v.ox + sinf(span * terrain::degree) * v.ring / 2, hy = v.oy - cosf(span * terrain::degree) * v.ring / 2;
-    text(b12, int(hx + 6), int(hy + 6), rangeNm == 1 ? "0.5" : rangeNm == 5 ? "2.5" : fmt("%d", rangeNm / 2), dim, Left, 0, 24);
+    text(b12, int(hx + dp(6)), int(hy + dp(6)), rangeNm == 1 ? "0.5" : rangeNm == 5 ? "2.5" : fmt("%d", rangeNm / 2), dim, Left, 0, 24);
     // The heading the director is flying, on the arc.
     auto onArc = [&](float rel, auto drawAt) {
       if (fabsf(rel) < 60) drawAt(v.ox + sinf(rel * terrain::degree) * v.ring, v.oy - cosf(rel * terrain::degree) * v.ring, rel * terrain::degree);
@@ -1282,22 +1419,22 @@ void drawMapRings() {
     };
     if (director.on && director.lateral == FlightDirector::Heading)
       onArc(remainderf(director.selectedHeading - trackShown, 360), [&](float x, float y, float angle) {
-        static const float bug[] = {-6, -9, 6, -9, 6, -1, 0, 4, -6, -1};
+        static const float bug[] = {-dp(6), -dp(9), dp(6), -dp(9), dp(6), -1, 0, dp(4), -dp(6), -1};
         float q[10];
         turned(x, y, angle, bug, 5, q);
         polygon(q, 5, ice);
       });
     if (navNow.active && isfinite(navNow.bearing))
       onArc(remainderf(navNow.bearing - m.track, 360), [&](float x, float y, float angle) {
-        static const float diamond[] = {0, 6, 5, 12, 0, 18, -5, 12};
+        static const float diamond[] = {0, dp(6), dp(5), dp(12), 0, dp(18), -dp(5), dp(12)};
         float q[8];
         turned(x, y, angle, diamond, 4, q);
         polygon(q, 4, navInk);
       });
   } else {
     dashes(v.ox, v.oy, v.ring, 0, 360, 8, 3, .5f, ink, 8);
-    text(b12, int(v.ox + v.ring * .72f + 6), int(v.oy - v.ring * .72f), fmt("%d NM", rangeNm), dim, Left, .5f, 29);
-    const float northMark[] = {v.ox, v.oy - v.ring - 9, v.ox + 5, v.oy - v.ring + 1, v.ox - 5, v.oy - v.ring + 1};
+    text(b12, int(v.ox + v.ring * .72f + dp(6)), int(v.oy - v.ring * .72f), fmt("%d NM", rangeNm), dim, Left, .5f, 29);
+    const float northMark[] = {v.ox, v.oy - v.ring - dp(9), v.ox + dp(5), v.oy - v.ring + 1, v.ox - dp(5), v.oy - v.ring + 1};
     polygon(northMark, 3, ink, 22);
   }
 }
@@ -1310,8 +1447,8 @@ void drawMapRunways() {
     float dx = q.bx - q.ax, dy = q.by - q.ay, length = sqrtf(dx * dx + dy * dy);
     if (length < .5f) continue;
     float out = 5 * v.ppn, ux = dx / length, uy = dy / length;
-    dashed(q.ax, q.ay, q.ax - ux * out, q.ay - uy * out, 5, 6, ink, 9);
-    dashed(q.bx, q.by, q.bx + ux * out, q.by + uy * out, 5, 6, ink, 9);
+    dashed(q.ax, q.ay, q.ax - ux * out, q.ay - uy * out, dp(5), dp(6), ink, 9);
+    dashed(q.bx, q.by, q.bx + ux * out, q.by + uy * out, dp(5), dp(6), ink, 9);
   }
   if (mapRanges[mapState.range] > 10) return;
   for (unsigned i = 0; i < mapRunwayCount; i++) {
@@ -1320,8 +1457,8 @@ void drawMapRunways() {
     polygon(q.xy, 4, c, q.mine ? opaque : 27);
     if (q.mine && mapRanges[mapState.range] <= 5) {
       float dx = q.bx - q.ax, dy = q.by - q.ay, length = sqrtf(dx * dx + dy * dy), ux = dx / length, uy = dy / length;
-      textMid(b12, int(q.ax - ux * 11 + q.sideX), int(q.ay - uy * 11 + q.sideY), q.a, ink, Centre);
-      textMid(b12, int(q.bx + ux * 11 + q.sideX), int(q.by + uy * 11 + q.sideY), q.b, ink, Centre);
+      textMid(b12, int(q.ax - ux * dp(11) + q.sideX), int(q.ay - uy * dp(11) + q.sideY), q.a, ink, Centre);
+      textMid(b12, int(q.bx + ux * dp(11) + q.sideX), int(q.by + uy * dp(11) + q.sideY), q.b, ink, Centre);
     }
   }
 }
@@ -1330,30 +1467,30 @@ void drawMapMarks() {
     const MapMark& k = mapMarks[i];
     float x = k.x, y = k.y;
     if (k.kind == TowerMark) {
-      line(x - 4, y + 3.5f, x, y - 6, k.colour, k.alpha);
-      line(x, y - 6, x + 4, y + 3.5f, k.colour, k.alpha);
+      line(x - dp(4), y + dp(3.5f), x, y - dp(6), k.colour, k.alpha);
+      line(x, y - dp(6), x + dp(4), y + dp(3.5f), k.colour, k.alpha);
       fill(int(x) - 1, int(y) - 1, 2, 2, k.colour);
     } else if (k.kind == AirportMark) {
-      circle(x, y, 4.5f, k.colour, k.alpha, .65f);
+      circle(x, y, dp(4.5f), k.colour, k.alpha, .65f);
       if (isfinite(k.angle)) {
-        float ux = sinf(k.angle) * 8, uy = -cosf(k.angle) * 8;
+        float ux = sinf(k.angle) * dp(8), uy = -cosf(k.angle) * dp(8);
         band(x - ux, y - uy, x + ux, y + uy, 1, k.colour, k.alpha);
       }
     } else if (k.kind == VorMark) {
       for (int j = 0; j < 6; j++) {
         float a0 = j * 1.0472f, a1 = a0 + 1.0472f;
-        line(x + 6 * cosf(a0), y + 6 * sinf(a0), x + 6 * cosf(a1), y + 6 * sinf(a1), dim, k.alpha);
+        line(x + dp(6) * cosf(a0), y + dp(6) * sinf(a0), x + dp(6) * cosf(a1), y + dp(6) * sinf(a1), dim, k.alpha);
       }
       fill(int(x) - 1, int(y) - 1, 2, 2, dim, 29);
     } else if (k.kind == NdbMark) {
-      dashes(x, y, 5, 0, 360, 30, 10, .6f, dim, k.alpha);
+      dashes(x, y, dp(5), 0, 360, 30, 10, .6f, dim, k.alpha);
       fill(int(x) - 1, int(y) - 1, 2, 2, dim, 29);
     } else {
-      const float t[] = {x, y - 4, x + 3.5f, y + 2.5f, x - 3.5f, y + 2.5f};
+      const float t[] = {x, y - dp(4), x + dp(3.5f), y + dp(2.5f), x - dp(3.5f), y + dp(2.5f)};
       outline(t, 3, dim, k.alpha);
     }
     if (k.labelled)
-      text(b12, k.labelX, k.labelY, k.text, k.kind == TowerMark || k.kind == AirportMark ? k.colour : dim,
+      text(mapNames, k.labelX, k.labelY, k.text, k.kind == TowerMark || k.kind == AirportMark ? k.colour : dim,
            Align(k.align), .4f, k.kind == FixMark ? 22 : k.kind == AirportMark ? k.alpha : 27);
   }
 }
@@ -1365,27 +1502,27 @@ void drawMapRoute() {
     float ax, ay, bx, by;
     v.at(plan.points[i - 1].latitude, plan.points[i - 1].longitude, ax, ay);
     v.at(plan.points[i].latitude, plan.points[i].longitude, bx, by);
-    if (cutLine(ax, ay, bx, by, -20, -20, W + 20, profileBox.y + 20)) band(ax, ay, bx, by, 1, routeGrey, 18);
+    if (cutLine(ax, ay, bx, by, -dp(20), -dp(20), W + dp(20), profileBox.y + dp(20))) band(ax, ay, bx, by, 1, routeGrey, 18);
   }
   if (leg.active) {
     float ax, ay, bx, by;
     bool pending = leg.originPending;
     v.at(pending ? v.ownLatitude : leg.fromLatitude, pending ? v.ownLongitude : leg.fromLongitude, ax, ay);
     v.at(leg.to.latitude, leg.to.longitude, bx, by);
-    if (cutLine(ax, ay, bx, by, -20, -20, W + 20, profileBox.y + 20)) {
-      band(ax, ay, bx, by, 4.5f, navInk, 5);
-      band(ax, ay, bx, by, 1.5f, navInk);
+    if (cutLine(ax, ay, bx, by, -dp(20), -dp(20), W + dp(20), profileBox.y + dp(20))) {
+      band(ax, ay, bx, by, dp(4.5f), navInk, 5);
+      band(ax, ay, bx, by, dp(1.5f), navInk);
     }
   }
   for (unsigned i = 0; i < routeMarkCount; i++) {
     const RouteMark& r = routeMarks[i];
     uint16_t c = r.to ? navInk : routeGrey;
     if (r.fix) {
-      const float t[] = {r.x, r.y - 7, r.x + 6, r.y + 4.5f, r.x - 6, r.y + 4.5f};
+      const float t[] = {r.x, r.y - dp(7), r.x + dp(6), r.y + dp(4.5f), r.x - dp(6), r.y + dp(4.5f)};
       outline(t, 3, c);
     } else
-      circle(r.x, r.y, r.to ? 6 : 5, c, opaque, r.to ? 1.1f : .8f);
-    if (r.labelled) text(r.to ? k17 : b12, r.labelX, r.labelY, r.ident, c, Align(r.align), .6f, r.to ? opaque : 26);
+      circle(r.x, r.y, r.to ? dp(6) : dp(5), c, opaque, r.to ? 1.1f : .8f);
+    if (r.labelled) text(r.to ? k17 : mapNames, r.labelX, r.labelY, r.ident, c, Align(r.align), .6f, r.to ? opaque : 26);
   }
 }
 // The aircraft, with two minutes of its track ahead and a dot at one; off the map, an arrow at
@@ -1396,16 +1533,16 @@ void drawMapAircraft() {
   if (!v.own) return;
   float ax, ay;
   v.at(v.ownLatitude, v.ownLongitude, ax, ay);
-  if (ax > 10 && ax < W - 10 && ay > 10 && ay < profileBox.y - 10) {
+  if (ax > dp(10) && ax < W - dp(10) && ay > dp(10) && ay < profileBox.y - dp(10)) {
     if (isfinite(m.track) && v.ownKt > 5) {
       float reach = v.ownKt / 30 * v.ppn, angle = v.screenAngle(m.track), tx = sinf(angle), ty = -cosf(angle);
       band(ax, ay, ax + tx * reach, ay + ty * reach, .8f, ink, 18);
-      circle(ax + tx * reach / 2, ay + ty * reach / 2, 2.5f, ink, 24);
+      circle(ax + tx * reach / 2, ay + ty * reach / 2, dp(2.5f), ink, 24);
     }
     float heading = isfinite(v.ownHeading) ? v.ownHeading : isfinite(m.track) ? m.track : 0;
     float angle = v.screenAngle(heading), c = cosf(angle), s = sinf(angle);
     auto shape = [&](float scale, uint16_t colour, unsigned alpha) {
-      static const float body[] = {0, -12, 8, 9, 0, 4, -8, 9};
+      static const float body[] = {0, -dp(12), dp(8), dp(9), 0, dp(4), -dp(8), dp(9)};
       float q[8];
       for (int i = 0; i < 4; i++) {
         float x = body[2 * i] * scale, y = body[2 * i + 1] * scale + (scale - 1) * 2;
@@ -1422,12 +1559,12 @@ void drawMapAircraft() {
   }
   // Off the map: an arrow at its edge pointing to the aircraft.
   float angle = atan2f(ax - v.ox, -(ay - v.oy));
-  float ex = fmaxf(80, fminf(W - 30, ax)), ey = fmaxf(66, fminf(profileBox.y - 30, ay));
+  float ex = fmaxf(dp(80), fminf(W - dp(30), ax)), ey = fmaxf(dp(66), fminf(profileBox.y - dp(30), ay));
   float c = cosf(angle), s = sinf(angle);
-  const float arrow[] = {ex + 9 * s, ey - 9 * c, ex + 7 * c - 6 * s, ey + 7 * s + 6 * c, ex - 7 * c - 6 * s, ey - 7 * s + 6 * c};
+  const float arrow[] = {ex + dp(9) * s, ey - dp(9) * c, ex + dp(7) * c - dp(6) * s, ey + dp(7) * s + dp(6) * c, ex - dp(7) * c - dp(6) * s, ey - dp(7) * s + dp(6) * c};
   polygon(arrow, 3, ink);
   float nm = roughNm(v.ownLatitude, v.ownLongitude, v.latitude, v.longitude);
-  text(b12, int(ex), int(ey + 22), fmt("%.0f NM", nm), ink, Centre);
+  text(b12, int(ex), int(ey + dp(22)), fmt("%.0f NM", nm), ink, Centre);
 }
 
 // What the profile is cut along, for the keys' row: the leg, the track, or the line to the field.
@@ -1448,7 +1585,7 @@ void drawProfile() {
   fill(0, clipT, W, clipB - clipT, mapBack);
   const int midX = (P.x0 + P.x1) / 2;
   if (!s.alt || !mapFrame.own) {
-    text(b15, midX, 250, !mapFrame.own ? "The profile needs a position" : "The profile needs an altitude", dim, Centre);
+    text(b15, midX, dp(250), !mapFrame.own ? "The profile needs a position" : "The profile needs an altitude", dim, Centre);
     return;
   }
   const terrain::MapProfile* p = terrain::profile;
@@ -1460,16 +1597,16 @@ void drawProfile() {
   // Altitudes every 500 to 5,000 ft, as many as sit well apart, and the miles in quarters.
   int step = 10000;
   for (int each : {500, 1000, 2000, 5000})
-    if (each / (hi - lo) * (P.y1 - P.y0) >= 44) {
+    if (each / (hi - lo) * (P.y1 - P.y0) >= dp(44)) {
       step = each;
       break;
     }
   for (int a = int(ceilf(lo / step)) * step; a <= hi; a += step) {
     int y = int(lroundf(Y(float(a))));
     if (y < P.y0 - 2 || y > P.y1) continue;
-    span(P.x0 - 6, P.x1, y, white, 3);
+    span(P.x0 - dp(6), P.x1, y, white, 3);
     // The aircraft's own tag says its height there: no scale figure peeks out from behind it.
-    if (fabsf(y - ownY) >= 20) textMid(b13, P.x0 - 14, y, thousands(a), faint, Right);
+    if (fabsf(y - ownY) >= dp(20)) textMid(b13, P.x0 - dp(14), y, thousands(a), faint, Right);
   }
   for (int q = 1; q <= 4; q++) fill(int(lroundf(X(range * q / 4))), P.y0, 1, P.y1 - P.y0, white, 2);
   drawAirspaceProfile(range, lo, hi, false);  // Airspace: slabs, under the ground.
@@ -1506,7 +1643,7 @@ void drawProfile() {
     if (lo <= 0)
       for (int i = 1; i < terrain::profilePoints; i++)
         if (p->water[i] && p->water[i - 1])
-          band(X(range * (i - 1) / (terrain::profilePoints - 1)), Y(0) - 1, X(range * i / (terrain::profilePoints - 1)), Y(0) - 1, 1.4f,
+          band(X(range * (i - 1) / (terrain::profilePoints - 1)), Y(0) - 1, X(range * i / (terrain::profilePoints - 1)), Y(0) - 1, dp(1.4f),
                rgb(0x2D6FA8), 29);
     // Towers in the corridor, the colours of the map's.
     for (int i = 0; i < p->towerCount; i++) {
@@ -1515,8 +1652,8 @@ void drawProfile() {
       uint16_t c = warn ? danger : near ? amber : towerGrey;
       float x = X(t.along), yTop = Y(t.topFt);
       band(x, fminf(Y(float(t.topFt) - t.heightFt), float(P.y1)), x, yTop, .8f, c, near ? opaque : 19);
-      line(x - 4, yTop + 5, x, yTop, c);
-      line(x, yTop, x + 4, yTop + 5, c);
+      line(x - dp(4), yTop + dp(5), x, yTop, c);
+      line(x, yTop, x + dp(4), yTop + dp(5), c);
     }
   }
   drawAirspaceProfile(range, lo, hi, true);  // Airspace: their names.
@@ -1524,8 +1661,8 @@ void drawProfile() {
   for (int q = 1; q <= 4; q++) {
     float d = range * q / 4;
     int x = int(lroundf(X(d)));
-    fill(x, P.y1, 1, 5, dim, 18);
-    text(b13, x, P.y1 + 22, q == 4 ? fmt("%g NM", d) : fmt("%g", d), faint, q == 4 ? Right : Centre);
+    fill(x, P.y1, 1, dp(5), dim, 18);
+    text(b13, x, P.y1 + dp(22), q == 4 ? fmt("%g NM", d) : fmt("%g", d), faint, q == 4 ? Right : Centre);
   }
   // The waypoint, where it falls ahead: a magenta line, and its runway at field elevation.
   if (ground && leg.active) {
@@ -1534,10 +1671,10 @@ void drawProfile() {
     if (along > .2f && along < range) {
       float x = X(along);
       bool runway = leg.to.kind == AirportPoint && leg.to.elevationFt != unknownElevation && Y(leg.to.elevationFt) < P.y1;
-      dashed(x, P.y0, x, runway ? Y(leg.to.elevationFt) - 3 : float(P.y1), 3, 5, navInk, 16);
-      bool right = x > P.x1 - 60;
-      text(b13, int(right ? x - 6 : x + 6), P.y0 + 12, leg.to.ident, navInk, right ? Right : Left, .6f);
-      if (runway) rounded(int(x) - 12, int(Y(leg.to.elevationFt) - 2), 24, 4, 2, navInk);
+      dashed(x, P.y0, x, runway ? Y(leg.to.elevationFt) - dp(3) : float(P.y1), dp(3), dp(5), navInk, 16);
+      bool right = x > P.x1 - dp(60);
+      text(b13, int(right ? x - dp(6) : x + dp(6)), P.y0 + dp(12), leg.to.ident, navInk, right ? Right : Left, .6f);
+      if (runway) rounded(int(x) - dp(12), int(Y(leg.to.elevationFt) - 2), dp(24), dp(4), 2, navInk);
     }
   }
   // Glide: its own path, arrival and words in place of the director's.
@@ -1546,8 +1683,8 @@ void drawProfile() {
   if (director.verticalSet() && !gliding) {
     float y = Y(float(director.selectedAltitude));
     bool held = director.vertical == FlightDirector::Altitude && fabsf(s.altFt - director.selectedAltitude) < 100;
-    if (y > P.y0 - 2 && y < P.y1) dashed(float(P.x0), y, float(P.x1), y, 8, 6, held ? good : ice, 9);
-    const float bug[] = {P.x0 - 11.f, y - 6, P.x0 - 4.f, y - 6, P.x0 + 1.f, y, P.x0 - 4.f, y + 6, P.x0 - 11.f, y + 6};
+    if (y > P.y0 - 2 && y < P.y1) dashed(float(P.x0), y, float(P.x1), y, dp(8), dp(6), held ? good : ice, 9);
+    const float bug[] = {P.x0 - dp(11.f), y - dp(6), P.x0 - dp(4.f), y - dp(6), P.x0 + 1.f, y, P.x0 - dp(4.f), y + dp(6), P.x0 - dp(11.f), y + dp(6)};
     polygon(bug, 5, held ? good : ice);
   }
   // The path: what was asked for, in ice, while the director is on; else where the climb goes.
@@ -1556,7 +1693,7 @@ void drawProfile() {
     for (int i = 1; i <= 64 && range * (i - 1) / 64 < end; i++) {
       float d = fminf(range * i / 64, end), x = X(d), y = Y(pathFt(d));
       if (director.verticalSet()) {
-        band(px, py, x, y, 4, ice, 5);
+        band(px, py, x, y, dp(4), ice, 5);
         band(px, py, x, y, 1.2f, ice, 30);
       } else if (i % 2)
         band(px, py, x, y, 1.1f, ink, 20);
@@ -1568,7 +1705,7 @@ void drawProfile() {
       for (int i = 1; i <= 96; i++) {
         float d = range * i / 96;
         if (fabsf(pathFt(d) - director.selectedAltitude) < .5f) {
-          circle(X(d), Y(float(director.selectedAltitude)), 5, ice, opaque, 1);
+          circle(X(d), Y(float(director.selectedAltitude)), dp(5), ice, opaque, 1);
           break;
         }
       }
@@ -1581,21 +1718,21 @@ void drawProfile() {
     unsigned a = unsigned(m.fade * 32);
     uint16_t c = caution ? amber : dim;
     float x = X(m.worstAlong), y = Y(m.worstFt);
-    circle(x, y, 6, c, a, .9f);
+    circle(x, y, dp(6), c, a, .9f);
     const char* words = clearanceWords();
     const char* pick = pickWords();
-    int tw = textWidth(b13, words), pw = pick ? textWidth(b13s, pick) + 26 : 0, bw = tw + pw + (pick ? 30 : 22);
-    int bx = int(fmaxf(P.x0 + 4, fminf(x - bw / 2, P.x1 - bw))), by = P.y + 4;
-    box(bx, by, bw, 28, rgb(0x0B111A), unsigned(31 * m.fade));
-    box(bx, by, bw, 28, c, unsigned(16 * m.fade), 1);
-    textMid(b13, bx + 11, by + 14, words, caution ? amber : ink, Left, 0, a);
-    if (y > by + 34) line(x, by + 28, x, y - 7, c, unsigned(11 * m.fade));
+    int tw = textWidth(barWords, words), pw = pick ? textWidth(barWordsS, pick) + dp(26) : 0, bw = tw + pw + (pick ? dp(30) : dp(22));
+    int bx = int(fmaxf(P.x0 + dp(4), fminf(x - bw / 2, P.x1 - bw))), by = P.y + dp(4);
+    box(bx, by, bw, dp(28), rgb(0x0B111A), unsigned(31 * m.fade));
+    box(bx, by, bw, dp(28), c, unsigned(16 * m.fade), 1);
+    textMid(barWords, bx + dp(11), by + dp(14), words, caution ? amber : ink, Left, 0, a);
+    if (y > by + dp(34)) line(x, by + dp(28), x, y - dp(7), c, unsigned(11 * m.fade));
     if (pick) {
-      int px = bx + tw + 20;
-      box(px, by + 3, pw, 22, rgb(0x16303F), a);
-      box(px, by + 3, pw, 22, ice, unsigned(22 * m.fade), 1);
-      textMid(b13s, px + pw / 2, by + 14, pick, ice, Centre, 0, a);
-      if (m.profileEased >= 1) target(px - 6, by - 2, pw + 12, 34, MapPick);
+      int px = bx + tw + dp(20);
+      box(px, by + dp(3), pw, dp(22), rgb(0x16303F), a);
+      box(px, by + dp(3), pw, dp(22), ice, unsigned(22 * m.fade), 1);
+      textMid(barWordsS, px + pw / 2, by + dp(14), pick, ice, Centre, 0, a);
+      if (m.profileEased >= 1) target(px - dp(6), by - (wide ? 9 : 2), pw + dp(12), finger(34), MapPick);
     }
   }
   drawAirspaceHeader(range, lo, hi);  // Airspace: the heads-up, when the terrain is not in question.
@@ -1604,12 +1741,12 @@ void drawProfile() {
     uint32_t age = frameNow - m.reportAt;
     float a = fmaxf(0, fminf(1, fminf(age / 300.f, (5000 - age) / 600.f)));
     const char* words = fmt("Cleared by %s ft", thousands(m.reportFt));
-    int tw = textWidth(b13, words) + 40, bx = P.x1 - tw;
-    box(bx - 2, P.y + 2, tw + 4, 32, good, unsigned(3 * a));
-    box(bx, P.y + 4, tw, 28, rgb(0x0B111A), unsigned(31 * a));
-    box(bx, P.y + 4, tw, 28, good, unsigned(16 * a), 1);
-    if (a > .5f) iconCheck(bx + 16, P.y + 18, good);
-    textMid(b13, bx + 28, P.y + 18, words, good, Left, 0, unsigned(32 * a));
+    int tw = textWidth(barWords, words) + dp(40), bx = P.x1 - tw;
+    box(bx - 2, P.y + 2, tw + dp(4), dp(32), good, unsigned(3 * a));
+    box(bx, P.y + dp(4), tw, dp(28), rgb(0x0B111A), unsigned(31 * a));
+    box(bx, P.y + dp(4), tw, dp(28), good, unsigned(16 * a), 1);
+    if (a > .5f) iconCheck(bx + dp(16), P.y + dp(18), good);
+    textMid(barWords, bx + dp(28), P.y + dp(18), words, good, Left, 0, unsigned(32 * a));
   }
   // The aircraft, side on, nose up or down with the climb, and its altitude in a box beside it.
   {
@@ -1624,16 +1761,16 @@ void drawProfile() {
       polygon(q, count, colour, alpha);
     };
     static const float fuselage[] = {8, 0, -7, -2.2f, -7, 2.2f}, fin[] = {-7, -2.2f, -9, -6.5f, -10.5f, -6.5f, -9.8f, 1.5f, -7, 2.2f};
-    side(fuselage, 3, 1.75f, night, 22);
-    side(fin, 5, 1.75f, night, 22);
-    side(fuselage, 3, 1.45f, ink, opaque);
-    side(fin, 5, 1.45f, ink, opaque);
-    int ty = int(lroundf(y)), tr = P.x0 - 20, tl = tr - 62;
-    box(tl, ty - 13, tr - tl, 26, rgb(0x05080D), 30);
-    box(tl, ty - 13, tr - tl, 26, ink, 10, 1);
-    textMid(k17, tr - 7, ty, thousands(lroundf(s.altFt / 10) * 10), ink, Right);
+    side(fuselage, 3, dp(1.75f), night, 22);
+    side(fin, 5, dp(1.75f), night, 22);
+    side(fuselage, 3, dp(1.45f), ink, opaque);
+    side(fin, 5, dp(1.45f), ink, opaque);
+    int ty = int(lroundf(y)), tr = P.x0 - dp(20), tl = tr - dp(62);
+    box(tl, ty - dp(13), tr - tl, dp(26), rgb(0x05080D), 30);
+    box(tl, ty - dp(13), tr - tl, dp(26), ink, 10, 1);
+    textMid(k17, tr - dp(7), ty, thousands(lroundf(s.altFt / 10) * 10), ink, Right);
   }
-  if (!ground) text(b13, midX, P.y0 + 40, "No terrain for the profile", faint, Centre);
+  if (!ground) text(b13, midX, P.y0 + dp(40), "No terrain for the profile", faint, Centre);
 }
 // Converts a height on the profile's plot to feet.
 inline float profileFeet(int y) {
@@ -1660,6 +1797,11 @@ void drawMapKeys() {
   const MapState& m = mapState;
   const MapFrame& v = mapFrame;
   bool side = m.profileOpen;
+  if (wide) {  // Over the map and its names, never tinted by them.
+    miniFlight(mapMiniX, 0, mapMiniW, headH);
+    vline(mapMiniX, 0, headH);
+    hline(mapMiniX, viewKeyX, headH);
+  }
   // Close, in the corner as on every page, and beside it the map or its profile: two cells,
   // the one shown lit in ice.
   mapKey(closeX, 0, closeW, headH + 1);
@@ -1669,8 +1811,8 @@ void drawMapKeys() {
   if (side) {
     // What the profile is cut along, where the map has its way up, and its bearing.
     if (const char* along = profileAlongWords()) {
-      textMid(b12, 16, headH / 2, along, dim, Left, 1.2f);
-      textMid(k14, 24 + textWidth(b12, along, 1.2f), headH / 2, fmt("%s" DEG, heading3(north.shown(terrain::profile->bearing))), ink);
+      textMid(b12, dp(16), headH / 2, along, dim, Left, 1.2f);
+      textMid(k14, dp(24) + textWidth(b12, along, 1.2f), headH / 2, fmt("%s" DEG, heading3(north.shown(terrain::profile->bearing))), ink);
     }
   } else {
     // Which way up: three cells, the one in use lit in ice. The destination needs a leg.
@@ -1680,45 +1822,45 @@ void drawMapKeys() {
     if (m.panned) {
       mapKey(recentreX, 0, recentreW + 1, headH + 1, true);
       textMid(b13s, recentreX + recentreW / 2, headH / 2, "Re-centre", ice, Centre);
-      target(recentreX, 0, recentreW + 4, keysRowBottom, MapRecentre);
+      target(recentreX, 0, recentreW + dp(4), keysRowBottom, MapRecentre);
     }
     // Track-up: the track, where the arc meets the top.
     if (m.up == TrackUp && isfinite(m.track) && v.own) {
-      box(356, 4, 88, 24, rgb(0x05080D), 30);
-      box(356, 4, 88, 24, ink, 8, 1);
-      label(365, 21, "TRK", dim);
-      textMid(k17, 436, 16, fmt("%s" DEG, heading3(north.shown(m.track))), ink, Right);
+      box(CX - dp(44), dp(4), dp(88), dp(24), rgb(0x05080D), 30);
+      box(CX - dp(44), dp(4), dp(88), dp(24), ink, 8, 1);
+      label(CX - dp(35), dp(21), "TRK", dim);
+      textMid(k17, CX + dp(36), dp(16), fmt("%s" DEG, heading3(north.shown(m.track))), ink, Right);
     }
   }
   // Range: the map's ring, and the profile's length.
-  mapKey(8, 72, 44, 44);
-  fill(22, 93, 16, 2, ink);
-  fill(29, 86, 2, 16, ink);
-  if (m.range > 0) target(4, 68, 52, 52, MapRange, 0);
-  textMid(k17, 30, 130, fmt("%d", mapRanges[m.range]), ink, Centre);
-  label(30, 151, "NM", dim, Centre);
-  mapKey(8, 160, 44, 44);
-  fill(22, 181, 16, 2, ink);
-  if (m.range < mapRangeCount - 1) target(4, 156, 52, 52, MapRange, 1);
+  mapKey(wide ? 7 : 8, wide ? 87 : 72, finger(44), finger(44));
+  fill(dp(22), dp(93), dp(16), 2, ink);
+  fill(dp(29), dp(86), 2, dp(16), ink);
+  if (m.range > 0) target(dp(4), dp(68), dp(52), dp(52), MapRange, 0);
+  textMid(k17, dp(30), dp(130), fmt("%d", mapRanges[m.range]), ink, Centre);
+  label(dp(30), dp(151), "NM", dim, Centre);
+  mapKey(wide ? 7 : 8, wide ? 197 : 160, finger(44), finger(44));
+  fill(dp(22), dp(181), dp(16), 2, ink);
+  if (m.range < mapRangeCount - 1) target(dp(4), dp(156), dp(52), dp(52), MapRange, 1);
   // The altitude the terrain alerts are judged by: GPS altitude above mean sea level, "GSL" as AC 20-163
   // has it (TSO-C151c Appendix 3 §1.2), under the range on the map and on the profile, which are drawn
   // by the altimeter. Amber while it is doubted and the alerts do not take it; dashes without one.
   {
     bool doubted = gpsAltitudeCheck.failing();
-    textMid(k17, 30, 230, shown.gpsAlt ? thousands(lroundf(shown.gpsAltFt / 10) * 10) : DASH DASH, doubted ? amber : shown.gpsAlt ? ink : faint, Centre);
-    label(30, 251, "GSL", dim, Centre);
+    textMid(k17, dp(30), dp(230), shown.gpsAlt ? thousands(lroundf(shown.gpsAltFt / 10) * 10) : DASH DASH, doubted ? amber : shown.gpsAlt ? ink : faint, Centre);
+    label(dp(30), dp(251), "GSL", dim, Centre);
   }
   // Wind, the way it blows, once it has been known for a few seconds, under the view keys. The
   // sheet covers it.
   if (!side && windShown()) {
     float windKt = sqrtf(m.windEast * m.windEast + m.windNorth * m.windNorth);
-    mapKey(736, 64, 56, 56);
+    mapKey(W - dp(64), dp(64), dp(56), dp(56));
     float to = atan2f(m.windEast, m.windNorth) / terrain::degree, a = v.screenAngle(to), c = cosf(a), s = sinf(a);
-    float x = 764, y = 84;
-    band(x - 9 * s, y + 9 * c, x + 4 * s, y - 4 * c, .8f, ink);
-    const float head[] = {x + 10 * s, y - 10 * c, x + 3 * s + 4.5f * c, y - 3 * c + 4.5f * s, x + 3 * s - 4.5f * c, y - 3 * c - 4.5f * s};
+    float x = W - dp(36), y = dp(84);
+    band(x - dp(9) * s, y + dp(9) * c, x + dp(4) * s, y - dp(4) * c, .8f, ink);
+    const float head[] = {x + dp(10) * s, y - dp(10) * c, x + dp(3) * s + dp(4.5f) * c, y - dp(3) * c + dp(4.5f) * s, x + dp(3) * s - dp(4.5f) * c, y - dp(3) * c - dp(4.5f) * s};
     polygon(head, 3, ink);
-    textMid(b12, 764, 108, fmt("%ld kt", lroundf(windKt)), ink, Centre);
+    textMid(mapNames, W - dp(36), dp(108), fmt("%ld kt", lroundf(windKt)), ink, Centre);
   }
 }
 // The chip, while the map is shown. A tap on it turns to the profile; its pick does the pick.
@@ -1734,41 +1876,41 @@ void drawProfileChip() {
   if (c.glide) {  // Glide: the field and the height to spare, and up to the profile for the rest.
     bool reaches;
     const char* words = glideWords(reaches);
-    if (rowsVisible(c.y - 4, c.y + 38)) {
-      box(c.x, c.y, c.w, 34, rgb(0x0B111A), unsigned(31 * c.alpha));
-      box(c.x, c.y, c.w, 34, reaches ? good : amber, unsigned(16 * c.alpha), 1);
-      textMid(b13, c.x + 14, c.y + 17, words, reaches ? ink : amber, Left, 0, a);
-      float ax = c.x + c.w - 20.f, ay = c.y + 17.f;
-      stroke(ax - 5, ay + 2.5f, ax, ay - 2.5f, .8f, dim);
-      stroke(ax, ay - 2.5f, ax + 5, ay + 2.5f, .8f, dim);
+    if (rowsVisible(c.y - dp(4), c.y + dp(38))) {
+      box(c.x, c.y, c.w, dp(34), rgb(0x0B111A), unsigned(31 * c.alpha));
+      box(c.x, c.y, c.w, dp(34), reaches ? good : amber, unsigned(16 * c.alpha), 1);
+      textMid(barWords, c.x + dp(14), c.y + dp(17), words, reaches ? ink : amber, Left, 0, a);
+      float ax = c.x + c.w - dp(20.f), ay = c.y + dp(17.f);
+      stroke(ax - dp(5), ay + dp(2.5f), ax, ay - dp(2.5f), .8f, dim);
+      stroke(ax, ay - dp(2.5f), ax + dp(5), ay + dp(2.5f), .8f, dim);
     }
-    if (c.alpha > .5f) target(c.x, c.y - 4, c.w, 42, MapProfile, 2);
+    if (c.alpha > .5f) target(c.x, c.y - dp(4), c.w, chipReach, MapProfile, 2);
     return;
   }
   uint16_t edge = c.caution ? amber : good;
-  if (rowsVisible(c.y - 4, c.y + 38)) {
-    box(c.x, c.y, c.w, 34, rgb(0x0B111A), unsigned(31 * c.alpha));
-    box(c.x, c.y, c.w, 34, edge, unsigned(16 * c.alpha), 1);
+  if (rowsVisible(c.y - dp(4), c.y + dp(38))) {
+    box(c.x, c.y, c.w, dp(34), rgb(0x0B111A), unsigned(31 * c.alpha));
+    box(c.x, c.y, c.w, dp(34), edge, unsigned(16 * c.alpha), 1);
     if (c.caution) {
-      textMid(b13, c.x + 14, c.y + 17, clearanceWords(), amber, Left, 0, a);
+      textMid(barWords, c.x + dp(14), c.y + dp(17), clearanceWords(), amber, Left, 0, a);
       if (const char* pick = pickWords()) {
-        int px = c.x + 14 + c.wordsW + 12;
-        box(px, c.y + 5, c.pickW, 24, rgb(0x16303F), a);
-        box(px, c.y + 5, c.pickW, 24, ice, unsigned(22 * c.alpha), 1);
-        textMid(b13s, px + c.pickW / 2, c.y + 17, pick, ice, Centre, 0, a);
+        int px = c.x + dp(14) + c.wordsW + dp(12);
+        box(px, c.y + dp(5), c.pickW, dp(24), rgb(0x16303F), a);
+        box(px, c.y + dp(5), c.pickW, dp(24), ice, unsigned(22 * c.alpha), 1);
+        textMid(barWordsS, px + c.pickW / 2, c.y + dp(17), pick, ice, Centre, 0, a);
       }
       // Up: the profile has more to say.
-      float ax = c.x + c.w - 20.f, ay = c.y + 17.f;
-      stroke(ax - 5, ay + 2.5f, ax, ay - 2.5f, .8f, dim);
-      stroke(ax, ay - 2.5f, ax + 5, ay + 2.5f, .8f, dim);
+      float ax = c.x + c.w - dp(20.f), ay = c.y + dp(17.f);
+      stroke(ax - dp(5), ay + dp(2.5f), ax, ay - dp(2.5f), .8f, dim);
+      stroke(ax, ay - dp(2.5f), ax + dp(5), ay + dp(2.5f), .8f, dim);
     } else {
-      if (c.alpha > .5f) iconCheck(c.x + 20, c.y + 17, good);
-      textMid(b13, c.x + 34, c.y + 17, fmt("Cleared by %s ft", thousands(m.reportFt)), good, Left, 0, a);
+      if (c.alpha > .5f) iconCheck(c.x + dp(20), c.y + dp(17), good);
+      textMid(barWords, c.x + dp(34), c.y + dp(17), fmt("Cleared by %s ft", thousands(m.reportFt)), good, Left, 0, a);
     }
   }
   if (c.alpha > .5f) {
-    target(c.x, c.y - 4, c.w, 42, MapProfile, 2);
-    if (c.caution && c.pickW) target(c.x + 14 + c.wordsW + 6, c.y - 4, c.pickW + 12, 42, MapPick);
+    target(c.x, c.y - dp(4), c.w, chipReach, MapProfile, 2);
+    if (c.caution && c.pickW) target(c.x + dp(14) + c.wordsW + dp(6), c.y - dp(4), c.pickW + dp(12), chipReach, MapPick);
   }
 }
 inline const char* megahertz(uint16_t khzAbove100) {
@@ -1779,35 +1921,35 @@ void drawPlaceSheet() {
   const MapState& m = mapState;
   if (!m.selected) return;
   const MapPlace& q = m.selection;
-  const int x = sheetX, y = sheetY, w = sheetW, h = sheetH, l = x + 16, r = x + w - 16;
+  const int x = sheetX, y = sheetY, w = sheetW, h = sheetH, l = x + dp(16), r = x + w - dp(16);
   if (!rowsVisible(y, y + h)) {
-    target(x, y + h - 48, w, 48, MapFlyDirect);
-    target(r - 26, y + 4, 34, 34, MapCloseSheet);
+    target(x, y + h - dp(48), w, dp(48), MapFlyDirect);
+    target(x + w - sheetCloseX, y + sheetCloseY, sheetCloseW, sheetCloseW, MapCloseSheet);
     return;
   }
   box(x, y, w, h, rgb(0x060A11), 27);
   box(x, y, w, h, white, 4, 1);
   bool destination = leg.active && !strcmp(q.ident, leg.to.ident);
-  text(k22, l, y + 32, q.ident, destination ? navInk : ink);
+  text(k22, l, y + dp(32), q.ident, destination ? navInk : ink);
   const char* kind = q.kind == AirportPlace ? "AIRPORT"
                      : q.kind == NavaidPlace ? navaidKindName(navdata::navaids[q.index].kind)
                                              : "WAYPOINT";
-  label(r - 30, y + 26, kind, dim, Right);
-  iconCross(r - 8, y + 20, dim);
-  target(r - 26, y + 4, 34, 34, MapCloseSheet);
+  label(r - dp(30), y + dp(26), kind, dim, Right);
+  iconCross(r - dp(8), y + dp(20), dim);
+  target(x + w - sheetCloseX, y + sheetCloseY, sheetCloseW, sheetCloseW, MapCloseSheet);
   char name[40];
   copyIdent(name, q.kind == AirportPlace   ? navdata::airportNames + navdata::airports[q.index].name
                   : q.kind == NavaidPlace ? navdata::navaidNames + navdata::navaids[q.index].name
                                           : m.selectionWaypoint.name[0] ? m.selectionWaypoint.name : "Waypoint",
             sizeof(name));
-  while (strlen(name) > 3 && textWidth(b13, name) > w - 32) name[strlen(name) - 1] = 0;
-  text(b13, l, y + 54, name, dim);
-  rule(l, r, y + 68);
+  while (strlen(name) > 3 && textWidth(b13, name) > w - dp(32)) name[strlen(name) - 1] = 0;
+  text(b13, l, y + dp(54), name, dim);
+  rule(l, r, y + dp(68));
   auto row = [&](int yy, const char* name, const char* value, const Font& f = k17) {
     label(l, yy, name, dim);
     text(f, r, yy, value, ink, Right);
   };
-  int yy = y + 90;
+  int yy = y + dp(90);
   if (mapFrame.own) {
     DirectLeg d = directLeg(mapFrame.ownLatitude, mapFrame.ownLongitude, q.latitude, q.longitude);
     float minutes = float(d.nauticalMiles) / fmaxf(mapFrame.ownKt, 20) * 60;
@@ -1815,21 +1957,21 @@ void drawPlaceSheet() {
     formatDuration(duration, sizeof(duration), minutes);
     row(yy, "FROM HERE", fmt("%.1f NM " DOT " %s" DEG " " DOT " %s", d.nauticalMiles, heading3(north.shown(float(d.trueBearing))), duration),
         b13s);
-    yy += 22;
+    yy += dp(22);
   }
   if (q.kind == AirportPlace) {
     const navdata::Airport& a = navdata::airports[q.index];
     if (a.elevationFt != -32768) {
       row(yy, "ELEVATION", fmt("%s ft", thousands(a.elevationFt)));
-      yy += 22;
+      yy += dp(22);
     }
     if (a.commKhz) {
       row(yy, a.flags & 32 ? "TOWER" : "CTAF", megahertz(a.commKhz));
-      yy += 22;
+      yy += dp(22);
     }
     if (a.weatherKhz) {
       row(yy, "WEATHER", megahertz(a.weatherKhz));
-      yy += 22;
+      yy += dp(22);
     }
     // Surveyed runways, the two longest; else the database's longest.
     const terrain::Runway* longest[2] = {nullptr, nullptr};
@@ -1846,35 +1988,35 @@ void drawPlaceSheet() {
         lengths[1] = nm;
       }
     });
-    for (int i = 0; i < 2 && longest[i] && yy < y + h - 66; i++) {
+    for (int i = 0; i < 2 && longest[i] && yy < y + h - dp(66); i++) {
       const terrain::Runway& rw = *longest[i];
       char a0[4], b0[4];
       copyIdent(a0, rw.ident[0], sizeof(a0));
       copyIdent(b0, rw.ident[1], sizeof(b0));
       long feet = lroundf(lengths[i] * 6076.12f / 10) * 10;
       label(l, yy, fmt("%s/%s", a0, b0), dim);
-      text(b13s, r, yy, rw.widthFt ? fmt("%s x %u ft", thousands(feet), unsigned(rw.widthFt)) : fmt("%s ft", thousands(feet)), ink, Right);
-      yy += 22;
+      text(barWordsS, r, yy, rw.widthFt ? fmt("%s x %u ft", thousands(feet), unsigned(rw.widthFt)) : fmt("%s ft", thousands(feet)), ink, Right);
+      yy += dp(22);
     }
-    if (!longest[0] && a.runwayHundredsFt && yy < y + h - 66) {
+    if (!longest[0] && a.runwayHundredsFt && yy < y + h - dp(66)) {
       int n = a.runway & 63;
       row(yy, "RUNWAY", n ? fmt("%02d/%02d " DOT " %s ft", n, n > 18 ? n - 18 : n + 18, thousands(a.runwayHundredsFt * 100L))
                           : fmt("%s ft", thousands(a.runwayHundredsFt * 100L)));
-      yy += 22;
+      yy += dp(22);
     }
   } else if (q.kind == NavaidPlace) {
     const navdata::Navaid& n = navdata::navaids[q.index];
     row(yy, "FREQUENCY", n.kind == 0 ? fmt("%u kHz", unsigned(n.frequency)) : fmt("%.2f", n.frequency / 100.f));
-    yy += 22;
+    yy += dp(22);
   }
   // Fly there from here, as a direct leg.
-  int by = y + h - 48;  // The whole foot of the sheet is the key.
-  box(x, by, w, 48, navInk);
+  int by = y + h - dp(48);  // The whole foot of the sheet is the key.
+  box(x, by, w, dp(48), navInk);
   const char* fly = destination && leg.planIndex < 0 ? "Fly direct again" : "Fly direct";
-  int flyLeft = l + (w - 32 - textWidth(b15s, fly) - 36) / 2;
-  iconDirect(flyLeft + 13, by + 24, night);
-  textMid(b15s, flyLeft + 36, by + 24, fly, night);
-  target(x, by, w, 48, MapFlyDirect);
+  int flyLeft = l + (w - dp(32) - textWidth(b15s, fly) - dp(36)) / 2;
+  iconDirect(flyLeft + dp(13), by + dp(24), night);
+  textMid(b15s, flyLeft + dp(36), by + dp(24), fly, night);
+  target(x, by, w, dp(48), MapFlyDirect);
 }
 
 // Where a map frame's time goes, summed over its bands, for the panel's report.
@@ -1886,19 +2028,22 @@ void drawMap() {
   targetCount = 0;
   const MapState& m = mapState;
   uint32_t t0 = micros();
-  if (clipT == 0) mapTimes.frames++;
+  // Bench figures: the main loop's share, each frame counted by its first band, or by the pass before the two.
+  MapTimes unkept{};
+  MapTimes& mapTimes = drawer ? unkept : ::mapTimes;
+  if (!settled && clipT == 0) mapTimes.frames++;
   if (m.profileOpen) {
     // The profile in the map's place. A tap or a drag on it sets the altitude; its pick and the
     // keys, painted later, are on top.
     const ProfileBox& P = profileBox;
-    if (!glide::panel->active) target(P.x0 - 40, P.y0 - 24, W - P.x0 + 40, P.y1 - P.y0 + 40, ProfileTouch);  // Glide: no altitude to set.
+    if (!glide::panel->active) target(P.x0 - dp(40), P.y0 - dp(24), W - P.x0 + dp(40), P.y1 - P.y0 + dp(40), ProfileTouch);  // Glide: no altitude to set.
     drawProfile();
     uint32_t t1 = micros();
     mapTimes.profile += t1 - t0;
     drawMapKeys();
     // In the keys' row, in the room between what the profile is cut along and the view keys:
     // the profile's own words are under it.
-    drawAlerts(8, (176 + viewKeyX - 8) / 2);
+    drawAlerts(dp(8), (dp(176) + mapMiniX - dp(8)) / 2);
     mapTimes.rest += micros() - t1;
     return;
   }
@@ -1920,11 +2065,12 @@ void drawMap() {
       if (m.selected) {
         float x, y;
         mapFrame.at(m.selection.latitude, m.selection.longitude, x, y);
-        circle(x, y, 12, ice, opaque, 1);
+        circle(x, y, dp(12), ice, opaque, 1);
       }
+      drawMapTraffic();
       drawMapAircraft();
       if (!mapFrame.own && !leg.active)
-        text(b15, CX, 150, "No position yet: the map has nothing to centre on", dim, Centre);
+        text(b15, CX, dp(150), "No position yet: the map has nothing to centre on", dim, Centre);
     }
     // Controls painted later are on top.
     target(0, 0, W, mapBottom, MapTouch);
@@ -1956,7 +2102,7 @@ void startMapDrag(int x, int y) {
 }
 void dragMap(int x, int y) {
   float dx = float(x - mapDownX), dy = float(y - mapDownY);
-  if (!mapMoved && dx * dx + dy * dy < 64) return;
+  if (!mapMoved && dx * dx + dy * dy < dp(8) * dp(8)) return;
   mapMoved = true;
   const MapFrame& v = mapFrame;
   float east = (dx * v.c - dy * v.s) / v.ppn, northNm = -(dx * v.s + dy * v.c) / v.ppn;
@@ -1992,10 +2138,12 @@ inline Waypoint waypointOfPlace(const MapPlace& p) {
 }
 // A tap on the map: the nearest place within 22 pixels, or the route's own waypoints. The same
 // one again, or nothing, closes the sheet.
+uint32_t trafficAt(int x, int y, float& reach2);  // TrafficView.h
+void openTrafficPage(uint32_t icao);              // TrafficScreen.h
 void pickPlace(int x, int y) {
   MapState& m = mapState;
   const MapFrame& v = mapFrame;
-  float best = 22 * 22;
+  float best = dp(22) * dp(22);
   bool found = false;
   MapPlace chosen{};
   Waypoint chosenWaypoint{};
@@ -2014,6 +2162,12 @@ void pickPlace(int x, int y) {
     if (placeShows(mapPlaces[i].kind, mapPlaces[i].rank, mapRanges[m.range])) consider(mapPlaces[i], nullptr);
   for (int i = 0; i < plan.count; i++) consider(placeOfWaypoint(plan.points[i]), &plan.points[i]);
   if (leg.active) consider(placeOfWaypoint(leg.to), &leg.to);
+  // An aircraft there, nearer the finger than any place: its card (TrafficScreen.h).
+  if (uint32_t icao = trafficAt(x, y, best)) {
+    openTrafficPage(icao);
+    if (soundLevel) playTick();
+    return;
+  }
   if (!found || (m.selected && !strcmp(chosen.ident, m.selection.ident))) {
     bool open = m.selected;
     m.selected = false;

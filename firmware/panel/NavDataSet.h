@@ -125,9 +125,10 @@ enum Phase : uint8_t {
   BadFile,     // One that is not a whole set: it failed its checks.
   Same,        // The set installed already.
   Older,       // Older than the set in use, of the same region: not installed.
-  Waiting,     // To be installed once airspeed or GPS shows the panel stopped.
-  Late,        // The ground was not seen in the first minutes: installs at the next start.
-  Installing,  // Being written into the panel's flash.
+  Waiting,     // To be installed now.
+  Late,        // Not now (mayInstall, or the page's key): installs at the next start.
+  Telling,     // The page says what is about to happen, for `tellMs`, with a key to put it off.
+  Installing,  // Being written into the panel's flash, the screen dark.
   Restarting,  // Written and read back: the panel restarts to use it.
   Failed,      // The flash would not take it, or installs of it ended the panel twice; the set in use is unchanged.
 };
@@ -138,7 +139,7 @@ inline bool installedBad = false;       // The installed set failed its checks a
 inline bool installedShadowed = false;  // The installed set is older than the firmware's own: the firmware's is in use.
 // While the page shows it: the flight display gives way to it.
 inline bool showing() {
-  return phase == Installing || phase == Restarting;
+  return phase == Telling || phase == Installing || phase == Restarting;
 }
 // Which set from the card to install, if any: the header of the card's set, and of the set installed
 // in the flash (nullptr when there is none). Neither the set in use nor an older one of its region is
@@ -151,4 +152,17 @@ inline Phase choose(const navdata::PackHeader& onCard, const navdata::PackHeader
     return Older;
   return Waiting;
 }
+// Whether the set may go in now: it takes the display for some ten seconds and ends in a restart. At a start somebody asked for
+// (power-on, or the panel's own restart), not one after a crash, a watchdog or a brownout, which may be in the air; and
+// with no speed that says moving. No speed is no bar: until 28 December 2026 the install waited for the first one, and with a
+// cold receiver began two and a half minutes after power-on, over a display in use.
+constexpr uint32_t windowMs = 120000;  // A card read later than this waits for the next start.
+constexpr uint32_t tellMs = 6000;      // How long the page stands before the screen goes dark.
+// Nor when the panel was in the air as it last ran: a supply lead knocked out in flight is a power-on too, with no speed yet.
+inline volatile bool endedAloft = false;
+inline bool mayInstall(bool cleanStart, bool aloft, float iasKt, float gsKt) {
+  return cleanStart && !aloft && !(iasKt >= 30) && !(gsKt >= 20);
+}
+inline volatile bool putOff = false;                  // The page's key: not now.
+inline volatile bool darkWanted = false, dark = false;  // The backlight off, as asked for, and as it is (panel.ino).
 }  // namespace navinstall

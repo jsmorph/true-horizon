@@ -115,13 +115,16 @@ struct ImuProcessor {
   // `pathDeg`: the flight path's angle to the horizon, from the GPS's velocity; NAN without one. Past
   // `offNoseDeg` from the pitch, the speed is not along the nose, whatever its size (offNose).
   // `gpsMetresPerSecond`: the GPS's own speed, over the ground and up or down; NAN without a fix.
+  // `rateMetresPerSecond`: the speed whose change is the aircraft's (AttitudeSpeed.h), when that is not the one given;
+  // NAN when there is none, as with a poor GPS speed or one held: a few knots of error are a few per cent of the
+  // push, but a few knots in a second are a tilt of 8 degrees. Left out, the speed given.
   void setSpeed(float metresPerSecond, uint32_t now, float checkMetresPerSecond = NAN, float pathDeg = NAN,
-                float gpsMetresPerSecond = NAN) {
+                float gpsMetresPerSecond = NAN, float rateMetresPerSecond = -1) {
     bool usable = isfinite(metresPerSecond) && metresPerSecond >= 0 && metresPerSecond < 150;
     bool checked = usable && isfinite(checkMetresPerSecond);
     if (checked != rateChecked) rate = RateOf{};  // A new source: start again.
     rateChecked = checked;
-    rate.step(!usable ? NAN : checked ? checkMetresPerSecond : metresPerSecond, now);
+    rate.step(!usable ? NAN : rateMetresPerSecond != -1 ? rateMetresPerSecond : checked ? checkMetresPerSecond : metresPerSecond, now);
     lock.enter();
     speedMps = usable ? metresPerSecond : 0;
     speedRate = usable ? rate.rate : 0;
@@ -143,6 +146,16 @@ struct ImuProcessor {
   // turn's push out (AttitudeFilter::update).
   bool offNose(const Rotation& aircraft, uint32_t now) const {
     return pathAt && now - pathAt < speedLifetimeMs && fabsf(pitchDegrees(aircraft) - path) > offNoseDeg;
+  }
+  // The gyro's rest error has been found, and its reports have it taken off from now on: the filter gives up as much of
+  // what it had learned itself. With both taken off, an error of 0.8 deg/s tilted the horizon 5 degrees at the first stop.
+  // From the sensor's task, as the reports.
+  void restFound(const float step[3]) {
+    // No more than the filter holds: an error found at a first rest, before the filter had learned any of it, was given back
+    // all the same, and cancelled there. Pitch and roll come right by gravity; the third axis never does, and flew on as
+    // 4 degrees of bank that was not there.
+    for (int i = 0; i < 3; i++)
+      if (float b = attitude.bias[i]; b * step[i] > 0) attitude.bias[i] -= copysignf(fminf(fabsf(b), fabsf(step[i])), b);
   }
   void setMount(const Mount& mount) {
     Rotation correction = mount.correction();
@@ -187,6 +200,13 @@ struct ImuProcessor {
   // DISAGREE after 6 s, and through a climb with nothing said (Flights flt-att-frozen).
   static constexpr unsigned repeatsStuck = 100;  // A second of each, at 100 reports a second.
   bool repeating() const { return accelRepeats >= repeatsStuck && gyroRepeats >= repeatsStuck; }
+  // A driver that takes something off the reports before they come here counts them itself, as the chip gave them: the
+  // correction follows the chip's temperature, and a sensor stuck on one reading never repeated itself after it.
+  bool countsOwn = false;
+  void reported(const float gyro[3], const float accel[3]) {
+    countRepeat(lastGyroReport, gyroRepeats, gyro[0], gyro[1], gyro[2]);
+    countRepeat(lastAccelReport, accelRepeats, accel[0], accel[1], accel[2]);
+  }
   static void countRepeat(float last[3], unsigned& repeats, float x, float y, float z) {
     bool same = x == last[0] && y == last[1] && z == last[2];
     repeats = !same ? 0 : repeats < repeatsStuck ? repeats + 1 : repeats;
@@ -196,7 +216,7 @@ struct ImuProcessor {
   void accelerometer(float x, float y, float z, uint64_t us, uint32_t now) {
     float g = sqrtf(x * x + y * y + z * z) / 9.80665f;
     if (!isfinite(g)) return;
-    countRepeat(lastAccelReport, accelRepeats, x, y, z);
+    if (!countsOwn) countRepeat(lastAccelReport, accelRepeats, x, y, z);
     if (repeating()) return;
     accelSensor[0] = x;
     accelSensor[1] = y;
@@ -263,7 +283,7 @@ struct ImuProcessor {
   void gyroscope(float x, float y, float z, uint64_t us, uint32_t now) {
     Rotation mount = currentMount();
     if (!isfinite(x) || !isfinite(y) || !isfinite(z)) return;
-    countRepeat(lastGyroReport, gyroRepeats, x, y, z);
+    if (!countsOwn) countRepeat(lastGyroReport, gyroRepeats, x, y, z);
     if (repeating()) return;
     lock.enter();
     imu.gyro[0] = x;
