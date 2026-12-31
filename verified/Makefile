@@ -5,9 +5,37 @@ BUILD = $(LAKE) -R -K leanThreads=1 build
 LX = .lake/packages/leanexe
 RUN = $(LAKE) env $(LX)/tests/verified/checked-env.sh
 .NOTPARALLEL:
-.PHONY: chooser check-chooser check test source compile verify replay recheck
+.PHONY: chooser check-chooser check test source compile verify fusion replay recheck
 
-check test: verify replay
+check test: verify fusion replay
+
+# Optional Mathlib cache for the modules imported by the pinned dependencies.
+.PHONY: cache
+cache:
+	$(LAKE) exe cache get Mathlib.Algebra.Order.BigOperators.Group.LocallyFinite \
+	  Mathlib.Analysis.Calculus.Deriv.Add \
+	  Mathlib.Analysis.Calculus.Deriv.Mul \
+	  Mathlib.Analysis.Calculus.Deriv.Prod \
+	  Mathlib.Analysis.Matrix.PosDef \
+	  Mathlib.Analysis.Real.Pi.Bounds \
+	  Mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv \
+	  Mathlib.Basic.Real.Basic \
+	  Mathlib.Data.Finset.Max \
+	  Mathlib.Data.Nat.Sqrt \
+	  Mathlib.LinearAlgebra.CrossProduct \
+	  Mathlib.LinearAlgebra.Matrix.Determinant.Basic \
+	  Mathlib.LinearAlgebra.Matrix.NonsingularInverse \
+	  Mathlib.LinearAlgebra.Matrix.Notation \
+	  Mathlib.Probability.Distributions.Uniform \
+	  Mathlib.Tactic \
+	  Mathlib.Tactic.Abel \
+	  Mathlib.Tactic.FieldSimp \
+	  Mathlib.Tactic.FinCases \
+	  Mathlib.Tactic.Linarith \
+	  Mathlib.Tactic.NormNum \
+	  Mathlib.Tactic.Order \
+	  Mathlib.Tactic.Positivity \
+	  Mathlib.Tactic.Ring
 
 source:
 	$(BUILD) Horizon
@@ -33,6 +61,10 @@ verify: compile
 	$(RUN) bash checks/verify.sh
 	cmp build/chooser.wasm dist/chooser.wasm
 	cmp build/horizon.wasm dist/horizon.wasm
+
+fusion:
+	$(BUILD) Horizon.Attitude Imu.FusionMaster LeanExe.Pipeline.FileBytes
+	$(RUN) lean -j1 -s 65536 checks/Fusion.lean
 
 replay:
 	mkdir -p build
