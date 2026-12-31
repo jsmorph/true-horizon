@@ -28,9 +28,9 @@ theorem phase_spec (d k x h a old i : UInt64) :
 -- Positive sink magnitude, ft/min. Returns descent state, caution height (ft)
 -- and reaction delay including the panel lag (s).
 def margins (p sink held : UInt64) : UInt64 × UInt64 × UInt64 :=
-  let limit := if held = 1 then 200 else 300
-  let down := if sink > limit then 1 else 0
-  let feet := if p = 2 then 100 else if p = 1 then
+  have limit : UInt64 := if held = 1 then 200 else 300
+  have down : UInt64 := if sink > limit then 1 else 0
+  have feet : UInt64 := if p = 2 then 100 else if p = 1 then
                 if down = 1 then 100 else 150
               else if down = 1 then 200 else 250
   (down, feet, if p = 1 || p = 2 then 2 else 4)
