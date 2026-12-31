@@ -1,29 +1,11 @@
 module
 public import Horizon
-public import LeanExe.Pipeline.Implements
-public import LeanExe.Encoding.Spec.Validity
+public import Horizon.Chooser
 
 @[expose] public section
 namespace Horizon
-open Wasm LeanExe.Pipeline
 
--- A named, typed, non-trapping call. For every input and host store, it
--- returns exactly the scalar words of f and leaves the store unchanged.
-def Entry {α β : Type} [Scalar α] [Scalar β] (m : Wasm.Module) (name : String)
-    (index args results : Nat) (f : α → β) : Prop :=
-  m.findExport name = some index ∧
-  (Wasm.Encoding.Spec.Validity.functionTypes m)[index]? =
-    some ⟨List.replicate args .i64, List.replicate results .i64⟩ ∧
-  ImplementsPureA false m index f
-
-structure Interface (m : Wasm.Module) : Prop where
-  valid : Wasm.Encoding.Spec.Validity.Module m
-  closed : m.imports = []
-  noStart : m.startFunc = none
-  offer : Entry m "offer" 5 10 1
-    (fun (a,b,c,d,e,f,g,h,i,j) => Horizon.offer a b c d e f g h i j)
-  settle : Entry m "settle" 6 7 3
-    (fun (a,b,c,d,e,f,g) => Horizon.settle a b c d e f g)
+structure Interface (m : Wasm.Module) : Prop extends ChooserABI m where
   altitude : Entry m "altitude" 7 6 3
     (fun (a,b,c,d,e,f) => Horizon.altitude a b c d e f)
   escape : Entry m "escape" 8 5 1
