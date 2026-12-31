@@ -5,6 +5,15 @@ shift
 mkdir -p build
 for mod in "$@"; do
     name=$(printf '%s' "$mod" | tr '[:upper:]' '[:lower:]')
+    if [[ $mod == Tiles ]]; then
+        # Compile the actual cache/sample code and the card's failed-read branch.
+        awk '/^namespace terrain \{/ {emit=1} emit {print}
+             /^inline int16_t sample\(/ {sample=1} sample && /^}/ {exit}' \
+             ../firmware/panel/Terrain.h > build/TileFixture.h
+        sed -n '/case terrainpack::Failed: c->failedAt =/p' \
+             ../firmware/panel/TerrainCard.h > build/FailedRead.h
+        test -s build/FailedRead.h
+    fi
     if [[ $mod == Range ]]; then
         sed -n '/^inline float roughNm(/,/^\/\/ ---- Search/p' \
             ../firmware/panel/Navigation.h > build/NearestFixture.h

@@ -1,7 +1,7 @@
 # Proposed requirements for the experimental core
 
-The definitions here cover the base module. [PARITY.md](PARITY.md) and
-[ROUTES.md](ROUTES.md) specify the eleven extensions, their comparison
+The definitions here cover the base module. [PARITY.md](PARITY.md),
+[ROUTES.md](ROUTES.md) and [FINAL.md](FINAL.md) specify the nineteen extensions, their comparison
 fixtures and differences from the panel.
 
 All exported parameters and results are unsigned 64-bit words in the order
@@ -138,7 +138,8 @@ band. The host supplies those flags, a jump over 0.5 NM, nonnegative deficit,
 raise and clear margins in feet (clear ≤ raise), and whether the aircraft
 is moving away vertically. It times a continuous 2 s excess above the raise
 margin after capture or while moving away. A jump resets the episode.
-The trigonometric conversion of path deviation into margins remains outside.
+[Glidepath](FINAL.md#glidepath) handles the margins given a fractional loss.
+The trigonometric conversion to that fraction remains outside.
 
 ## 4. Navigation and coverage
 
@@ -184,8 +185,9 @@ failure. Supply a nonzero observation stage when no update is made.
 reference with a shortest-arc residual, five-sigma gate, positive measurement
 variance and variance-weighted step rounded toward zero. Exact antipodes turn
 clockwise. Headings are below 360000, changes at most 360000, variances at
-most 10000000000 millidegrees squared. Learned compass deviation, reference
-selection and the wind estimator remain separate. [Offset](ROUTES.md#heading)
+most 10000000000 millidegrees squared. Learned compass deviation remains
+external. [AirData](FINAL.md#wind-and-heading) handles source labeling
+and wind initialization. [Offset](ROUTES.md#heading)
 adds scalar reference drift and covariance prediction and correction.
 
 **5c.** `project` returns a magnitude in microdegrees and an error budget in

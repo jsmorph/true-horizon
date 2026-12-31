@@ -3,11 +3,13 @@
 Start with [dist/chooser.wasm](dist/chooser.wasm). Its only flight exports are
 `offer` and `settle`. [dist/horizon.wasm](dist/horizon.wasm) expands that same
 interface to 34 flight calculations and decisions.
-Eleven small modules add 56 distinct operations and reuse the base heading
+Nineteen small modules add 82 distinct operations and reuse the base heading
 correction. See [comparison results](PARITY.md) for the clock-rollover,
 traffic and alert-order counterexamples. [Route and sensor comparisons](ROUTES.md)
 cover stale guidance, omitted airspace, terrain cell selection, glide reach
-and heading uncertainty. The 13 files expose 90 distinct flight operations.
+and heading uncertainty. [Final approach comparisons](FINAL.md) cover straight
+and curved paths, holds, glidepath alerts, terrain fallback and wind initialization.
+The 21 files expose 116 distinct flight operations.
 
 The code runs separately from the panel. No firmware, sensor driver, display, or aircraft
 control is changed. Use simulated inputs. These are proposed requirements for review,
@@ -21,11 +23,11 @@ provides a separate floating-point fusion module. Lake pins both dependencies.
 
 For a quick comparison using the committed Wasm files and the original
 panel headers, run `make -C verified compare`. This needs only Bash, Make,
-sed, Node 22+ and a C++17 compiler. It covers flight state, traffic, alerts,
+awk, sed, Node 22+ and a C++17 compiler. It covers flight state, traffic, alerts,
 terrain, guidance and heading. `make -C verified parity` rebuilds and proves
-these eleven files before replaying the same cases.
+these nineteen files before replaying the same cases.
 
-Use the toolchain in [lean-toolchain](lean-toolchain), Git, Bash, Make, C++17,
+Use the toolchain in [lean-toolchain](lean-toolchain), Git, Bash, Make, awk, sed, C++17,
 Python 3.11+ and Node 22+. Run from the repository root. The first build downloads
 the pinned packages and checks a substantial LeanExe proof dependency graph.
 Allow ample disk space and time. To prefetch just the relevant Mathlib cache
@@ -107,7 +109,10 @@ See [SPEC.md](SPEC.md) for the numerical domains and deliberate policy choices,
 [replay.mjs](checks/replay.mjs) for executable examples. The signatures in
 [Interface.lean](Horizon/Interface.lean) give the base module's signatures.
 Each additional binary has its own typed API, behavior theorem and exact
-file proof linked in [PARITY.md](PARITY.md) or [ROUTES.md](ROUTES.md).
+file proof linked in [PARITY.md](PARITY.md), [ROUTES.md](ROUTES.md) or
+[FINAL.md](FINAL.md). [FinalPath.lean](checks/FinalPath.lean) also proves
+what happens when the decoded track, curve and descent files are used together.
+Try the [final leg examples](FINAL.md#try-a-final-leg) with Node.
 
 ## Observations at the fork point
 
@@ -142,6 +147,14 @@ and quantizing samples is outside the proof.
 | sampling.wasm | 2023 | `fe8af7ebfa881b1bd48dbfa7acc63776142a7f8ffc786e28c6f40549569d920a` |
 | range.wasm | 2111 | `561910ca6e73ba2a92c7ce9de8791c2623e5488b10e40cc17d4e3fecca4b142e` |
 | offset.wasm | 1884 | `71feda2a94eb053b8b17a1ca422fc71c083cb53e70a3fffd56304f1b8745d813` |
+| track.wasm | 1682 | `7a6cafcf7d4784139ab20aa5245ef30c086cae841981a9eb95cf510ccbfdc21a` |
+| radial.wasm | 1770 | `1d3c6af0e4fbf017b26dabf9b6ac00ac269519145b879d7ee6a7896dd9c95dac` |
+| curve.wasm | 1859 | `99be4d52654311521ae21c81750de1acf5561b4f246ef6e0f22abe7e7fbe1cf9` |
+| descent.wasm | 1962 | `a259446bc4a28b54386d113acc116d9fbfd9358b2d4cb4585db1ff141caaef5a` |
+| turns.wasm | 1852 | `89c1786991c5e57842c7e5af59de9b22258431dda7f59717e9972082882ce68e` |
+| glidepath.wasm | 2014 | `5d41e3eafe36d754c979bcf8e7edaef31918a32d0f45bfbdc1b07ae842288490` |
+| tiles.wasm | 1951 | `d768f3e13e5232c3cc7853f3c88be78200acc160a513bfde07b00d62b38bbab6` |
+| airdata.wasm | 2241 | `a67e1ee58af86d15ee24da2b0104290622144de5438e9319c916e926620eebb6` |
 
 The hashes identify this revision for convenience. The Lean proofs use
 the actual bytes. Update this table when changing any artifact.

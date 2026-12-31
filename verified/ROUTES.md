@@ -61,8 +61,8 @@ altitudes. Zero means missing. Keep encoded altitudes at most 200,000.
   highest remaining floor, inferred crossing height and prior target.
   Supply the inferred height only for an applicable final fix.
   `resolveLeg` takes completion, ID, course, target and the next result
-  triple. Use a zero triple at the end. Explicit go-around input, path
-  construction, velocity, hold entry geometry and autopilot coupling
+  triple. Use a zero triple at the end. [FINAL.md](FINAL.md) covers path geometry and outbound
+  holds. Explicit go-around input, full hold entry and autopilot coupling
   remain outside the proof.
 
 ## Geometry
@@ -138,8 +138,9 @@ This fixture tests a cell maximum, not the interpolated height at the query poin
   Across 512 cells the peak and wet flags matched, height differed by
   less than 0.00054 m and water fraction by less than 0.000000071.
   [compare.sh](checks/compare.sh) extracts the panel's three unmodified
-  functions and substitutes a synthetic sample provider. Cache misses,
-  coarser fallback, tile validity and obstacle coverage remain outside.
+  functions and substitutes a synthetic sample provider. [Tile selection](FINAL.md#terrain)
+  covers cache misses and coarser fallback. Tile validity and obstacle
+  coverage remain outside.
 
 ## Glide
 
@@ -229,5 +230,6 @@ feeding back state.
   420 accepted and 228 rejected. Across three 120-frame histories, maximum
   differences were 0.01155° in heading and 0.00680°/s in drift. These are
   measured differences. The host propagates the angle and supplies residuals,
-  reference choices and noise estimates. The four-state wind filter,
+  reference choices and noise estimates. See [AirData](FINAL.md#wind-and-heading)
+  for startup and source labeling. The four-state wind filter updates,
   compass calibration and full sensor fusion equivalence remain open.

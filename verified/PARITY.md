@@ -1,15 +1,17 @@
 # Executable comparisons with the panel
 
-For a quick replay of the eleven additional binaries, run
+For a quick replay of the nineteen additional binaries, run
 `make -C verified compare` from the repository root with Node 22+, a
-C++17 compiler, sed and Bash. This uses the checked-in files and runs no Lean
+C++17 compiler, awk, sed and Bash. This uses the checked-in files and runs no Lean
 build. To rebuild and prove the same files, run `make -C verified parity`.
 It checks the file contracts, compares fresh bytes with `dist/`, then
 runs the same synthetic histories. The C++ programs use the
 [original headers](../firmware/panel/) at the fork base
 [`c05705e`](https://github.com/yegors/true-horizon/tree/c05705e7812374ef033936d2d0329f3da4ddb393).
 [ROUTES.md](ROUTES.md) describes how two fixtures isolate functions from those
-headers and what the five additional file proofs cover. The tests pin specific differences so a firmware fix prompts review.
+headers. [FINAL.md](FINAL.md) covers the path, wind and tile comparisons,
+including the failed-read fixture. The tests pin specific differences so a
+firmware fix prompts review.
 `make -C verified check` also checks the base module, source axioms and IMU bridge.
 
 ## Where the comparison stands
@@ -19,9 +21,9 @@ headers and what the five additional file proofs cover. The tests pin specific d
 |Airports and performance|[Chooser, altitude, escape and profile calculations](SPEC.md), [eligibility and nearest 12](ROUTES.md#glide)|Survey data, indexed search, aircraft model accuracy and integration|
 |Traffic|[Flight state and alert persistence](#flight-state-and-traffic-persistence), [encounters](#traffic-geometry-and-advisory-time)|Receiver filtering, ownship identification, geodesy, track selection and speech|
 |Alerting|[Condition timers, recovery and priority](#cautions-recovery-and-display-order)|Remaining condition detectors, advisory rotation and voice queue|
-|Terrain and glide|[Arrival and recovery](#arrival-and-terrain-clearance), [energy and coverage](SPEC.md), [sampling](ROUTES.md#terrain) and [radials](ROUTES.md#glide)|Terrain storage and fallback, obstacle completeness, turns in wind, sample generation and worker scheduling|
-|Guidance|[Flight director commands](#flight-director-commands), [leg, minimums and airspace kernels](SPEC.md), [sequencing](ROUTES.md#approaches) and [geometry](ROUTES.md#geometry)|Path and bearing generation, full procedure state, projections, polygon assembly and continuous control|
-|Sensors|[Heading and IMU health](#heading-outliers-taxi-and-imu-health), [fusion bridge and projection](SPEC.md), [drift and covariance](ROUTES.md#heading)|Full sensor fusion equivalence, calibration, wind estimator, noise inputs and real sensor error|
+|Terrain and glide|[Arrival and recovery](#arrival-and-terrain-clearance), [energy and coverage](SPEC.md), [sampling](ROUTES.md#terrain), [radials](ROUTES.md#glide) and [fallback](FINAL.md#terrain)|Storage I/O and concurrency, obstacle completeness, turns in wind, sample generation and worker scheduling|
+|Guidance|[Flight director commands](#flight-director-commands), [leg, minimums and airspace kernels](SPEC.md), [sequencing](ROUTES.md#approaches), [geometry](ROUTES.md#geometry) and [final approach](FINAL.md)|Bearing inputs, complete procedure state, polygon assembly and continuous control|
+|Sensors|[Heading and IMU health](#heading-outliers-taxi-and-imu-health), [fusion bridge and projection](SPEC.md), [drift and covariance](ROUTES.md#heading), [wind and source selection](FINAL.md#wind-and-heading)|Full sensor fusion equivalence, calibration, wind filter updates, noise inputs and real sensor error|
 
 The strongest counterexamples are the [120° jump](#a-first-outlier-changes-the-displayed-heading-by-120),
 [zero-time waits](#confirmed-time-arithmetic-defects) and
