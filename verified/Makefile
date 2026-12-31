@@ -38,7 +38,7 @@ cache:
 	  Mathlib.Tactic.Ring
 
 source:
-	$(BUILD) Horizon $(addprefix Horizon.,$(EXTRA))
+	$(BUILD) Horizon Horizon.Geometry $(addprefix Horizon.,$(EXTRA))
 	$(RUN) lean -j1 checks/Source.lean
 
 # A two-export target. It has no dependency on the IMU proof or the larger module.
@@ -77,8 +77,8 @@ replay:
 recheck: compile
 	$(RUN) bash checks/recheck.sh
 
-EXTRA = Phase
-EXTRA_MODULES = $(addprefix Horizon.,$(addsuffix Compiled,$(EXTRA)))
+EXTRA = Phase Encounter
+EXTRA_MODULES = Horizon.Geometry $(addprefix Horizon.,$(addsuffix Compiled,$(EXTRA)))
 .PHONY: parity
 parity:
 	$(BUILD) $(EXTRA_MODULES) Horizon.Certificate LeanExe.Pipeline.FileBytes
