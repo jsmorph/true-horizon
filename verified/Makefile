@@ -77,7 +77,7 @@ replay:
 recheck: compile
 	$(RUN) bash checks/recheck.sh
 
-EXTRA = Phase Encounter
+EXTRA = Phase Encounter Alerts Clearance
 EXTRA_MODULES = Horizon.Geometry $(addprefix Horizon.,$(addsuffix Compiled,$(EXTRA)))
 .PHONY: parity
 parity:

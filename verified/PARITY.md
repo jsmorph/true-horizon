@@ -126,3 +126,103 @@ At 1 NM the panel reports 20.925 s for an entry in 13.5 s.
 These questions also differ on crossing tracks. The replay reports both
 directions of disagreement, including strict versus inclusive time boundaries.
 Choosing which policy should raise an alert requires a requirements decision.
+
+## Cautions, recovery and display order
+
+[Definitions](Horizon/Alerts.lean) · [file theorem](checks/Alerts.lean) ·
+[alerts.wasm](dist/alerts.wasm) · [C++](checks/Alerts.cpp) · [replay](checks/alerts.mjs)
+
+`qualify(old,dt,valid,value,trip,clear,instant,delay)` uses ms, a positive
+magnitude and the following thresholds. Output 0 means idle, otherwise one
+plus accumulated ms up to delay + 1 (active). Start at 0, use dt < 2³²,
+delay ≤ 10000, and keep the thresholds fixed during a run. Trip and clear
+comparisons are strict. Instant is inclusive and zero disables it.
+
+|Input magnitude|Trip|Clear|Instant|Delay (ms)|
+|---|---:|---:|---:|---:|
+|Absolute bank, degrees|45|42|50|1000|
+|Pitch up, degrees|25|23|30|1000|
+|Pitch down, degrees|10|8|15|1000|
+|Step deficit, ft|100|50|0|2000|
+|Altitude hold error, ft|200|150|0|0|
+|Extreme bank, degrees|60|58|0|0|
+|Steep bank, degrees|30|20|0|0|
+|Nose high, degrees|30|28|0|0|
+|Nose low, degrees|20|18|0|0|
+|Absolute pitch, degrees|80|75|0|0|
+
+`recovery(bank,right,high,vertical,limit,low,steep,previous)` uses the last
+five switches, absolute bank in degrees and the previous recovery code.
+It returns 0 or the 1-based recovery row (5 to 9) of
+[`alertSpecs`](../firmware/panel/PanelAlerts.h). Multiply by 10 before
+merging with live causes. `prefer(a,b)` picks the lower nonzero key.
+`API.votes` proves that an arbitrary list of actual calls picks a member
+of minimum active rank, with zero exactly when none is active.
+
+`flightCaution(early,step,high,bank,low,hold)` uses the first five switches.
+`displayCause(live,old,eligible,age)` applies the same order during retention.
+Use ten times the one-based table position through TERRAIN N/A, 360 for a
+carried ground caution, zero for absence. Withdraw eligibility at landing
+or loss of the subject. Age is ms since the displayed cause changed.
+Keep policies fixed for each history. The caller supplies active causes,
+age and eligibility. Voice, warning-to-warning smoothing and advisory
+rotation are separate.
+
+### Priority conflict with a concrete requirement
+
+[ALR-027](../docs/systems/alerting.md) specifies table order, with BANK
+ANGLE before ALTITUDE. The panel's live `decide` promotes step-down
+ALTITUDE over TRAFFIC and BANK ANGLE, while `keepUp` ranks it as ordinary
+ALTITUDE. At t=0 start 170 ft below a step. At 2 s the step qualifies.
+Use 50° bank from the specified time through just before 2.6 s.
+
+|Bank begins|Panel at 2.5 s|Table order|Early step order|
+|---|---|---|---|
+|1.5 s|BANK ANGLE|BANK ANGLE|ALTITUDE|
+|2.0 s|ALTITUDE|BANK ANGLE|ALTITUDE|
+|2.1 s|ALTITUDE|BANK ANGLE|ALTITUDE|
+
+The simultaneous case contradicts ALR-027 as written. The same two
+detectors are active in each row. The table interpretation uses key 285
+for the step and 290 for hold deviation. The competing early-step
+interpretation uses 175, consistent with the live code and the original
+four-cause `live` experiment. The file proves the higher priority wins
+for **every** retained age under either ordering.
+
+A separate test starts a 46° bank at 0 ms relative time, removes the
+pitch sample at 500 ms and restores it at 1000 ms. The panel raises BANK
+ANGLE at 1000 ms because short-circuiting skips the timer reset. The
+verified interpretation requires uninterrupted valid observations and
+raises it at 2000 ms. The same difference occurs at 26° up and 11° down.
+This choice depends on how a missing sample is meant to affect the dwell.
+
+## Arrival and terrain clearance
+
+[Definitions](Horizon/Clearance.lean) · [file theorem](checks/Clearance.lean) ·
+[clearance.wasm](dist/clearance.wasm) · [C++](checks/Clearance.cpp) · [replay](checks/clearance.mjs)
+
+* `ceiling5(d)` is the arrival ceiling in fifths of a foot for range in
+  centi-NM. `arriving(known,d,h,angle,held,inbound)` uses whole ft above
+  the threshold clipped at 0 (≤ 1,000,000) and tenths of a degree off
+  bearing. The inbound override bypasses the closure test only.
+* `floor42(d)` returns availability and the exact interpolated premature
+  descent floor in 1/42 ft on the centi-NM grid. The interval is closed
+  from 0.50 to 15 NM. The proof checks both segments at shared endpoints.
+* `buffers(phase,down,held)` returns caution, warning and imminent margins
+  in 0.1 mm. Phases are 0 cruise, 1 landing, 2 takeoff. Use `margins` in
+  the base module for descent hysteresis. Held means a warning already
+  active. It adds 15 m to the imminent margin.
+* `recoveryHeight(margin,sink,lead)` returns a numerator in ft with
+  denominator 14945334600. Bounds are 762000 margin units, 30000 ft/min
+  down and 6 s. For premature descent loss use zero margin and 2 s.
+  The `pair` file proof connects both output margins to the two level-off
+  heights based on 0.25 g and the respective reaction times.
+* `pullGain(delta,t,lead)` returns additional gain above continuing at
+  the initial vertical speed, in cm scaled by 313812800. Supply the
+  nonnegative increase in vertical rate to reach the climb target in cm/s
+  (≤ 20000), and whole seconds through 80. The proof distinguishes the
+  delay, constant acceleration and final constant rate. As in
+  [TerrainClearance.h](../firmware/panel/TerrainClearance.h), the replay
+  uses a six-degree target. Tangent and quantization of that target are
+  outside the proof. Each interval of one second at a 0.005 m/s rounding
+  error can contribute at most 0.005 m to the final difference.
