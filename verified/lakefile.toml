@@ -1,0 +1,15 @@
+name = "horizon"
+defaultTargets = ["Horizon"]
+
+[[require]]
+name = "leanexe"
+git = "https://github.com/exaspec/leanexe"
+rev = "390be4f5d7cdc0f9cc126acb85cd29a9eaa53c34"
+
+[[require]]
+name = "imu"
+git = "https://github.com/jsmorph/imu.git"
+rev = "f184377aaf8ab6288cc94a53ad41b8ed9545a82e"
+
+[[lean_lib]]
+name = "Horizon"
