@@ -7,3 +7,6 @@ public import Horizon.Traffic
 public import Horizon.Modes
 public import Horizon.Navigation
 public import Horizon.Attitude
+public import Horizon.Timers
+public import Horizon.Coverage
+public import Horizon.Projection
