@@ -3,6 +3,8 @@
 Start with [dist/chooser.wasm](dist/chooser.wasm). Its only flight exports are
 `offer` and `settle`. [dist/horizon.wasm](dist/horizon.wasm) expands that same
 interface to 34 flight calculations and decisions.
+See [parity experiments](PARITY.md) for the additional verified binaries,
+requirements, counterexamples and replay instructions.
 It runs separately from the panel. No firmware, sensor driver, display, or aircraft
 control is changed. Use simulated inputs. These are proposed requirements for review,
 with no claim of flight suitability, certification or equivalence to all of True Horizon.
@@ -21,7 +23,7 @@ and its dependencies, run `make -C verified cache` before the first build.
 
 To check just the airport chooser, including its exact compiled bytes, run
 `make -C verified chooser`. This checks [Chooser.lean](checks/Chooser.lean) and
-replays the same synthetic frames as the full program. To check both modules
+replays the same synthetic frames as the full program. To check all modules
 and the IMU dependency, run `make -C verified check`.
 
 This builds the checked definitions, emits fresh binaries under `build/`, checks
