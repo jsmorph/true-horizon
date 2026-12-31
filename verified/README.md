@@ -3,9 +3,11 @@
 Start with [dist/chooser.wasm](dist/chooser.wasm). Its only flight exports are
 `offer` and `settle`. [dist/horizon.wasm](dist/horizon.wasm) expands that same
 interface to 34 flight calculations and decisions.
-Six small modules add 33 distinct operations and reuse the base heading
+Eleven small modules add 56 distinct operations and reuse the base heading
 correction. See [comparison results](PARITY.md) for the clock-rollover,
-traffic and alert-order counterexamples, inputs and proof boundaries.
+traffic and alert-order counterexamples. [Route and sensor comparisons](ROUTES.md)
+cover stale guidance, omitted airspace, terrain cell selection, glide reach
+and heading uncertainty. The 13 files expose 90 distinct flight operations.
 
 The code runs separately from the panel. No firmware, sensor driver, display, or aircraft
 control is changed. Use simulated inputs. These are proposed requirements for review,
@@ -19,9 +21,9 @@ provides a separate floating-point fusion module. Lake pins both dependencies.
 
 For a quick comparison using the committed Wasm files and the original
 panel headers, run `make -C verified compare`. This needs only Bash, Make,
-Node 22+ and a C++17 compiler. It covers flight state, traffic, alerts,
+sed, Node 22+ and a C++17 compiler. It covers flight state, traffic, alerts,
 terrain, guidance and heading. `make -C verified parity` rebuilds and proves
-these six files before replaying the same cases.
+these eleven files before replaying the same cases.
 
 Use the toolchain in [lean-toolchain](lean-toolchain), Git, Bash, Make, C++17,
 Python 3.11+ and Node 22+. Run from the repository root. The first build downloads
@@ -41,8 +43,9 @@ binaries on synthetic inputs. A failure stops the check. No release artifact is
 overwritten. `make -C verified source` checks the source alone. For a separate
 LeanChecker replay of this package's modules run `make -C verified recheck`.
 
-To change a rule, edit its specification and implementation together, run
-`make -C verified compile`, then `make -C verified verify`. If only the final
+To change a rule, edit its specification and implementation together. Run
+`make -C verified verify` for the base files or `make -C verified parity`
+for the extensions. If only the final
 byte comparison differs, review the change, update the copy in `dist/` and rerun
 the full check. Keep the baseline replay independent of the new chooser's history.
 
@@ -104,7 +107,7 @@ See [SPEC.md](SPEC.md) for the numerical domains and deliberate policy choices,
 [replay.mjs](checks/replay.mjs) for executable examples. The signatures in
 [Interface.lean](Horizon/Interface.lean) give the base module's signatures.
 Each additional binary has its own typed API, behavior theorem and exact
-file proof linked in [PARITY.md](PARITY.md).
+file proof linked in [PARITY.md](PARITY.md) or [ROUTES.md](ROUTES.md).
 
 ## Observations at the fork point
 
@@ -134,6 +137,11 @@ and quantizing samples is outside the proof.
 | clearance.wasm | 2274 | `6345411e85eccdebec99c1b0b5c40a0d8eca70590c704d392f234e84dd241066` |
 | director.wasm | 2041 | `fa8bf81caf10cbe3cde1c08b03fd7c8b0872d74a57c4b463d48f54c060a5a518` |
 | sensors.wasm | 2503 | `f16f7b9a08c3b78cf7efd9a02f475dfca58a85abf0ac9f6a9382dd46062c24b1` |
+| approach.wasm | 2737 | `5fa5d81b010c922697e76eba50c5a858f0e956291df3b853c1c4bc8d4bd7610d` |
+| spatial.wasm | 2035 | `92468d94bc1550b37df2c36247afc78c21d638aad8be10b5c9b9cdd37723eb6d` |
+| sampling.wasm | 2023 | `fe8af7ebfa881b1bd48dbfa7acc63776142a7f8ffc786e28c6f40549569d920a` |
+| range.wasm | 2111 | `561910ca6e73ba2a92c7ce9de8791c2623e5488b10e40cc17d4e3fecca4b142e` |
+| offset.wasm | 1884 | `71feda2a94eb053b8b17a1ca422fc71c083cb53e70a3fffd56304f1b8745d813` |
 
 The hashes identify this revision for convenience. The Lean proofs use
 the actual bytes. Update this table when changing any artifact.

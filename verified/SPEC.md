@@ -1,8 +1,8 @@
 # Proposed requirements for the experimental core
 
-The definitions here cover the base module. [PARITY.md](PARITY.md) specifies
-the six extensions, including the stricter traffic dwell, the alternative
-priority orders and continuous-time contact alongside modified tau.
+The definitions here cover the base module. [PARITY.md](PARITY.md) and
+[ROUTES.md](ROUTES.md) specify the eleven extensions, their comparison
+fixtures and differences from the panel.
 
 All exported parameters and results are unsigned 64-bit words in the order
 written in the Lean definitions. The Wasm instances use i64. Preserve the bits
@@ -185,7 +185,8 @@ reference with a shortest-arc residual, five-sigma gate, positive measurement
 variance and variance-weighted step rounded toward zero. Exact antipodes turn
 clockwise. Headings are below 360000, changes at most 360000, variances at
 most 10000000000 millidegrees squared. Learned compass deviation, reference
-selection, gyro drift and covariance evolution remain separate.
+selection and the wind estimator remain separate. [Offset](ROUTES.md#heading)
+adds scalar reference drift and covariance prediction and correction.
 
 **5c.** `project` returns a magnitude in microdegrees and an error budget in
 nanodegrees. Use rate magnitude and rate uncertainty in millidegrees per

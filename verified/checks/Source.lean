@@ -5,6 +5,12 @@ import Horizon.Alerts
 import Horizon.Clearance
 import Horizon.Director
 import Horizon.Sensors
+import Horizon.Approach
+import Horizon.Spatial
+import Horizon.Geodesy
+import Horizon.Sampling
+import Horizon.Range
+import Horizon.Offset
 import Lean
 
 -- Audit the transitive dependencies of every source declaration, including
