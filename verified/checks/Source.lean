@@ -3,6 +3,8 @@ import Horizon.Phase
 import Horizon.Geometry
 import Horizon.Alerts
 import Horizon.Clearance
+import Horizon.Director
+import Horizon.Sensors
 import Lean
 
 -- Audit the transitive dependencies of every source declaration, including

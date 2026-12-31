@@ -1,16 +1,14 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { openChooser } from "../chooser.mjs";
+import { calls, frames } from "./reference.mjs";
 
-const {call} = openChooser(readFileSync("build/alerts.wasm"));
+const call = calls("alerts");
 const rule = (old,dt,valid,value,trip,clear,instant,delay) =>
   call("qualify",old,dt,+valid,value,trip,clear,instant,delay);
 const gate = (x,hi,lo) => rule(0,0,true,x,hi,lo,0,0);
 const settings = [[45,42,50],[25,23,30],[10,8,15]];
-let old, prev, bank, fix, poses = 0, gaps = 0, frames = 0;
+let old, prev, bank, fix, poses = 0, gaps = 0, frameCount = 0;
 const histories = [{},{}], differences = [0,0];
-const rows = execFileSync("build/alerts", {encoding:"utf8"}).trim().split("\n");
+const rows = frames("alerts");
 for (const line of rows) {
   const [tag,...rest] = line.split(" ");
   const [a,b,c,d,key] = rest.map(Number);
@@ -53,10 +51,10 @@ for (const line of rows) {
       if (c && d) assert.equal(shown,policy ? 175 : 270,line);
       if ((shown === 175 || shown === 285 ? 290 : shown) !== key) differences[policy]++;
     }
-    frames++;
+    frameCount++;
   }
 }
-assert.deepEqual([poses,gaps,frames],[340,6,2004]);
-assert(differences.every(n => n > 0));
-console.log(`Alerts: ${poses} poses matched, ${gaps} missing-data differences, ${frames} priority frames, ` +
+assert.deepEqual([poses,gaps,frameCount],[340,6,2004]);
+assert.deepEqual(differences,[400,150]);
+console.log(`Alerts: ${poses} poses matched, ${gaps} missing-data differences, ${frameCount} priority frames, ` +
   `${differences[0]} table-order and ${differences[1]} early-step differences`);

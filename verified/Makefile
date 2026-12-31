@@ -77,10 +77,15 @@ replay:
 recheck: compile
 	$(RUN) bash checks/recheck.sh
 
-EXTRA = Phase Encounter Alerts Clearance
+EXTRA = Phase Encounter Alerts Clearance Director Sensors
 EXTRA_MODULES = Horizon.Geometry $(addprefix Horizon.,$(addsuffix Compiled,$(EXTRA)))
 .PHONY: parity
 parity:
 	$(BUILD) $(EXTRA_MODULES) Horizon.Certificate LeanExe.Pipeline.FileBytes
 	mkdir -p build
 	CXX="$(CXX)" $(RUN) bash checks/parity.sh $(EXTRA)
+
+# Quick C++ comparisons with the checked-in artifacts, without rebuilding Lean.
+.PHONY: compare
+compare:
+	CXX="$(CXX)" bash checks/compare.sh dist $(EXTRA)

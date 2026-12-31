@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { openChooser } from "../chooser.mjs";
-const {call} = openChooser(readFileSync("build/clearance.wasm"));
+import { calls, frames } from "./reference.mjs";
+
+const call = calls("clearance");
 const ft = (m,v,t) => call("recoveryHeight",m,v,t)/14945334600;
 let floors = 0, arrivals = 0, heights = 0, gains = 0;
 let worstFloor = 0, worstGain = 0, worstHeight = 0;
-const rows = execFileSync("build/clearance", {encoding:"utf8"}).trim().split("\n");
+const rows = frames("clearance");
 for (const line of rows) {
   const [tag,...rest] = line.split(" ");
   const [a,b,c,d,e,f,g,h,i] = rest.map(Number);

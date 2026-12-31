@@ -1,12 +1,32 @@
 # Executable comparisons with the panel
 
-Run `make -C verified parity` at the repository root. This builds the named
-modules, proves their file contracts, byte-compares the checked files with
-`dist/`, then runs synthetic C++ and Wasm traces. The C++ programs include the
+For a quick replay of the six additional binaries, run
+`make -C verified compare` from the repository root with Node 22+, a
+C++17 compiler and Bash. This uses the checked-in files and runs no Lean
+build. To rebuild and prove the same files, run `make -C verified parity`.
+It checks the file contracts, compares fresh bytes with `dist/`, then
+runs the same synthetic histories. The C++ programs include the
 [original headers](../firmware/panel/) at the fork base
 [`c05705e`](https://github.com/yegors/true-horizon/tree/c05705e7812374ef033936d2d0329f3da4ddb393).
 The tests pin specific differences so a firmware fix prompts review.
 `make -C verified check` also checks the base module, source axioms and IMU bridge.
+
+## Where the comparison stands
+
+|Area|Covered in the verified modules|Still outside the comparison or proof|
+|---|---|---|
+|Airports and performance|[Chooser, altitude, escape and profile calculations](SPEC.md)|Survey data, aircraft model accuracy and the full candidate generator|
+|Traffic|[Flight state and alert persistence](#flight-state-and-traffic-persistence), [encounters](#traffic-geometry-and-advisory-time)|Receiver filtering, ownship identification, geodesy, track selection and speech|
+|Alerting|[Condition timers, recovery and priority](#cautions-recovery-and-display-order)|Remaining condition detectors, advisory rotation and voice queue|
+|Terrain and glide|[Arrival and recovery](#arrival-and-terrain-clearance), [energy and coverage](SPEC.md)|DEM sampling, obstacle completeness, turns in wind and the full lateral sweep|
+|Guidance|[Flight director commands](#flight-director-commands), [leg, minimums and airspace kernels](SPEC.md)|Path generation, geodesic legs, all approach transitions, polygon clipping and continuous control|
+|Sensors|[Heading and IMU health](#heading-outliers-taxi-and-imu-health), [fusion bridge and projection](SPEC.md)|Full sensor fusion equivalence, calibration, wind estimator, covariance inputs and real sensor error|
+
+The strongest counterexamples are the [120° jump](#a-first-outlier-changes-the-displayed-heading-by-120),
+[zero-time waits](#confirmed-time-arithmetic-defects) and
+[pass-distance rounding](#exact-boundary-errors-in-the-panel-formula).
+Timing and threshold rules are relative to the cited source and requirements.
+The two alternative policies for contact and alert order are kept separate.
 
 Proofs cover the modeled Wasm calls on the stated domains. Host data preparation,
 C++ execution, JS sequencing, sensor interpretation, hardware and the choice of
@@ -226,3 +246,103 @@ This choice depends on how a missing sample is meant to affect the dwell.
   uses a six-degree target. Tangent and quantization of that target are
   outside the proof. Each interval of one second at a 0.005 m/s rounding
   error can contribute at most 0.005 m to the final difference.
+
+## Flight director commands
+
+[Definitions](Horizon/Director.lean) · [file theorem](checks/Director.lean) ·
+[director.wasm](dist/director.wasm) · [C++](checks/Director.cpp) · [replay](checks/director.mjs)
+
+The replay calls [FlightDirector::update](../firmware/panel/FlightDirector.h)
+on each synthetic frame. The file theorem feeds the actual NAV call into
+the bank command, including the turn-direction rule near a reversal.
+
+* `navTurn(desired,track,cross)` takes tracks in tenths of a degree in
+  [0,3600) and right-positive cross-track in centi-NM biased by 1000
+  (0–2000). Intercept is limited to 45°. The shortest signed turn uses
+  a +3600 bias in tenths of a degree. A half turn keeps its original sign.
+* `bankStep(turn,old,cap,ticks)` takes the previous target with the same
+  bias (1800–5400), a bank cap up to 250 tenths and 50 ms ticks. It limits
+  the change to 6°/s over at most half a second. The tests exercise the
+  default 20° cap. Computing a cap from true airspeed is a host operation.
+* `captureAlt(flc,remaining,rate)` takes whole ft remaining (≤ 100000).
+  For VS use the selected magnitude in ft/min. For level change use the
+  current rate toward the altitude clipped at zero. A level-change capture
+  uses at least 200 ft/min for the test. `altitudeRate(remaining,cap)`
+  calculates a magnitude under the hold limit. The host restores direction.
+* `vsRate(up,rate,above)` takes selected magnitude (≤ 2000 ft/min) and
+  aircraft height above reference in ft biased by 5000 (0–10000). Output
+  is half ft/min biased by 10000. `pathRate(nominal,below)` uses nominal
+  ft/min biased by 5000 (600–10000) and the path height **minus** aircraft
+  height biased by 5000 (0–10000). Subtract 5000 from the output in ft/min.
+
+The C++ and Wasm results agree in 4536 NAV frames within 0.0002° and
+exactly in 1560 VS/FLC and 54 glidepath rate frames. These are one-step
+commands. They exclude the aircraft response and pitch smoothing. In a
+shared example the selected altitude is 600 ft higher and the selected
+rate is 100 ft/min up. At 201 ft above the reference path the correction
+is −300 ft/min. Both command −200 ft/min. Whether path recapture should
+reverse the direction is a separate requirement to decide.
+
+## Heading outliers, taxi and IMU health
+
+[Definitions](Horizon/Sensors.lean) · [file theorem](checks/Sensors.lean) ·
+[sensors.wasm](dist/sensors.wasm) · [C++](checks/Sensors.cpp) · [replay](checks/sensors.mjs)
+
+### A first outlier changes the displayed heading by 120°
+
+Run [HeadingFusion::update](../firmware/panel/HeadingFusion.h) every
+200 ms with yaw 0°, compass sigma 2°, and twenty readings of 0°. Then
+supply 120° from the first bad tick onward, keeping yaw at 0°.
+
+|Raw tick at first outlier|Panel heading on first outlier|After 8000 ms|After 8200 ms|
+|---|---:|---:|---:|
+|0 (wrap)|120°|120°|120°|
+|1|0°|0°|120°|
+|123456|0°|0°|120°|
+|Verified rejection policy at all three origins|0°|0°|120°|
+
+The prior readings for the first two cases precede a genuine 32-bit wrap.
+`Offset::update` rejects the innovation, then writes 1 as the first
+rejection time when the clock is 0. In the same update, unsigned 0 − 1
+exceeds 8000. The recovery code discards the estimate and initializes
+from the very sample just rejected. The 1 ms shift is a control. It
+changes neither the measurements nor their intervals.
+
+`Behavior.first` proves that for **any** first residual outside the
+five-sigma gate, the decoded correction and reference calls retain the
+prior angle and begin a rejection run. This holds for any incoming time
+delta. The C++ replay propagates the panel's covariance. To isolate the
+gate and timeout the Wasm replay fixes predicted variance at 0.320879 deg²
+and measurement variance at 4 deg². The formal claim covers all bounded
+variances satisfying the rejection inequality.
+
+### Other zero-timestamp cases
+
+* With a new valid GPS epoch, 5 kt, zero turn and track sigma 15°, ground
+  contact beginning at tick 0 admits a GPS heading immediately. It then
+  withholds it at 200 ms and at 3000 ms. The required three seconds in
+  `updateGps` have elapsed at 3000 ms.
+* [imuStreamLost](../firmware/panel/ImuProcessing.h) reports a lost stream
+  for a gyro report timestamped zero, no other sensor, and a session
+  already four seconds old. The raw timestamp alone cannot distinguish
+  a real report at wrap from no report. Preserve presence at ingestion.
+
+### Calling convention
+
+* `correctHeading` reuses the [base model](SPEC.md) in millidegrees and
+  squared millidegrees. `referenceStep(prior,observed,corrected,accepted,
+  age,dt,backed)` takes that result, returning angle, new rejection age
+  and reset flag. Require positive measurement variance. Set backed only
+  to veto reinitialization of a GPS reference corroborated by the compass.
+  Age is 0 for no rejection or 1 + elapsed ms capped at 8002. Supply the
+  time between evaluated measurements, less than 2³² ms.
+* `taxi(age,dt,ground,valid,speed,rate,sigma)` updates the ground timer
+  every frame. Its age saturates at 3001. Supply an eligible fresh GPS
+  solution with usable yaw as valid. Inputs are nonnegative whole knots,
+  degrees per second and degrees. Return codes 0, 1, 2 mean withhold,
+  update offset, update offset and learn drift, respectively.
+* `streamLost(elapsed,gyro,gAge,accel,aAge)` uses ms since start and
+  explicit presence and age per sensor. `repeats(count,same)` counts
+  unchanged raw triples per sensor up to 100. `stuck(gyro,accel)` requires
+  both counters to reach 100. The replay checks 321 reports including
+  separate recoveries of each sensor.

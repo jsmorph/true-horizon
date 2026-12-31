@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { openChooser } from "../chooser.mjs";
+import { calls, frames } from "./reference.mjs";
 
-const {call} = openChooser(readFileSync("build/phase.wasm"));
+const call = calls("phase");
 const delta = (a,b) => call("tick32", a, b);
 let flight, timer, prev, matched = 0, wind = 0, zero = 0, gaps = 0;
 function reset(state, now) {
@@ -23,7 +21,7 @@ function step(now, i, g, h, danger) {
   timer = call("watch", ...timer, dt, danger);
   return [flight[0], Number(timer[0] === 2)];
 }
-for (const line of execFileSync("build/phase", {encoding:"utf8"}).trim().split("\n")) {
+for (const line of frames("phase")) {
   const [kind,...fields] = line.split(" ");
   const [a,b,c,d,e,f] = fields.map(Number);
   if (kind === "start") {
@@ -55,5 +53,5 @@ for (const line of execFileSync("build/phase", {encoding:"utf8"}).trim().split("
     gaps++;
   }
 }
-assert(zero === 8 && wind > 0 && gaps === 2);
+assert.deepEqual([matched,zero,wind,gaps],[11570,8,32,2]);
 console.log(`Phase: ${matched} matched, ${zero} clock-zero frames, ${wind} at 25 kt, ${gaps} interruptions`);

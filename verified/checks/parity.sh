@@ -6,6 +6,5 @@ for mod in "$@"; do
         "Horizon.$mod.compiled.module" "build/$name.wasm"
     lean -j1 -s 65536 "checks/$mod.lean"
     cmp "build/$name.wasm" "dist/$name.wasm"
-    "${CXX:-c++}" -std=c++17 -O1 -I ../firmware/panel "checks/$mod.cpp" -o "build/$name"
-    node "checks/$name.mjs"
 done
+bash checks/compare.sh build "$@"

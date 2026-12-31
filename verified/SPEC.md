@@ -1,5 +1,9 @@
 # Proposed requirements for the experimental core
 
+The definitions here cover the base module. [PARITY.md](PARITY.md) specifies
+the six extensions, including the stricter traffic dwell, the alternative
+priority orders and continuous-time contact alongside modified tau.
+
 All exported parameters and results are unsigned 64-bit words in the order
 written in the Lean definitions. The Wasm instances use i64. Preserve the bits
 when crossing a signed interface. Flags use 0 and 1. Use nonwrapping monotonic

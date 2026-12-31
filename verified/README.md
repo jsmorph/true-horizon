@@ -3,9 +3,11 @@
 Start with [dist/chooser.wasm](dist/chooser.wasm). Its only flight exports are
 `offer` and `settle`. [dist/horizon.wasm](dist/horizon.wasm) expands that same
 interface to 34 flight calculations and decisions.
-See [parity experiments](PARITY.md) for the additional verified binaries,
-requirements, counterexamples and replay instructions.
-It runs separately from the panel. No firmware, sensor driver, display, or aircraft
+Six small modules add 33 distinct operations and reuse the base heading
+correction. See [comparison results](PARITY.md) for the clock-rollover,
+traffic and alert-order counterexamples, inputs and proof boundaries.
+
+The code runs separately from the panel. No firmware, sensor driver, display, or aircraft
 control is changed. Use simulated inputs. These are proposed requirements for review,
 with no claim of flight suitability, certification or equivalence to all of True Horizon.
 
@@ -14,6 +16,12 @@ state explicitly. The companion [IMU project](https://github.com/jsmorph/imu/tre
 provides a separate floating-point fusion module. Lake pins both dependencies.
 
 ## Reproduce the checks
+
+For a quick comparison using the committed Wasm files and the original
+panel headers, run `make -C verified compare`. This needs only Bash, Make,
+Node 22+ and a C++17 compiler. It covers flight state, traffic, alerts,
+terrain, guidance and heading. `make -C verified parity` rebuilds and proves
+these six files before replaying the same cases.
 
 Use the toolchain in [lean-toolchain](lean-toolchain), Git, Bash, Make, C++17,
 Python 3.11+ and Node 22+. Run from the repository root. The first build downloads
@@ -94,7 +102,9 @@ alone cannot establish terrain clearance or runway suitability.
 See [SPEC.md](SPEC.md) for the numerical domains and deliberate policy choices,
 [host.mjs](host.mjs) for the unverified adapter, and
 [replay.mjs](checks/replay.mjs) for executable examples. The signatures in
-[Interface.lean](Horizon/Interface.lean) are the binding function inventory.
+[Interface.lean](Horizon/Interface.lean) give the base module's signatures.
+Each additional binary has its own typed API, behavior theorem and exact
+file proof linked in [PARITY.md](PARITY.md).
 
 ## Observations at the fork point
 
@@ -118,6 +128,12 @@ and quantizing samples is outside the proof.
 | --- | ---: | --- |
 | chooser.wasm | 2407 | `ed478a6e212aa81d22d6423a76b3c01c1b4dfc46c9f48602f39dc5845e62f9f0` |
 | horizon.wasm | 8978 | `8c6731edd5caadb45d5941f34335d82024aaf8a6ea35214d2281030e8b99637e` |
+| phase.wasm | 2372 | `565d2bd0080bb4b989bfd265dbb2e101bde94d8d84344eed3e463bde79e4b6df` |
+| encounter.wasm | 2527 | `8fbcfb267731e9240cd90543eba921e693eeb2ef5b5cd732f697d67e6909e2d9` |
+| alerts.wasm | 2281 | `cb20f22285a16cfcb7fefc829dc5bd801ab52e5a3879d474bb380eac7e63a0bf` |
+| clearance.wasm | 2274 | `6345411e85eccdebec99c1b0b5c40a0d8eca70590c704d392f234e84dd241066` |
+| director.wasm | 2041 | `fa8bf81caf10cbe3cde1c08b03fd7c8b0872d74a57c4b463d48f54c060a5a518` |
+| sensors.wasm | 2503 | `f16f7b9a08c3b78cf7efd9a02f475dfca58a85abf0ac9f6a9382dd46062c24b1` |
 
 The hashes identify this revision for convenience. The Lean proofs use
-the actual bytes. Update this table when changing either file.
+the actual bytes. Update this table when changing any artifact.
