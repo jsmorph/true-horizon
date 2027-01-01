@@ -3,13 +3,15 @@
 Start with [dist/chooser.wasm](dist/chooser.wasm). Its only flight exports are
 `offer` and `settle`. [dist/horizon.wasm](dist/horizon.wasm) expands that same
 interface to 34 flight calculations and decisions.
-Nineteen small modules add 82 distinct operations and reuse the base heading
+Twenty-four small modules add 102 distinct operations and reuse the base heading
 correction. See [comparison results](PARITY.md) for the clock-rollover,
 traffic and alert-order counterexamples. [Route and sensor comparisons](ROUTES.md)
 cover stale guidance, omitted airspace, terrain cell selection, glide reach
 and heading uncertainty. [Final approach comparisons](FINAL.md) cover straight
 and curved paths, holds, glidepath alerts, terrain fallback and wind initialization.
-The 21 files expose 116 distinct flight operations.
+[Procedure sequencing](SEQUENCING.md) covers commands, turn anticipation,
+step transitions and output consistency. The 26 files expose 136 distinct
+flight operations.
 
 The code runs separately from the panel. No firmware, sensor driver, display, or aircraft
 control is changed. Use simulated inputs. These are proposed requirements for review,
@@ -25,7 +27,9 @@ For a quick comparison using the committed Wasm files and the original
 panel headers, run `make -C verified compare`. This needs only Bash, Make,
 awk, sed, Node 22+ and a C++17 compiler. It covers flight state, traffic, alerts,
 terrain, guidance and heading. `make -C verified parity` rebuilds and proves
-these nineteen files before replaying the same cases.
+these twenty-four files before replaying the same cases. To check just the
+procedure controller and its geometry dependencies, run
+`make -C verified sequence`.
 
 Use the toolchain in [lean-toolchain](lean-toolchain), Git, Bash, Make, awk, sed, C++17,
 Python 3.11+ and Node 22+. Run from the repository root. The first build downloads
@@ -109,8 +113,8 @@ See [SPEC.md](SPEC.md) for the numerical domains and deliberate policy choices,
 [replay.mjs](checks/replay.mjs) for executable examples. The signatures in
 [Interface.lean](Horizon/Interface.lean) give the base module's signatures.
 Each additional binary has its own typed API, behavior theorem and exact
-file proof linked in [PARITY.md](PARITY.md), [ROUTES.md](ROUTES.md) or
-[FINAL.md](FINAL.md). [FinalPath.lean](checks/FinalPath.lean) also proves
+file proof linked in [PARITY.md](PARITY.md), [ROUTES.md](ROUTES.md), [FINAL.md](FINAL.md) or
+[SEQUENCING.md](SEQUENCING.md). [FinalPath.lean](checks/FinalPath.lean) also proves
 what happens when the decoded track, curve and descent files are used together.
 Try the [final leg examples](FINAL.md#try-a-final-leg) with Node.
 
@@ -155,6 +159,11 @@ and quantizing samples is outside the proof.
 | glidepath.wasm | 2014 | `5d41e3eafe36d754c979bcf8e7edaef31918a32d0f45bfbdc1b07ae842288490` |
 | tiles.wasm | 1951 | `d768f3e13e5232c3cc7853f3c88be78200acc160a513bfde07b00d62b38bbab6` |
 | airdata.wasm | 2241 | `a67e1ee58af86d15ee24da2b0104290622144de5438e9319c916e926620eebb6` |
+| junction.wasm | 1911 | `18f4b37b2403a51f966ce30a05cc59ab349741612420d0f57d5c612cb7ae4bb7` |
+| passage.wasm | 2108 | `a874f2a1d03143ceb48c8d1a58f507660f15adc828b610fe88f0d48f24363ca2` |
+| stepper.wasm | 2339 | `8c6b04472c31311ab04140bef8cee8c877b1221297e4fbc61b3622606ccfe3f1` |
+| vectors.wasm | 1912 | `33fef0cc3a098414a849ba54a2b4bf37a5000f2ace1526821d137eeb73f2566c` |
+| readout.wasm | 1804 | `957cbaf5bcad04e886f618aa26b22045a6ab2f2730027b7295107ebda9a55b4f` |
 
 The hashes identify this revision for convenience. The Lean proofs use
 the actual bytes. Update this table when changing any artifact.

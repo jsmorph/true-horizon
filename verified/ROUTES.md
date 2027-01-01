@@ -62,8 +62,8 @@ altitudes. Zero means missing. Keep encoded altitudes at most 200,000.
   Supply the inferred height only for an applicable final fix.
   `resolveLeg` takes completion, ID, course, target and the next result
   triple. Use a zero triple at the end. [FINAL.md](FINAL.md) covers path geometry and outbound
-  holds. Explicit go-around input, full hold entry and autopilot coupling
-  remain outside the proof.
+  holds. [Procedure sequencing](SEQUENCING.md) adds explicit go-around
+  and hold entry. Autopilot coupling remains outside the proof.
 
 ## Geometry
 

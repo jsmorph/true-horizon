@@ -1,6 +1,6 @@
 # Executable comparisons with the panel
 
-For a quick replay of the nineteen additional binaries, run
+For a quick replay of the twenty-four additional binaries, run
 `make -C verified compare` from the repository root with Node 22+, a
 C++17 compiler, awk, sed and Bash. This uses the checked-in files and runs no Lean
 build. To rebuild and prove the same files, run `make -C verified parity`.
@@ -10,7 +10,8 @@ runs the same synthetic histories. The C++ programs use the
 [`c05705e`](https://github.com/yegors/true-horizon/tree/c05705e7812374ef033936d2d0329f3da4ddb393).
 [ROUTES.md](ROUTES.md) describes how two fixtures isolate functions from those
 headers. [FINAL.md](FINAL.md) covers the path, wind and tile comparisons,
-including the failed-read fixture. The tests pin specific differences so a
+including the failed-read fixture. [SEQUENCING.md](SEQUENCING.md) covers
+turn anticipation and mixed procedures. The tests pin specific differences so a
 firmware fix prompts review.
 `make -C verified check` also checks the base module, source axioms and IMU bridge.
 
@@ -22,7 +23,7 @@ firmware fix prompts review.
 |Traffic|[Flight state and alert persistence](#flight-state-and-traffic-persistence), [encounters](#traffic-geometry-and-advisory-time)|Receiver filtering, ownship identification, geodesy, track selection and speech|
 |Alerting|[Condition timers, recovery and priority](#cautions-recovery-and-display-order)|Remaining condition detectors, advisory rotation and voice queue|
 |Terrain and glide|[Arrival and recovery](#arrival-and-terrain-clearance), [energy and coverage](SPEC.md), [sampling](ROUTES.md#terrain), [radials](ROUTES.md#glide) and [fallback](FINAL.md#terrain)|Storage I/O and concurrency, obstacle completeness, turns in wind, sample generation and worker scheduling|
-|Guidance|[Flight director commands](#flight-director-commands), [leg, minimums and airspace kernels](SPEC.md), [sequencing](ROUTES.md#approaches), [geometry](ROUTES.md#geometry) and [final approach](FINAL.md)|Bearing inputs, complete procedure state, polygon assembly and continuous control|
+|Guidance|[Flight director commands](#flight-director-commands), [leg, minimums and airspace kernels](SPEC.md), [leg decisions](ROUTES.md#approaches), [geometry](ROUTES.md#geometry), [final approach](FINAL.md) and [procedure sequencing](SEQUENCING.md)|Pack normalization, bearing inputs, host state updates, polygon assembly and continuous control|
 |Sensors|[Heading and IMU health](#heading-outliers-taxi-and-imu-health), [fusion bridge and projection](SPEC.md), [drift and covariance](ROUTES.md#heading), [wind and source selection](FINAL.md#wind-and-heading)|Full sensor fusion equivalence, calibration, wind filter updates, noise inputs and real sensor error|
 
 The strongest counterexamples are the [120° jump](#a-first-outlier-changes-the-displayed-heading-by-120),

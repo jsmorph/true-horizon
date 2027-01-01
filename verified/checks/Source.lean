@@ -19,6 +19,11 @@ import Horizon.Turns
 import Horizon.Glidepath
 import Horizon.Tiles
 import Horizon.AirData
+import Horizon.Junction
+import Horizon.Passage
+import Horizon.Stepper
+import Horizon.Vectors
+import Horizon.Readout
 import Lean
 
 -- Audit the transitive dependencies of every source declaration, including

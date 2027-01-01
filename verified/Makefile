@@ -77,7 +77,8 @@ replay:
 recheck: compile
 	$(RUN) bash checks/recheck.sh
 
-EXTRA = Phase Encounter Alerts Clearance Director Sensors Approach Spatial Sampling Range Offset Curve Radial Track Descent Turns Glidepath Tiles AirData
+ROUTING = Junction Passage Stepper Vectors Readout
+EXTRA = Phase Encounter Alerts Clearance Director Sensors Approach Spatial Sampling Range Offset Curve Radial Track Descent Turns Glidepath Tiles AirData $(ROUTING)
 EXTRA_MODULES = Horizon.Geometry Horizon.Geodesy Horizon.ArcBounds Horizon.LineBounds $(addprefix Horizon.,$(addsuffix Compiled,$(EXTRA)))
 .PHONY: parity
 parity:
@@ -89,3 +90,12 @@ parity:
 .PHONY: compare
 compare:
 	CXX="$(CXX)" bash checks/compare.sh dist $(EXTRA)
+
+# Only the procedure controller and its geometry and guidance dependencies.
+PROCEDURE = Approach Turns Track Radial Curve Descent $(ROUTING)
+.PHONY: sequence
+sequence:
+	$(BUILD) Horizon.ArcBounds Horizon.LineBounds Horizon.Certificate LeanExe.Pipeline.FileBytes \
+	  $(addprefix Horizon.,$(addsuffix Compiled,$(PROCEDURE)))
+	mkdir -p build
+	CXX="$(CXX)" $(RUN) bash checks/parity.sh $(PROCEDURE)

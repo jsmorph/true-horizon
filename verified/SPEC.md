@@ -1,7 +1,8 @@
 # Proposed requirements for the experimental core
 
 The definitions here cover the base module. [PARITY.md](PARITY.md),
-[ROUTES.md](ROUTES.md) and [FINAL.md](FINAL.md) specify the nineteen extensions, their comparison
+[ROUTES.md](ROUTES.md), [FINAL.md](FINAL.md) and [SEQUENCING.md](SEQUENCING.md)
+specify the twenty-four extensions, their comparison
 fixtures and differences from the panel.
 
 All exported parameters and results are unsigned 64-bit words in the order

@@ -198,7 +198,8 @@ All 3,249 lead distances and 7,776 outbound comparisons agreed within
 1 and outbound course 180° but `g.holding` was false. The next stationary
 frame reported true. The panel sets the flag before entering the hold.
 Derive the flag from the returned phase of [holdStep](ROUTES.md#approaches).
-Output assembly and the full hold entry procedure remain host work.
+[Procedure sequencing](SEQUENCING.md) adds entry gates, phase-based
+steering and display flags.
 
 ## Glidepath
 
@@ -282,7 +283,7 @@ This is a consistency requirement proposed for review.
   instead of compass (3) on the panel with the same 75° heading.
 
 The four-state wind filter update, measurement alignment and calibration,
-geodetic and trigonometric conversions, full procedure sequencing and
+geodetic and trigonometric conversions, procedure data decoding and
 display integration still need separate specifications. These are
 experimental file contracts and host tests. No device or flight performance
 is inferred.
