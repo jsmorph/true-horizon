@@ -131,6 +131,7 @@ void flightCases() {
         }
 }
 #include "DecisionTests.h"
+#include "TripCases.h"
 
 struct Terrain {
   float at = 0, top = 0;
@@ -289,5 +290,6 @@ int main() {
   decisionCases();
   electionCases();
   boundaries();
+  joinedCases();
   wasm.end();
 }

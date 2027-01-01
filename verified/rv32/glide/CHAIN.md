@@ -105,7 +105,7 @@ does not infer what happened between readings.
 - The [ranking and chooser callers](SELECTION.md) derive the settled slot and both identifier loads from the scan, table and clock words.
 - The [terrain callers](TERRAIN.md) derive the planner, arrival and scan calls from the entry packet and array. The panel still supplies the sampled heights.
 - The [linked controller](CONTROLLER.md) derives the watch and handoff from memory.
-  The upstream trace requires the calls and connections in [Profile and Judged](Panel.lean).
+  The [judged update proof](OBSERVATION.md) derives the upstream calls on the supplied packets and checks their composition under explicit transfer hypotheses.
   The [call-site proofs](Sites.lean) cover individual jump instructions
   and the core returns. The traces do not prove that arbitrary execution
   of the compiled panel constructs those arguments, invokes every required

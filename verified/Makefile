@@ -248,4 +248,5 @@ glide-compare: dwell-compare
 	cp $(RT)/glide/firmware/panel/Glide.h build/rv32/StagedGlide.h
 	$(CXX) $(RTFLAGS) -Iruntime -Ibuild/rv32 -Irv32/glide rv32/glide/Compare.cpp $(RT)/Wamr.o $(RTLINK) -o $(RT)/glide-replay
 	$(RT)/glide-replay >build/rv32/calls
+	python3 -B rv32/glide/transport.py
 	LEAN_PATH="$(CURDIR)/build/rv32" lean -s 65536 --run rv32/glide/Replay.lean <build/rv32/calls

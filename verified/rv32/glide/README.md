@@ -2,11 +2,11 @@
 
 **Claim.** For the [recorded application](evidence.json), 29 linked RV32
 routines implement the stated discrete equations and transitions.
-The [wind and energy controller](PERFORMANCE.md) runs from binary32 words
-through return. The [terrain controllers](TERRAIN.md) prove the linked grid, ray and field computations through return. The [ranking and chooser proofs](SELECTION.md) include the indexed reads of airport IDs. The [alert controller](CONTROLLER.md) has a single execution proof from
-the prepared watch packet through the dispatch decision and history
-update. The upstream [field-to-packet composition](Panel.lean) still
-requires the stated calls and data connections. The experimental build
+The [judged update proof](OBSERVATION.md) connects the [flight](PERFORMANCE.md),
+[terrain](TERRAIN.md), [selection](SELECTION.md) and [alert](CONTROLLER.md)
+controllers. It derives the internal calls and results from linked code.
+Host transfers between entries, supplied data and scheduling are explicit
+conditions. The experimental build
 has no demonstrated operational approval.
 
 **Review guide.** The [component statements](CHAIN.md) give the scan,
@@ -27,8 +27,8 @@ count, and the individual direct calls. A new link needs a fresh check.
 | Evidence | Checked result |
 | --- | --- |
 | Linked code | 29 native routines, the flight, grid, ray, field, rank and chooser controllers and the alert controller through dispatcher branch selection. All 74 identified direct calls are checked in both images. |
-| Proof dependencies | [70 composition and supporting theorems](Audit.lean), the individual file proofs and the dispatcher use only the allowed Lean foundations. |
-| Synthetic replay | 13,055 isolated calls, 177 selection packets, 280 terrain packets, 108 complete flight packets, 231 connected controller frames and 103 separate dispatcher frames. [The host harness](Compare.cpp) exercises the staged headers. |
+| Proof dependencies | [75 composition and supporting theorems](Audit.lean), the individual file proofs and the dispatcher use only the allowed Lean foundations. |
+| Synthetic replay | 13,855 isolated calls, 225 selection packets, 328 terrain packets, 124 complete flight packets, 247 connected controller frames and 103 separate dispatcher frames. [The host harness](Compare.cpp) exercises the staged headers. |
 | Desktop regression | The repository desktop suite covers the baseline firmware. The staged P4 tests above supply separate evidence for the experimental path. |
 
 ## Calculation requirements

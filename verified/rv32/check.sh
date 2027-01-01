@@ -55,6 +55,7 @@ if [[ $backend == glide ]]; then
   python3 -B rv32/glide/board.py
   check rv32/glide/Board "$out/rv32/glide/Board.lean"
   check rv32/glide/Through
+  for name in Trip Batch Observation; do check "rv32/glide/$name"; done
   check rv32/glide/Audit
   python3 -B rv32/glide/reject.py
 fi
