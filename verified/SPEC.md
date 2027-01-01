@@ -95,7 +95,9 @@ the **Better** notice, not suppression of the panel's out-of-reach message.
 [Better.lean](Horizon/Better.lean) proves the transition, bounded age, and
 preservation of a duplicate-free, growing report list. The
 [file theorem](checks/Better.lean) includes named calls on the decoded bytes.
-The panel's bitset implements membership outside Lean.
+The WAMR reference maintains membership in the host. In the separate
+[P4 dwell build](rv32/README.md), the proof includes the native bitmap
+update and its correspondence to the report list.
 
 [The regression](checks/Better.cpp) calls Horizon's actual `glide::Watch`
 once per second with 100 ft spare and a 900 ft alternative. At t=5, replacing

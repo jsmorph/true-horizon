@@ -26,6 +26,8 @@ if [[ $backend != native ]]; then
   options+=(--build-property "build.extra_libs=\"$out/libwamr-p4.a\"")
 fi
 arduino-cli compile "${options[@]}" --jobs "${P4_JOBS:-2}" --build-path "$app" "$fw/panel"
-if [[ $backend != native ]]; then
+if [[ $backend == dwell ]]; then
+  bash rv32/check.sh
+elif [[ $backend != native ]]; then
   python3 -B runtime/catalog.py check "$scope" "$app/panel.ino.bin"
 fi

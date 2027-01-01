@@ -2,7 +2,9 @@
 
 WAMR is the reference implementation for all 27 integer Wasm modules in a
 staged copy of Horizon. Use simulated inputs only. The stock panel keeps
-control of the display, alerts and guidance. No active replacement switch exists.
+control of the display, alerts and guidance in the shadow targets below.
+The separate [P4 dwell build](../rv32/README.md) gives the native block control
+of one alert decision and proves its linked instructions through branch selection.
 The extra work still consumes memory and frame time, and a platform fault could
 affect the whole panel.
 

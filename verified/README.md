@@ -14,6 +14,10 @@ step transitions and output consistency. [Alternate-field notices](SPEC.md#alter
 changes of candidate during dwell and repeated offers. The 27 files expose 137
 distinct flight operations through 140 bindings.
 
+The [P4 alternate-field build](rv32/README.md) replaces one alert decision
+in a staged sketch. Its proof covers the linked machine instructions from
+function entry through selection of the alert branch. WAMR is the reference.
+
 The [shadow integration](runtime/README.md) makes every binding available in
 an opt-in copy of the panel. Try `make -C verified core-wasm` on x86-64 Linux.
 Use `make -C verified core` for the file and Clight proofs and comparisons with

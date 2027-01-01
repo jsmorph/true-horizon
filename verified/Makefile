@@ -209,3 +209,18 @@ core-x86-layout: core-verify
 	$(LAKE) -d $(LX)/x86 -R -K leanThreads=1 build DirectX86.ObjectFile
 	python3 -B runtime/catalog.py bind core
 	CC="$(CC)" $(RUN) bash runtime/x86.sh layout
+
+# Only this staged P4 variant gives the native decision control of a panel alert.
+.PHONY: core-p4-dwell core-p4-dwell-check dwell-compare
+core-p4-dwell:
+	python3 -B runtime/catalog.py bind core
+	SCOPE=core bash runtime/p4.sh dwell
+	$(MAKE) SCOPE=core dwell-compare
+
+core-p4-dwell-check:
+	bash rv32/check.sh
+	$(MAKE) SCOPE=core dwell-compare
+
+dwell-compare: runtime-prepare
+	$(CXX) $(RTFLAGS) -Iruntime rv32/Compare.cpp $(RT)/Wamr.o $(RTLINK) -o $(RT)/rv32-compare
+	$(RT)/rv32-compare <build/rv32/frames

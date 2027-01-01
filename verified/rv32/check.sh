@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Compile the two pinned LeanExe files and every theorem afresh. No Lake
+# cache, fast imports or precompiled project dependencies in the search path.
+set -euo pipefail
+lx=${LEANEXE_DIR:-.lake/packages/leanexe}
+revision=390be4f5d7cdc0f9cc126acb85cd29a9eaa53c34
+[[ $(git -C "$lx" rev-parse HEAD) == "$revision" ]]
+[[ $(lean --version) == "Lean (version 4.36.0,"* ]]
+out="$PWD/build/rv32"
+export LEAN_PATH="$out"
+mkdir -p "$out"/{LeanExe/RV32,Horizon,rv32}
+check() {
+  lean -j2 -s 65536 -o "$out/$1.olean" "${2:-$1.lean}"
+}
+(
+  cd "$lx"
+  for name in LeanExe/Base LeanExe/RV32/Machine; do
+    git show "$revision:$name.lean" | cmp - "$name.lean"
+    check "$name"
+  done
+)
+check Horizon/Better
+python3 -B runtime/catalog.py check core build/core/dwell/p4/panel.ino.bin
+python3 -B rv32/link.py
+check rv32/Steps
+check rv32/Linked "$out/rv32/Linked.lean"
+for name in Words Memory Paths Effects Correct Entry History Boundary Image; do
+  check "rv32/$name"
+done
+python3 -B rv32/reject.py
+lean -s 65536 --run rv32/Replay.lean >"$out/frames"
