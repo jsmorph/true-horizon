@@ -20,7 +20,9 @@ check() {
   done
 )
 check Horizon/Better
-python3 -B runtime/catalog.py check core build/core/dwell/p4/panel.ino.bin
+backend=dwell
+if [[ ${GLIDE_P4:-} == 1 ]]; then backend=glide; fi
+python3 -B runtime/catalog.py check core build/core/$backend/p4/panel.ino.bin
 python3 -B rv32/link.py
 check rv32/Steps
 check rv32/Linked "$out/rv32/Linked.lean"
@@ -29,3 +31,13 @@ for name in Words Memory Paths Effects Correct Entry History Boundary Image; do
 done
 python3 -B rv32/reject.py
 lean -s 65536 --run rv32/Replay.lean >"$out/frames"
+if [[ $backend == glide ]]; then
+  for name in Equations Rules Wind Costs Point Files; do
+    check "rv32/glide/$name"
+  done
+  check rv32/glide/Linked "$out/rv32/glide/Linked.lean"
+  check rv32/glide/Traces
+  for name in Range Energy Radial Paths; do check "Horizon/$name"; done
+  check rv32/glide/Reference
+  python3 -B rv32/glide/reject.py
+fi

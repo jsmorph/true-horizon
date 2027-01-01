@@ -8,14 +8,14 @@ from os import environ
 from catalog import modules
 
 backend, = argv[1:]
-if backend not in ("wasm", "native", "paired", "dwell"):
-    raise SystemExit("Expected wasm, native, paired or dwell")
+if backend not in ("wasm", "native", "paired", "dwell", "glide"):
+    raise SystemExit("Expected wasm, native, paired, dwell or glide")
 scope = environ.get("SCOPE", "runtime")
 if scope not in ("core", "runtime"):
     raise SystemExit("Expected runtime or core")
 core = scope == "core"
-if backend == "dwell" and not core:
-    raise SystemExit("The dwell build requires SCOPE=core")
+if backend in ("dwell", "glide") and not core:
+    raise SystemExit(f"The {backend} build requires SCOPE=core")
 build = Path("build") / scope
 root = build / backend
 panel = root / "firmware/panel"
@@ -60,7 +60,7 @@ for asset in assets:
 
 after("Glide.h", '#include "Psram.h"', '#include "History.h"')
 after("Glide.h", '  Chooser chooser;', '  chooserShadow::History primaryShadow, alternateShadow;')
-engine = "Wasm" if backend == "dwell" else backend.capitalize()
+engine = "Wasm" if backend in ("dwell", "glide") else backend.capitalize()
 after("PanelScreens.h", '#include "Glass.h"', f'''#include "Backend.h"
 namespace chooserShadow {{ inline {engine} engine; }}
 ''' + ('#include "PanelCore.h"' if core else ''))
@@ -83,9 +83,11 @@ replace(root / "tests/RenderScreens.cpp", "int main(int argc, char** argv) {",
 
 if core:
     after("GlideScreen.h", "  p.alternateShadow = {};", "  chooserShadow::core.resetOffers();")
-    if backend == "dwell":
+    if backend in ("dwell", "glide"):
         from runpy import run_path
         run_path("rv32/stage.py")["install"](panel, replace, after)
+        if backend == "glide":
+            run_path("rv32/glide/stage.py")["install"](panel, replace, after)
     else:
         replace(panel / "GlideScreen.h", "        p.spareFt = p.spare.update(p.watch.spareFt);", """
         bool qualifies = p.another && p.watch.tight() && p.other.spare.ft >= p.watch.spareFt + 500;

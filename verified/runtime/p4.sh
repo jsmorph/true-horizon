@@ -5,6 +5,7 @@ backend=$1
 scope=${SCOPE:-runtime}
 [[ $scope == core || $scope == runtime ]]
 out="$PWD/build/$scope"
+if [[ $backend == glide ]]; then bash rv32/glide/emit.sh; fi
 python3 -B runtime/stage.py "$backend"
 fw="$out/$backend/firmware"
 app="$out/$backend/p4"
@@ -28,6 +29,8 @@ fi
 arduino-cli compile "${options[@]}" --jobs "${P4_JOBS:-2}" --build-path "$app" "$fw/panel"
 if [[ $backend == dwell ]]; then
   bash rv32/check.sh
+elif [[ $backend == glide ]]; then
+  GLIDE_P4=1 bash rv32/check.sh
 elif [[ $backend != native ]]; then
   python3 -B runtime/catalog.py check "$scope" "$app/panel.ino.bin"
 fi

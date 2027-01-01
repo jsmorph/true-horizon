@@ -1,0 +1,204 @@
+// The unmodified and staged Glide.h share the same host dependencies.
+// Every call to a staged leaf is recorded for independent RV32 replay.
+#include "Backend.h"
+#include "Glide.h"
+#define glide staged
+#include "StagedGlide.h"
+#undef glide
+#include <cassert>
+#include <cstdio>
+#include <initializer_list>
+#include <algorithm>
+
+namespace glideKernel {
+using namespace chooserShadow;
+Wasm wasm;
+
+static Pair record(const char* name, std::initializer_list<U> args, U a, U b = 0) {
+  std::printf("%s %u %u", name, a, b);
+  for (U x : args) std::printf(" %u", x);
+  std::puts("");
+  return (Pair(b) << 32) | a;
+}
+
+Pair glide_project(U n, U e, U c, U s) {
+  int64_t north = int32_t(n), east = int32_t(e);
+  return record("project", {n,e,c,s}, north*int32_t(c)+east*int32_t(s), east*int32_t(c)-north*int32_t(s));
+}
+Pair glide_wind(U v, U c, U f, U h, U t, U r) {
+  uint64_t forward[1], y[2];
+  assert(wasm.call<Op::radial_windForward>({v,c}, forward));
+  assert(wasm.call<Op::horizon_windRate>({v,c,f,h,t,r}, y));
+  // windRate checks the lower bound alone. Compose with the reference root.
+  bool ok = f == forward[0] && y[0];
+  return record("wind", {v,c,f,h,t,r}, ok ? y[1] : 0, ok ? f+t-h : 0);
+}
+Pair glide_costs(U v, U w, U t, U r) {
+  uint64_t y[3];
+  assert(wasm.call<Op::horizon_costs>({v,w,t,r,0,0}, y));
+  return record("costs", {v,w,t,r}, y[0], y[1]);
+}
+U glide_start(U a, U turn, U speed) {
+  uint64_t y[2];
+  assert(wasm.call<Op::horizon_glideBudget>({a,100*turn,100*speed,0,0,0}, y));
+  return record("start", {a,turn,speed}, y[0] ? y[1] : 0-y[1]);
+}
+Pair glide_point(U a, U v, U d, U g, U r, U f, U k) {
+  uint64_t y[2];
+  assert(wasm.call<Op::range_glidePoint>({a,100*v,d,g,100*r,f,k}, y));
+  assert(y[0] >= 800000000000ULL && y[0] % 100 == 0);
+  return record("point", {a,v,d,g,r,f,k}, (y[0]-800000000000ULL)/100, y[1]);
+}
+Pair glide_limit(U m, U at, U n, U d) {
+  return record("limit", {m,at,n,d}, std::min(m,n), n < m ? d : at);
+}
+Pair glide_advance(U tag, U d, U prev) {
+  uint64_t y[1];
+  assert(wasm.call<Op::range_rayReach>({tag,d,prev}, y));
+  // The Wasm primitive folds backwards. A forward walk keeps the prefix on stop.
+  bool cont = tag == 1 || tag == 2;
+  return record("advance", {tag,d,prev}, cont ? y[0] : prev, cont);
+}
+U glide_smooth(U l, U c, U r) {
+  uint64_t y[1];
+  assert(wasm.call<Op::range_smoothRay>({l,c,r}, y));
+  return record("smooth", {l,c,r}, y[0]);
+}
+U glide_eligible(U id, U other, U current, U tight) {
+  bool yes = tight && other >= zero && int64_t(other)-current >= 1000000;
+  return record("eligible", {id,other,current,tight}, yes ? id : 65535);
+}
+
+struct Terrain {
+  float at = 0, top = 0;
+  int closed = 0;
+  bool known() const { return true; }
+  float start(double, double, float d) { return d; }
+  float operator()(float north, float) const {
+    return fabsf(north/1852-at) < .015f ? top : 0;
+  }
+  bool partial() { ++closed; return false; }
+};
+
+template<class Sweep, class Ask>
+int closeCount() {
+  Sweep s{};
+  s.running = s.out.partial = true;
+  s.stepNm = .1f;
+  s.job.altitudeFt = 2000;
+  Terrain t;
+  s.step(Ask{},t,1);
+  assert(s.out.partial);
+  return t.closed;
+}
+
+template<class Ask>
+Ask example() {
+  Ask a;
+  a.altitudeFt = 4000;
+  a.ratio = glide::feetPerNm / 600;
+  a.arriveFt = 1000;
+  return a;
+}
+
+void scenarios() {
+  auto old = example<glide::Ask>();
+  auto a = example<staged::Ask>();
+  auto path = a.path(0);
+  assert(path.rate == 600 && path.start == grid(4000,false));
+  Terrain flat, gap{2,NAN}, ridge{2,2600};
+  float stock = glide::reachAlong(old,flat,0,.05f), now = staged::reachAlong(a,flat,0,.05f);
+  assert(old.lossPerNm(0) == 600 && old.spareFt(0,5,0) == 0);
+  assert(now == 5.f && stock < 5.f && stock > 4.94f);
+  assert(staged::spareTo(a,&flat,5*1852,0,0,.05f).ft == 0);
+  assert(staged::spareTo(a,&flat,5*1852,0,1,.05f).ft == -1);
+  auto hill = staged::spareTo(a,&ridge,4*1852,0,0,.05f);
+  assert(hill.ground && hill.atNm == 2 && hill.ft == -100);
+  assert(staged::reachAlong(a,ridge,0,.05f) == 1.95f);
+  float oldGap = glide::reachAlong(old,gap,0,.05f);
+  float newGap = staged::reachAlong(a,gap,0,.05f);
+  auto oldField = glide::spareTo(old,&gap,4*1852,0,0,.05f);
+  auto newField = staged::spareTo(a,&gap,4*1852,0,0,.05f);
+  assert(oldGap > 4 && newGap == 1.95f && oldField.ft >= 599 && newField.ft == -99999);
+  assert((closeCount<glide::Sweep,glide::Ask>() == 0));
+  assert((closeCount<staged::Sweep,staged::Ask>() == 1));
+  staged::Result r;
+  r.fieldCount = 1;
+  r.field[0].airport = 0;
+  r.field[0].spare = newField;
+  assert(staged::Chooser{}.update(r, 0) == -1);
+  std::fprintf(stderr, "Stock/staged at equality %.7f/%.7f NM, gap %.7f/%.7f NM, "
+      "field %.2f/unknown ft, cleanup 0/1\n", stock,now,oldGap,newGap,oldField.ft);
+  a.windNorthKt = -20;
+  assert(a.path(0).rate > path.rate);
+  a.windNorthKt = 20;
+  assert(a.path(0).rate < path.rate);
+  a.windEastKt = 200;
+  assert(!a.path(0).rate && !staged::reachAlong(a,flat,0,.05f));
+  a.windEastKt = a.windNorthKt = 0;
+  a.trackDeg = 180;
+  a.indicatedKt = 50;
+  assert(a.path(0).start < path.start);
+  a.ratio = NAN;
+  assert(!a.path(0).rate);
+  staged::Watch watch;
+  uint16_t candidate = 0;
+  watch.update(100,60,7,600,1000,candidate);
+  assert(candidate == 7);
+  watch.update(100,60,7,599.99f,2000,candidate);
+  assert(candidate == staged::noAirport);
+  assert(hi(path.sample(80001,0,true)) == 3);
+}
+
+void boundaries() {
+  uint64_t weak[2];
+  assert(wasm.call<Op::horizon_windRate>({880,0,879,0,0,970},weak));
+  assert(weak[0] && !glide_wind(880,0,879,0,0,970));
+  // The cap on en-route reserve allows transit but cannot award full reach.
+  assert(hi(glide_point(grid(300,false),0,2000,grid(0,true),1000,0,1)) == 1);
+  assert(hi(glide_point(grid(300,false),0,2000,grid(0,true),1000,1,1)) == 0);
+  glide_project(-5000,5000,-10000,10000);
+  glide_project(5000,5000,10000,-10000);
+  for (U v : {1,88,299,300}) for (U w : {0u,v-1,v})
+    for (U r : {400,970,6000}) for (U t : {0,1,179,180}) {
+      auto cost = glide_costs(v,w,t,r);
+      glide_start(0,lo(cost),hi(cost));
+      glide_start(20000000,lo(cost),hi(cost));
+    }
+  for (U v : {10,50,880,3000}) for (U c : {0u,v-1,v,v+1,10000u}) {
+    U f = c < v ? U(sqrt(double(v*v-c*c))) : 0;
+    for (U h : {0u,f/2,f,10000u}) for (U t : {0,10000})
+      for (U r : {400,6000}) glide_wind(v,c,f,h,t,r);
+    glide_wind(v,c,f+1,0,0,970);
+    if (f) glide_wind(v,c,f-1,0,0,970);
+  }
+  for (U h : {48,49,50}) glide_wind(50,0,50,h,0,970);
+  for (U d : {0,1,1999,2000,2001,80000}) for (U f : {0,1}) for (U k : {0,1}) {
+    glide_point(0,9375,d,20000000,5000,f,k);
+    glide_point(20000000,0,d,0,0,f,k);
+    for (int diff : {-1,0,1}) {
+      glide_point(6513600+diff,0,d,0,0,f,k);
+      glide_point(6553600+30000+diff,0,d,6553600,1000,f,k);
+      glide_point(6553600+100000+diff,0,d,6553600,1000,f,k);
+    }
+  }
+  for (U t : {0,1,2,3,4}) for (U d : {0,1,2,80000}) glide_advance(t,d,1);
+  for (int delta : {-1,0,1}) {
+    glide_limit(zero,10,zero+delta,20);
+    for (U tight : {0,1}) for (U id : {0,65534,65535}) {
+      glide_eligible(id,zero+delta,zero-1000000,tight);
+      glide_eligible(id,zero+1000000+delta,zero,tight);
+    }
+  }
+  for (U a : {0,1,79999,80000}) for (U b : {0,1,79999,80000})
+    for (U c : {0,1,79999,80000}) glide_smooth(a,b,c);
+}
+}  // namespace glideKernel
+
+int main() {
+  using namespace glideKernel;
+  assert(wasm.begin());
+  scenarios();
+  boundaries();
+  wasm.end();
+}

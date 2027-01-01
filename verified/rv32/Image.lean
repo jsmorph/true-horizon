@@ -15,14 +15,13 @@ private def le (b : ByteArray) (atByte n : Nat) : Nat := Id.run do
     v := v + b[atByte+i]!.toNat * 256^i
   return v
 
-private def extract (elf : Bool) : IO (List UInt8) := do
-  let b ← IO.FS.readBinFile (if elf then "build/core/dwell/p4/panel.ino.elf"
-                             else "build/core/dwell/p4/panel.ino.bin")
+def extractAt (elf : Bool) (base size : Nat) : IO (List UInt8) := do
+  let backend := if (← IO.getEnv "GLIDE_P4") == some "1" then "glide" else "dwell"
+  let b ← IO.FS.readBinFile ("build/core/" ++ backend ++ "/p4/panel.ino." ++
+    (if elf then "elf" else "bin"))
   let mut pos := if elf then le b 28 4 else 24
   let count := if elf then le b 44 2 else le b 1 1
   let mut found := none
-  let base := functionPC.toNat
-  let size := 66*4
   for _ in [:count] do
     let off := if elf then le b (pos+4) 4 else pos+8
     let addr := if elf then le b (pos+8) 4 else le b pos 4
@@ -30,15 +29,15 @@ private def extract (elf : Bool) : IO (List UInt8) := do
     if (!elf || (le b pos 4 == 1 && le b (pos+24) 4 % 2 == 1)) &&
         addr < base+size && base < addr+len then
       unless found.isNone && addr ≤ base && base+size ≤ addr+len && off+len ≤ b.size do
-        throw (IO.userError "Invalid dispatch segment")
+        throw (IO.userError "Invalid code segment")
       let i := off + (base-addr)
       found := some (b.extract i (i+size)).data.toList
     pos := if elf then pos + le b 42 2 else off+len
-  let some bytes := found | throw (IO.userError "No dispatch segment")
+  let some bytes := found | throw (IO.userError "No code segment")
   return bytes
 
-elab "esp_bytes%" : term => do return Lean.toExpr (← extract false)
-elab "elf_bytes%" : term => do return Lean.toExpr (← extract true)
+elab "esp_bytes%" : term => do return Lean.toExpr (← extractAt false functionPC.toNat (66*4))
+elab "elf_bytes%" : term => do return Lean.toExpr (← extractAt true functionPC.toNat (66*4))
 
 def appBytes : List UInt8 := esp_bytes%
 def elfBytes : List UInt8 := elf_bytes%

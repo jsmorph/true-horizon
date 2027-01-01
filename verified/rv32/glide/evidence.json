@@ -1,0 +1,106 @@
+{
+  "target": "core-p4-glide",
+  "lean": "4.36.0",
+  "leanexe": "390be4f5d7cdc0f9cc126acb85cd29a9eaa53c34",
+  "wamr": "47c7c85ac21f240a878026af603e032065d183fb",
+  "elf_sha256": "bdee5f3ab5f62c3c4895314d11951294bc130a1ec6d15f3099b15bcfd50212bf",
+  "app_sha256": "e39bdd0f466fda1eb6ac889dd6065a6a5b351c761d4eb9e3c34780dc6301e358",
+  "model_sha256": "e508d73b90d9d570585cca952a2cb8024c4cc9fd3882ce8dcc5475abe25cfb46",
+  "wasm_catalog_sha256": "796615dd27a436b1a2b09753c45ff4b703159c2b6be2f129ea3fd542d6a12023",
+  "calls_sha256": "1c7069d2e0585d2b77167ac4fd8262c8a24b066984a130d3b6c766981095f176",
+  "frames_sha256": "ca52a34a5c2393b968c6faa9ad2cb18ef1cc3ce8da5f371b2c31b463d876fd3f",
+  "traces": [
+    "GlideRV.ray_image",
+    "GlideRV.minimum_image"
+  ],
+  "model_comparisons": [
+    "GlideRV.wind_reference",
+    "GlideRV.costs_reference",
+    "GlideRV.start_reference",
+    "GlideRV.point_reference",
+    "GlideRV.ray_reference",
+    "GlideRV.smooth_reference"
+  ],
+  "regions": {
+    "glide_project": {
+      "theorem": "GlideRV.project_file",
+      "address": "0x40004d20",
+      "bytes": 28,
+      "sha256": "0628854b1b1364f2b8a1e360c3254985604c5ef983392d492c6dafbb84d8a77b",
+      "little_endian": "b302c5023383d502b383c502330ed50233856200b385c34167800000",
+      "replay_calls": 16
+    },
+    "glide_wind": {
+      "theorem": "GlideRV.wind_file",
+      "address": "0x40004d3c",
+      "bytes": 128,
+      "sha256": "7e8a6e31ef8333472ac759c17dd3ceeb671d1024b05767497072a3aac712ca31",
+      "little_endian": "9302100033b3a500b383b502330ea502b30ec602b38e7e00333fde01338fe2413303e303930e1600b38ede03b38e7e00333fde013303e303b303e60033be76003303c303b383d340130e2003330e7e02333ec5013303c303b3856302b38eb702374f0900130fcf57330faf02330fdf01330f5f40335fdf0333056f0267800000",
+      "replay_calls": 366
+    },
+    "glide_costs": {
+      "theorem": "GlideRV.costs_file",
+      "address": "0x40004dbc",
+      "bytes": 116,
+      "sha256": "ce67d6d4bbab3a636fc1eab4455aac331f6efffd328d9fd552d2ffda91f1189d",
+      "little_endian": "b7120000938212df3723000013030371b382c202b382a202b3d3620233fe6202b383a302330eae02330e6e00130efeff335e6e02b383c301b383d3009383f3ffb302a5023383b502b382624033d5d30237b300001303f3ceb7430f0093830324b3826202b38272009382f2ffb3d5720267800000",
+      "replay_calls": 156
+    },
+    "glide_start": {
+      "theorem": "GlideRV.start_file",
+      "address": "0x40004e30",
+      "bytes": 20,
+      "sha256": "d5b975651173e23f28472fae2ca04881e6d5456d0802d4a50241ff9407bd046c",
+      "little_endian": "930240063383c500330353023305654067800000",
+      "replay_calls": 300
+    },
+    "glide_point": {
+      "theorem": "GlideRV.point_file",
+      "address": "0x40004e44",
+      "bytes": 176,
+      "sha256": "9b11bdebbbe7d2b61c864343eb03af58492d2412b0fa6be1e038ecd53765ef54",
+      "little_endian": "930240011303007db3035502b3865602333e6600b30e6640b38ece033303d3013303e302b305b602b385b500b386b600b72209009382027c930f100033be6200b387ff40330efe02b38e6240b38ece03330fd301338fe60133836600b792357793820240b38272003385e241b7d2c307938202b0b382b200b3b25300b3825f4033bee301338ecf41b382c20333be6300930e2000338ece41b382c203930e3000338fd241330f0f03b385ee0167800000",
+      "replay_calls": 804
+    },
+    "glide_limit": {
+      "theorem": "GlideRV.limit_file",
+      "address": "0x40004ef4",
+      "bytes": 32,
+      "sha256": "ccb61e0dd8591df4e76a0dc054460ac92d277524d449cfd4dc9f1d256e686b50",
+      "little_endian": "b332a6003303a64033035302330565003383b64033035302b385650067800000",
+      "replay_calls": 304
+    },
+    "glide_advance": {
+      "theorem": "GlideRV.advance_file",
+      "address": "0x40004f14",
+      "bytes": 52,
+      "sha256": "3f145d1c31dd6a7311c810971b4ee789a821e0a0e9c8ae5c861fec9be94b6bdd",
+      "little_endian": "9302200013033000b33365003333a000b3325500b3825340333eb600b382c203b38ec540b38e5e023305d601b305730267800000",
+      "replay_calls": 252
+    },
+    "glide_smooth": {
+      "theorem": "GlideRV.smooth_file",
+      "address": "0x40004f48",
+      "bytes": 40,
+      "sha256": "48dee0d8aec28e2617f787f9efd0f6445514e66b6080c0d19aa55f4f24e45e4c",
+      "little_endian": "930240003303b5003303b3003303c30033535302b332b300b303b340b38353023385750067800000",
+      "replay_calls": 64
+    },
+    "glide_eligible": {
+      "theorem": "GlideRV.eligible_file",
+      "address": "0x40004f70",
+      "bytes": 72,
+      "sha256": "3231d117060a6708a22233ebabd26412e8a46367eebf78b2cb0ce625bd89a322",
+      "little_endian": "b79235779382024037430f00130303249303100033066600b3b25500b382534033b3c50033836340b3826202b382d202370301001303f3ffb3036540b38353023305730067800000",
+      "replay_calls": 38
+    },
+    "dispatch": {
+      "theorem": "Dwell.exact_image",
+      "address": "0x4009cc90",
+      "bytes": 264,
+      "sha256": "477659a29dcdadc83c940d1b0d1c3b110b5bce4e42869a7d9b7082409243d5c3",
+      "little_endian": "130101ffb7d2f44f23248100138742d723261100938705009305060013040500138606002320b7002322f7002324d700938242d703a30200130313001313030113530301630c03089350530093902000b380120083a3800193001000b3906000b3f31300639c030683a38200930020006386130483a302016398630283a3420083a0c200b383134083a04201b383130063e21302b71000009380803863fc130023aa72006f00000423a8620023aa02006f0040039303300023a472009350530093902000b3801200930310003393630083a38001b3e3630023ac700023a8020023aa020083a3420023a6720003a382006300030c93001000630e130893002000630813046f004000",
+      "replay_calls": 103
+    }
+  }
+}

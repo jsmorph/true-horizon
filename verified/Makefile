@@ -210,7 +210,7 @@ core-x86-layout: core-verify
 	python3 -B runtime/catalog.py bind core
 	CC="$(CC)" $(RUN) bash runtime/x86.sh layout
 
-# Only this staged P4 variant gives the native decision control of a panel alert.
+# This staged P4 variant gives the native decision control of a panel alert.
 .PHONY: core-p4-dwell core-p4-dwell-check dwell-compare
 core-p4-dwell:
 	python3 -B runtime/catalog.py bind core
@@ -224,3 +224,26 @@ core-p4-dwell-check:
 dwell-compare: runtime-prepare
 	$(CXX) $(RTFLAGS) -Iruntime rv32/Compare.cpp $(RT)/Wamr.o $(RTLINK) -o $(RT)/rv32-compare
 	$(RT)/rv32-compare <build/rv32/frames
+
+.PHONY: core-p4-glide core-p4-glide-check glide-compare
+core-p4-glide:
+	rm -f build/rv32/glide-evidence.json
+	python3 -B runtime/catalog.py bind core
+	SCOPE=core bash runtime/p4.sh glide
+	$(MAKE) SCOPE=core glide-compare
+	GLIDE_P4=1 python3 -B rv32/glide/evidence.py
+
+core-p4-glide-check:
+	rm -f build/rv32/glide-evidence.json
+	bash rv32/glide/emit.sh
+	GLIDE_P4=1 bash rv32/check.sh
+	$(MAKE) SCOPE=core glide-compare
+	GLIDE_P4=1 python3 -B rv32/glide/evidence.py
+
+glide-compare: dwell-compare
+	cmp rv32/glide/Kernel.h $(RT)/glide/firmware/panel/Kernel.h
+	cmp build/rv32/Glide.S $(RT)/glide/firmware/panel/Glide.S
+	cp $(RT)/glide/firmware/panel/Glide.h build/rv32/StagedGlide.h
+	$(CXX) $(RTFLAGS) -Iruntime -Ibuild/rv32 -Irv32/glide rv32/glide/Compare.cpp $(RT)/Wamr.o $(RTLINK) -o $(RT)/glide-replay
+	$(RT)/glide-replay >build/rv32/calls
+	LEAN_PATH="$(CURDIR)/build/rv32" lean -s 65536 --run rv32/glide/Replay.lean <build/rv32/calls

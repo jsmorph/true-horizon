@@ -1,9 +1,12 @@
 """Produce Lean goals for the linked block. Lean rechecks every fetch and step."""
+from os import environ
 from hashlib import sha256
 from pathlib import Path
 from struct import unpack_from, unpack
 
-app = Path("build/core/dwell/p4")
+glide = environ.get("GLIDE_P4") == "1"
+app = Path("build/core") / ("glide" if glide else "dwell") / "p4"
+leaves = ["project", "wind", "costs", "start", "point", "limit", "advance", "smooth", "eligible"]
 dest = Path("build/rv32/rv32/Linked.lean")
 dispatch = "_ZN5dwell8dispatchERN5glide5PanelEmtNS0_5EventE"
 names = ["begin", "end", "quiet", "shrinking", "short", "better"]
@@ -14,7 +17,7 @@ def require(test, what):
         raise ValueError(what)
 
 
-def image():
+def image(collect=None):
     elf = (app / "panel.ino.elf").read_bytes()
     fw = (app / "panel.ino.bin").read_bytes()
     require(elf[:6] == b"\x7fELF\x01\x01" and unpack_from("<HH", elf, 16) == (2, 243),
@@ -23,6 +26,8 @@ def image():
     plen, pn, slen, sn = unpack_from("<HHHH", elf, 42)
     sections = [unpack_from("<10I", elf, sh + i*slen) for i in range(sn)]
     symbols = {}
+    sizes = {}
+    wanted = ["glide_"+n for n in leaves] if glide else []
     for _, kind, _, _, off, size, link, _, _, stride in sections:
         if kind != 2:
             continue
@@ -32,7 +37,7 @@ def image():
                 continue
             pos = sections[link][4] + name
             symbol = elf[pos:elf.index(0, pos)].decode()
-            if symbol not in ["dwell_"+n for n in names] + ["_ZN5dwell5wordsE", dispatch]:
+            if symbol not in wanted + ["dwell_"+n for n in names] + ["_ZN5dwell5wordsE", dispatch]:
                 continue
             require(symbol not in symbols, "duplicate " + symbol)
             if symbol == "_ZN5dwell5wordsE":
@@ -40,6 +45,7 @@ def image():
             else:
                 require(sections[ix][2] & 6 == 6, "non-executable " + symbol)
             symbols[symbol] = addr
+            sizes[symbol] = count
     base = symbols["_ZN5dwell5wordsE"]
     addrs = [symbols["dwell_"+n] for n in names]
     start, end, *exits = addrs
@@ -71,6 +77,17 @@ def image():
 
     for a, n in [(symbols[dispatch], end-symbols[dispatch])] + [(v, 4) for v in exits]:
         require(take(segments, a, n) == take(packed, a, n), f"ELF/app mismatch at {a:#x}")
+    regions = [(symbols[dispatch], end)]
+    for symbol in wanted:
+        a, n = symbols[symbol], sizes[symbol]
+        require(0 < n <= 512 and a % 4 == n % 4 == 0 and a+n < 2**32, symbol)
+        require(all(a+n <= lo or hi <= a for lo, hi in regions), "overlap")
+        regions.append((a, a+n))
+        code = take(packed, a, n)
+        require(code == take(segments, a, n), "ELF/app mismatch " + symbol)
+        if collect is not None:
+            collect[symbol[6:]] = (a, code)
+            print(symbol, hex(a), n, sha256(code).hexdigest())
     block = take(packed, symbols[dispatch], end-symbols[dispatch])
     print("SHA256", sha256(fw).hexdigest(), "app,", sha256(block).hexdigest(), "dispatch")
     return base, start, exits, unpack("<66I", block)
@@ -235,4 +252,8 @@ variable {c : Context} {Q : State → Prop} {a b d : UInt32} {m : Mem}
 
 if __name__ == "__main__":
     dest.parent.mkdir(parents=True, exist_ok=True)
-    dest.write_text("\n".join(generate(*image())) + "\n")
+    blocks = {}
+    dest.write_text("\n".join(generate(*image(blocks))) + "\n")
+    if glide:
+        from runpy import run_path
+        run_path("rv32/glide/goals.py")["generate"](blocks)

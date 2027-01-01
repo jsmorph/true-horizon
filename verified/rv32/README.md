@@ -1,5 +1,8 @@
 # One native decision on the ESP32-P4
 
+For the staged build that also computes wind, terrain margins and reach
+upstream of this decision, see [the glide verification statements](glide/README.md).
+
 In this experimental panel build, [dispatch](Decide.h) selects the actual
 Quiet, Shrinking, OutOfReach or Better branch for a judged glide update.
 It replaces the stock alternate-field timer and last-offered ID in a
