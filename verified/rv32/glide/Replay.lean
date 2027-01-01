@@ -1,3 +1,4 @@
+import rv32.glide.PortReplay
 import rv32.glide.Ballot
 import rv32.glide.Survey
 import rv32.glide.Performance
@@ -10,6 +11,7 @@ def word (s : String) : IO W := do
   return UInt32.ofNat v
 
 def ranges : List (W × Array W) :=
+  Ports.images ++
   (Dwell.functionPC,(Dwell.unpack Dwell.appBytes).toArray) ::
   (Bridge.Aircraft.address,(Dwell.unpack Bridge.Aircraft.image).toArray) ::
   (Bridge.Rank.address,(Dwell.unpack Bridge.Rank.image).toArray) ::
@@ -116,6 +118,7 @@ def notify (row : List String) (index : Nat) : IO String := do
 def replay (line : String) (index : Nat) : IO String := do
   let name :: a :: b :: args := line.trimAscii.toString.splitOn " "
     | throw (IO.userError s!"malformed row {index}")
+  if Ports.names.contains name then return ← Ports.check linkedCode name (← (a::b::args).mapM word).toArray index
   if ["flight","grid","field","ray","rank","choose"].contains name then return ← packetRun name (a::b::args) index
   if name == "notify" then return ← notify (a::b::args) index
   let some (_, addr, bytes) := images.find? (fun i => i.1 == name)
@@ -167,7 +170,7 @@ def main : IO Unit := do
   unless flights > 0 do throw (IO.userError "missing flight replays")
   unless frames > 0 do throw (IO.userError "missing controller replays")
   let mut packets := 0
-  for kind in ["grid","field","ray","rank","choose"] do
+  for kind in ["grid","field","ray","rank","choose"] ++ Ports.names do
     let k := (names.filter (· == kind)).size
     unless k > 0 do throw (IO.userError s!"missing {kind} replays")
     packets := packets + k

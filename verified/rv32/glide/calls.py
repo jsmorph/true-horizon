@@ -50,15 +50,19 @@ def locate(app, targets):
     return dict(sorted(found.items()))
 
 
-def generate(app, blocks, entry):
+def generate(app, blocks, entry, controllers):
     targets = {addr: name for name, (addr, _) in blocks.items()}
     targets[entry] = "dispatch"
+    extra = {"horizon_"+k: a for k, (a, _) in controllers.items()}
+    targets.update({a: k for k, a in extra.items()})
     sites = locate(app, targets)
     lines = ["import rv32.glide.Linked", "import rv32.glide.Sites", "namespace GlideRV",
              "set_option Elab.async false", "set_option maxRecDepth 30000",
              "set_option maxHeartbeats 6000000"]
     for pc, (name, _, insn) in sites.items():
         target = "Dwell.functionPC" if name == "dispatch" else "pc_"+name
+        if name in extra:
+            target = str(extra[name])
         if insn >> 32:
             lines.append(f"""
 def site_{pc} : LongSite := ⟨{pc},{target},glideApp% {pc} 8,glideElf% {pc} 8, {insn >> 12 & 1048575}, {insn >> 52}⟩

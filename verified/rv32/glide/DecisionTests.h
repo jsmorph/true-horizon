@@ -159,6 +159,8 @@ void decisionCases() {
     assert(panel.reaches(0) == expected);
   }
   now.field[0].spare.ft = -1;
+  now.field[0].spare.code = zero-2000;
+  now.field[1].spare.code = zero+2000;
   for (int a : {-100000000,-10001,-10000,-1,0,1,9999,10000,10001,100000000})
     for (int c : {-100000000,-1,0,1,100000000}) glide_resolve(a,c);
   for (U d : {0u,1u,124u,125u,199999999u,200000000u,600000000u})

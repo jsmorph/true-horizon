@@ -241,12 +241,14 @@ core-p4-glide-check:
 	GLIDE_P4=1 python3 -B rv32/glide/evidence.py
 
 glide-compare: dwell-compare
+	cmp rv32/glide/Transfer.S $(RT)/glide/firmware/panel/Transfer.S
+	cmp rv32/glide/Transfer.h $(RT)/glide/firmware/panel/Transfer.h
 	cmp rv32/glide/Kernel.h $(RT)/glide/firmware/panel/Kernel.h
 	cmp rv32/glide/Notify.h $(RT)/glide/firmware/panel/Notify.h
 	cmp rv32/glide/Sample.h $(RT)/glide/firmware/panel/Sample.h
 	cmp build/rv32/Glide.S $(RT)/glide/firmware/panel/Glide.S
 	cp $(RT)/glide/firmware/panel/Glide.h build/rv32/StagedGlide.h
-	$(CXX) $(RTFLAGS) -Iruntime -Ibuild/rv32 -Irv32/glide rv32/glide/Compare.cpp $(RT)/Wamr.o $(RTLINK) -o $(RT)/glide-replay
+	$(CXX) $(RTFLAGS) -pthread -Iruntime -Ibuild/rv32 -Irv32/glide rv32/glide/Compare.cpp $(RT)/Wamr.o $(RTLINK) -o $(RT)/glide-replay
 	$(RT)/glide-replay >build/rv32/calls
 	python3 -B rv32/glide/transport.py
 	LEAN_PATH="$(CURDIR)/build/rv32" lean -s 65536 --run rv32/glide/Replay.lean <build/rv32/calls

@@ -2,6 +2,7 @@
 #include "Sample.h"
 #include "Psram.h"
 #include <math.h>
+#include <stddef.h>
 
 // Direct calls to leaf functions emitted by Lean. Under ILP32 a uint64_t
 // return puts the low word in a0 and the high word in a1.
@@ -107,8 +108,9 @@ struct Watch {
 struct Selection {
   U w[49] = {};
   Watch watch;
+  U keys[12] = {};
 };
-static_assert(sizeof(Watch) == 13*sizeof(U) && sizeof(Selection) == 62*sizeof(U));
+static_assert(sizeof(Watch) == 13*sizeof(U) && sizeof(Selection) == 74*sizeof(U));
 
 extern "C" GLIDE_CALC void horizon_choose(Selection& packet, const U* keys) {
   U* w = packet.w;

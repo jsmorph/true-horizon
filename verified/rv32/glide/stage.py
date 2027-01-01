@@ -11,6 +11,8 @@ def install(panel, replace, after):
     copyfile("rv32/glide/Sample.h", panel / "Sample.h")
     copyfile("rv32/glide/Kernel.h", panel / "Kernel.h")
     copyfile("build/rv32/Glide.S", panel / "Glide.S")
+    for file in ("Transfer.S", "Transfer.h"):
+        copyfile("rv32/glide/" + file, panel / file)
     glide = panel / "Glide.h"
     after("Glide.h", '#include "History.h"', '#include "Kernel.h"')
 
@@ -53,10 +55,9 @@ def install(panel, replace, after):
     start = text.index("        uint16_t candidate = noAirport;")
     end = text.index("dwell::dispatch(p, now, candidate, fallback);", start)
     end += len("dwell::dispatch(p, now, candidate, fallback);")
-    replace(screen, text[start:end], """        if (p.now.spare.code && isfinite(p.now.spare.ft)) {
-          auto& w = p.others.packet.watch;
-          w.margin = p.now.spare.code;
-          w.seconds = glideKernel::hi(glideKernel::bounds(fmaxf(0,fminf(240,p.now.secondsToGo)),1));
+    replace(screen, text[start:end], """        auto& w = p.others.packet.watch;
+        uint32_t seconds = glideKernel::hi(glideKernel::bounds(fmaxf(0,fminf(240,target->secondsToGo)),1));
+        if (horizon_target(&w,target,seconds)) {
           horizon_notify(p,w);
           p.spareFt = p.spare.update((int32_t(w.smooth)-1600000)/16.f);
         }""")
@@ -94,43 +95,36 @@ def install(panel, replace, after):
     return value == glideKernel::gap ? NAN : (int32_t(value)-6553600)/100.f;
   }
 """)
+    # Direct writes into the exclusively owned back result. An interrupted
+    # sweep retains the same back index until it completes.
+    replace(glide, "  Result out;\n", "")
+    replace(glide, "bool step(const Ask& ask, Ground& ground, int budget)",
+            "bool step(const Ask& ask, Ground& ground, int budget, Result& out)")
+    replace(glide, "int resultBack = 0, resultFront = 1, resultMiddle = 2;",
+            "uint32_t resultBack = 0, resultFront = 1, resultMiddle = 2;")
+    block("  if (!sweep->step(", "  return true;\n}", """  if (!sweep->step(a, ground, budget, results[resultBack])) return false;
+  resultBack = horizon_publish(&resultMiddle,resultBack);
+""")
+    block("  if (!(__atomic_load_n(&resultMiddle", "  result = &results", """  uint32_t token = horizon_take(&resultMiddle,resultFront);
+  if (!token) return false;
+  resultFront = token & 3u;
+""")
+    replace(glide, "struct Field {\n  uint16_t airport", "struct Field {\n  uint32_t airport")
+    replace(glide, "};\n// What the worker hands", "  uint32_t surface = 0, length = 0;\n};\n// What the worker hands")
+    replace(glide, "struct Sweep {", """#include "Transfer.h"
+inline int surfaceRank(uint16_t airport);
+inline int lengthRank(uint16_t airport);
+struct Sweep {""")
+    after("Glide.h", "    f.airport = airport;",
+          "    f.surface = surfaceRank(airport);\n    f.length = lengthRank(airport);")
     replace(glide, "struct Chooser {", "struct Chooser {\n  glideKernel::Selection packet;")
     replace(glide, "  Watch watch;\n", "")
     replace(screen, "  p.watch.begin();\n", "")  # p.others reset also resets its watch
     block("    int top = -1, mine = -1;", "\n  }\n};\n\n// ---- While gliding", """    using namespace glideKernel;
     static_assert(fieldCapacity == 12);
-    U keys[fieldCapacity] = {};
+    prepareSelection(packet,r,except,airport,rival,rivalSince,now);
     auto& w = packet.w;
-    for (U& x : w) x = 0;
-    for (int j = 0; j <= fieldCapacity; ++j) w[18+j] = noAirport;
-    U mine = 0, prior = 0;
-    if (r.fieldCount < 0 || r.fieldCount > fieldCapacity) {
-      packet.watch.now = now;
-      packet.watch.airport = noAirport;
-      packet.watch.other = 0;
-      return -1;
-    }
-    for (int i = 0; i < r.fieldCount; ++i) {
-      const auto& row = r.field[i];
-      if (row.airport == noAirport || row.airport == except ||
-          !(row.spare.ft > -90000 && row.spare.ft <= 200000)) continue;
-      U code = row.spare.code ? row.spare.code :
-        1800000000u + 125u*lo(bounds(row.spare.ft,16,1600000));
-      U rank[6] = {code,U(surfaceRank(row.airport)),U(lengthRank(row.airport)),U(row.airport == airport)};
-      horizon_rank(rank);
-      w[5+i+1] = rank[4];
-      keys[i] = rank[5];
-      w[18+i+1] = row.airport;
-      w[36+i+1] = row.spare.code;
-      if (row.airport == airport) mine = i+1;
-      if (row.airport == rival) prior = i+1;
-    }
-    w[0] = r.fieldCount;
-    w[1] = mine;
-    w[2] = prior;
-    w[3] = rivalSince;
-    w[4] = now;
-    horizon_choose(packet,keys);
+    horizon_choose(packet,packet.keys);
     airport = w[34];
     rival = w[33] ? w[35] : noAirport;
     if (w[33] == 2) rivalSince = now;

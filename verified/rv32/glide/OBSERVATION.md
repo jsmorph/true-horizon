@@ -7,6 +7,11 @@ in one declaration. All machine entries use the same code, platform and external
 constructs the flight solutions, scanned profiles, rank calls, election,
 watch state and dispatch decision from executions. These are conclusions.
 
+[update_image](Update.lean) discharges the downstream packet and admission
+conditions of this theorem for the [recorded caller windows](ASSEMBLY.md).
+The table below states the combined contract. The standalone
+`observation_image` interface also supports independently supplied packets.
+
 For every candidate ID other than 65,535 at the dispatch boundary, the ID
 belongs to the settled row, that row has a nonnegative sampled margin,
 its margin is at least 500 ft above the filtered watched margin, and
@@ -18,9 +23,9 @@ when its route score reaches 2,000,000,000.
 | Boundary | Machine result | Host condition |
 | --- | --- | --- |
 | [Flight to route](Trip.lean) | The observed start, loss rate and reserve are used in the arrival and minimum calculations. A positive transferred rate implies an accepted flight solution. Score and limiting location are read from the returned packet. | The scan pointer addresses byte 48 of the flight packet. Preserve those twelve bytes during acquisition and supply the planned samples. |
-| [Route to rank](Batch.lean) | Every present slot has a derived route, a returned raw level and its priority key. Skipped slots contribute zero. | Copy field word 7 to rank word 0 and preserve runway attributes, incumbent flag, original order and returned words 4 and 5. |
-| [Rank to selection](Ballot.lean) | The chooser reads the corresponding scores and IDs. If a reachable option exists, it cannot settle on a short option. | Supply the ordered keys, table, incumbent and timer state for the same update. |
-| [Selection to watch](Observation.lean) | The compiled chooser writes the clock and either the settled ID and original score or 65,535 and zero. The next entry reads those same twelve bytes. | The watch pointer addresses byte 196 within the chooser object. Preserve those bytes between entries. Supply the watched score and the table of original field codes. |
+| [Route to rank](Batch.lean) | Every present slot has a derived route, a returned raw level and its priority key. Skipped slots contribute zero. | Establish the origin of the score in each admitted field and supply correct metadata. [The row proof](Rows.lean) checks the score load and the nested call. |
+| [Rank to selection](Ballot.lean) | The chooser reads the corresponding scores and IDs. If a reachable option exists, it cannot settle on a short option. | Supply prior IDs, the intended exclusion and timer state. [The caller proof](BallotGate.lean) derives the table, key pointer and contents. |
+| [Selection to watch](Observation.lean) | The compiled chooser writes the clock and either the settled ID and original score or 65,535 and zero. The next entry reads those same twelve bytes. | Use the watch at byte 196 and preserve those twelve bytes until target setup. Select the intended held field. [TargetGate](TargetGate.lean) proves preservation through the target stores and the branch. |
 | [Watch to dispatch](Through.lean) | The actual call, state writes, notice history, timer, candidate and continuation are reached in one machine execution. | Supply the previous state, valid storage and seconds to go. The result ends before device actions. |
 
 **Scope.** Use the precise [flight](PERFORMANCE.md), [field](TERRAIN.md),
@@ -30,10 +35,11 @@ no-store or purely displayed estimate does not establish that premise.
 `output` in [Trip](Trip.lean) reads a specific returned memory word. A
 failed run produces no value. A host copy condition only constrains a
 word **if** the producer returns it. The execution proofs must establish
-that each producer actually returns and writes the word. The scheduler, packet assembly between
-entries, field admission and freshness remain outside the machine proofs. In
-particular, this is a composition of linked executions with explicit
-conditions on the host. There is no boot-to-display theorem.
+that each producer actually returns and writes the word. The [publication proof](PUBLICATION.md)
+and [assembly proof](ASSEMBLY.md) cover particular linked regions. The
+scheduler, worker writes before publication, integrity of supplied data,
+selection of the watched field and freshness remain external. There is no
+boot-to-display theorem.
 
 **Radial branch.** [path_reach](Trip.lean) uses the same flight entry and
 storage requirements. It derives the accepted flight solution, the exact
@@ -102,8 +108,8 @@ Two short options give way to a reachable one. A later reachable
 challenger waits for the rival timer. The scenario includes a skipped
 middle row, unsigned clock wrap and airport ID zero. The last challenger
 waits at 4,999 ms, reaches Better at 5,000 ms and stays quiet at 6,000 ms.
-The checks reject 27 single-word changes, including each of the eight
-watch state words, the three dwell words, a history read and the branch
+The checks reject 34 single-word changes, including publication, take, field inputs,
+the table, keys, watched score, each of the eight watch state words, the three dwell words, a history read and the branch
 and bitmap outputs. These observations
 are included in the packet counts, never added a second time.
 

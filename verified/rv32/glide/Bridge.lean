@@ -83,7 +83,7 @@ theorem At.assign (h : At c pc n r m) {i : Instr} (d : Nat) (v : W)
   exact ⟨z.slots,z.outside,z.trace,z.reads⟩
 
 inductive ALU where
-  | addi | lui | add | mul | sub | andi | slli | srli
+  | addi | lui | add | mul | sub | andi | slli | srli | sltu | sltiu | band | ori
 def ALU.inst (op : ALU) (d a b k : Nat) : Instr :=
   match op with
   | .addi => .addi (reg d) (reg a) (field 4096 k)
@@ -91,6 +91,10 @@ def ALU.inst (op : ALU) (d a b k : Nat) : Instr :=
   | .add => .add (reg d) (reg a) (reg b)
   | .mul => .mul (reg d) (reg a) (reg b)
   | .sub => .sub (reg d) (reg a) (reg b)
+  | .sltu => .sltu (reg d) (reg a) (reg b)
+  | .sltiu => .sltiu (reg d) (reg a) (field 4096 k)
+  | .band => .and (reg d) (reg a) (reg b)
+  | .ori => .ori (reg d) (reg a) (field 4096 k)
   | .andi => .andi (reg d) (reg a) (field 4096 k)
   | .slli => .slli (reg d) (reg a) (reg k)
   | .srli => .srli (reg d) (reg a) (reg k)
@@ -102,6 +106,10 @@ def ALU.value (op : ALU) (x y : W) (k : Nat) : W :=
   | .add => x+y
   | .mul => x*y
   | .sub => x-y
+  | .sltu => bit x y
+  | .sltiu => bit x (sext 12 (k%4096))
+  | .band => x &&& y
+  | .ori => x ||| sext 12 (k%4096)
   | .andi => x &&& sext 12 (k%4096)
   | .slli => x <<< UInt32.ofNat (k%32)
   | .srli => x >>> UInt32.ofNat (k%32)
@@ -115,7 +123,7 @@ theorem At.alu (h : At c pc n r m) (op : ALU) (d a b k : Nat) (x y : W)
   intro s f _
   have ex : s.x (reg a) = x := f a bounds.2.1 _ hx
   have ey : s.x (reg b) = y := f b bounds.2.2 _ hy
-  cases op <;> simp only [ALU.inst,exec,ALU.value,ex,ey]
+  cases op <;> simp only [ALU.inst,exec,ALU.value,ex,ey,flag,bit,decide_eq_true_eq]
   · split
     · subst k
       rw [show sext 12 (field 4096 0).val = 0 from rfl,UInt32.add_zero]

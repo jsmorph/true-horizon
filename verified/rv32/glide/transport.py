@@ -3,7 +3,7 @@ from fractions import Fraction
 from math import ceil, isqrt
 from pathlib import Path
 
-ORDER = ["flight", "grid", "peak", "ray", "field", "field", "rank", "field", "rank", "choose", "notify"]
+ORDER = ["flight", "grid", "peak", "ray", "field", "field", "rank", "field", "rank", "publish", "take", "fill", "choose", "target", "notify"]
 
 
 def require(condition, message):
@@ -50,7 +50,13 @@ def check(frames):
     history = [0, 0, 0]
     buckets = {}
     watch = [0, 0, 0, 65536, 0, 0, 0, 0]
-    for n, (plane, grid, peak, ray, current, first, left, last, right, vote, notice) in enumerate(frames):
+    front, back, middle = 1, 0, 2
+    airport_id = {0: 65535, 1: 0, 3: 412}
+    for n, frame in enumerate(frames):
+        plane, grid, peak, ray, current, first, left, last, right, post, take, fill, vote, target, notice = frame
+        require(post == [middle, back, middle, back | 4], "publish")
+        require(take == [post[3], front, back | 4, front], "take")
+        front, back, middle = back, middle, front
         addresses = []
         for row in (255, 256):
             for col in (1023, 0):
@@ -69,6 +75,10 @@ def check(frames):
         require(vote[5:9] == [0, left[4], 0, right[4]], "raw")
         require(vote[18:22] == [65535, 0, 65535, 412], "identifier")
         require(vote[53:] == [left[5], 0, right[5]], "keys")
+        require(fill[:6] == [3, 102, airport_id[mine], airport_id[prior], since, vote[4]], "arguments")
+        require(fill[6:18] == [0, first[7], 2, 3, 102, 2300000000, 0, 0, 412, last[7], 2, 3], "fields")
+        require(fill[103:106] == vote[53:], "key pointer")
+        require(target == [current[7], 45, 1, current[7], 45] and notice[6] == 45, "target")
         mine = vote[32]
         prior = vote[31] if vote[33] else 0
         if vote[33] == 2:
@@ -77,6 +87,7 @@ def check(frames):
         margin = (first if mine == 1 else last)[7]
         airport, score = (vote[34], margin) if margin >= 2000000000 else (65535, 0)
         require(vote[36:40] == [0, first[7], 0, last[7]], "codes")
+        require(fill[54:85] == vote[:31] and fill[90:103] == vote[36:49], "packet")
         require([vote[49], vote[51], vote[52]] == [vote[4], airport, score], "delivery")
         require(notice[2:6] == [vote[4], current[7], airport, score], "watch")
         require(notice[7:15] == watch, "filter")
@@ -110,6 +121,9 @@ def verify():
     ]
     mutations += [(10, j, "filter") for j in range(7, 15)]
     mutations += [(10, j, "dwell") for j in range(28, 31)]
+    mutations = [({9: 12, 10: 14}.get(k, k), i, reason) for k, i, reason in mutations]
+    mutations += [(9, 3, "publish"), (10, 2, "take"), (11, 2, "arguments"), (11, 7, "fields"),
+                  (11, 61, "packet"), (11, 104, "key pointer"), (13, 3, "target")]
     for packet, index, boundary in mutations:
         frames[9][packet][index] ^= 1
         try:

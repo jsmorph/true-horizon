@@ -1,3 +1,9 @@
+import rv32.glide.Screen
+import rv32.glide.Update
+import rv32.glide.Held
+import rv32.glide.Exchange
+import rv32.glide.Joined
+import rv32.glide.Atomic
 import rv32.glide.Series
 import rv32.glide.TileChain
 import rv32.glide.RouteError
@@ -34,6 +40,22 @@ run_cmd do
     ``Bridge.tile_image,``Bridge.reachable_tiles,``Bridge.elevation_boundary,``Bridge.all_errors,``Bridge.route_error,``Bridge.PathMemory.load,``Bridge.PathMemory.accepted,``Bridge.Ray.Extent.computed,
     ``Bridge.Ray.Extent.planned,``Bridge.path_reach,``Bridge.trip_image,``Bridge.admission_image,``Bridge.batch_image,``Bridge.picked_image,
     ``Bridge.interval_image,``Bridge.Retained.state,``Bridge.carry_image,``Bridge.fresh_image,``Bridge.series_image,``Bridge.cold_series,
+    ``Channel.schedule,``Channel.initial,``Channel.publish_rule,``Channel.take_rule,``Channel.progress,
+    ``Bridge.publish_image,``Bridge.poll_image,``Bridge.take_image,``Bridge.Target.target_image,
+    ``Bridge.Fill.count_rule,``Bridge.Fill.gate_rule,``Bridge.Fill.index_rule,``Bridge.Fill.fav_rule,
+    ``Bridge.Fill.relocation,``Bridge.Fill.rank_call,``Bridge.Fill.setup,``Bridge.Fill.finish,
+    ``Bridge.Fill.row_image,``Bridge.Fill.loop_image,``Bridge.Fill.fill_image,``Bridge.Fill.offers,
+    ``Bridge.Fill.Represents.batch,``Bridge.Fill.supply_image,``Bridge.Glue.both,
+    ``Bridge.Glue.ballot_image,``Bridge.Glue.Ballot.decision,``Bridge.Glue.forward_checked,
+    ``Bridge.Glue.failed,``Bridge.Glue.target_gate,
+    ``Bridge.Glue.octets,``Bridge.Glue.Delivered.shared,``Bridge.Glue.joined_image,
+    ``Bridge.Glue.update_image,``Bridge.screen_edge,
+    ``Bridge.Glue.prepare_image,``Bridge.Glue.watch_args,``Bridge.Glue.held_ballot,``Bridge.Glue.held_target,
+    ``Bridge.Glue.post_link,``Bridge.Glue.producer_image,``Bridge.Glue.post_payload,
+    ``Bridge.Glue.take_link,``Bridge.Glue.consumer_args,``Bridge.Glue.branch,``Bridge.Glue.adopt,
+    ``Bridge.Glue.empty_image,``Bridge.Glue.receive_image,``Bridge.Glue.exchange_image,
+    ``Bridge.Glue.Held.snapshot,``Bridge.Glue.Held.packet,``Bridge.Glue.Snapshot.published,
+    ``Bridge.Glue.Snapshot.watched,``Bridge.Glue.payload_image,
     ``Bridge.Choose.gate_image,``Bridge.Shared.load,``Bridge.observation_image]
   for thm in names do
     for ax in ← collectAxioms thm do
@@ -41,6 +63,19 @@ run_cmd do
         throwError "Unexpected axiom {ax} in {thm}"
   logInfo m!"Checked dependencies of {names.length} glide theorems"
 
+#print axioms Bridge.screen_edge
+#print axioms Bridge.Glue.update_image
+#print axioms Bridge.Glue.held_ballot
+#print axioms Bridge.Glue.held_target
+#print axioms Bridge.Glue.post_payload
+#print axioms Bridge.Glue.exchange_image
+#print axioms Bridge.Glue.payload_image
+#print axioms Bridge.publish_image
+#print axioms Bridge.take_image
+#print axioms Bridge.Fill.fill_image
+#print axioms Bridge.Glue.ballot_image
+#print axioms Bridge.Glue.target_gate
+#print axioms Bridge.Glue.joined_image
 #print axioms Bridge.series_image
 #print axioms Bridge.cold_series
 #print axioms Bridge.path_reach

@@ -4,6 +4,8 @@
 void joinedCases() {
   TestWatch watch;
   Selection packet;
+  staged::Result data[3];
+  U middle = 2, back = 0, front = 1;
   U prior = 0, since = 0, mine = 0;
   for (U frame = 0;frame < 16;++frame) {
     // From the change at frame 11, observe at 4,999 ms, then at 5,000
@@ -46,13 +48,14 @@ void joinedCases() {
     for (U j=0;j<6;++j) std::printf(" %u",ray[j]);
     std::printf(" %u\n",sample);
     auto& ballot = packet.w;
-    for (U& word : ballot) word = 0;
-    ballot[0] = 3;
-    ballot[1] = mine;
-    ballot[2] = prior;
-    ballot[3] = since;
-    ballot[4] = now;
-    for (U j=0;j<=12;++j) ballot[18+j] = 65535;
+    for (U& word : ballot) word = 0xf1234567;
+    for (U& word : packet.keys) word = 0xf1234567;
+    auto& write = data[back];
+    write.fieldCount = 3;
+    write.field[1].airport = 102;
+    write.field[1].spare.code = 2300000000; // valid score, explicitly excluded
+    const auto id = [](U slot) { return slot == 1 ? 0u : slot == 3 ? 412u : 65535u; };
+    U raw[3] = {};
     U keys[3] = {}, scores[4] = {};
     // Initially both challengers are short. Then slot 3 becomes reachable.
     // With both reachable a better slot 1 must wait for its rival timer.
@@ -75,18 +78,40 @@ void joinedCases() {
       for (U x : samples) std::printf(" %u",x);
       std::puts("");
       scores[slot] = f[7];
-      if (!slot) continue;
+      if (!slot) {
+        write.toField.spare.code = f[7];
+        continue;
+      }
+      auto& field = write.field[slot-1];
+      field.airport = id(slot);
+      field.spare.code = f[7];
+      field.surface = 2;
+      field.length = 3;
       U rank[6] = {f[7],2,3,U(mine==slot)};
       horizon_rank(rank);
       std::printf("rank");
       for (U x : rank) std::printf(" %u",x);
       std::puts("");
       keys[slot-1] = rank[5];
-      ballot[5+slot] = rank[4];
-      ballot[36+slot] = scores[slot];
-      ballot[18+slot] = slot == 1 ? 0 : 412;
+      raw[slot-1] = rank[4];
     }
-    horizon_choose(packet,keys);
+    U old = middle, who = back;
+    back = staged::horizon_publish(&middle,back);
+    std::printf("publish %u %u %u %u\n",old,who,back,middle);
+    old = middle;
+    U take = staged::horizon_take(&middle,front);
+    std::printf("take %u %u %u %u\n",old,front,take,middle);
+    front = take & 3;
+    assert(front == who && take == (front|4));
+    const auto& read = data[front];
+    staged::prepareSelection(packet,read,102,id(mine),id(prior),since,now);
+    std::printf("fill 3 102 %u %u %u %u",id(mine),id(prior),since,now);
+    for (auto& f:read.field) std::printf(" %u %u %u %u",f.airport,f.spare.code,f.surface,f.length);
+    for (U x:ballot) std::printf(" %u",x);
+    for (U x:packet.keys) std::printf(" %u",x);
+    std::puts("");
+    for (U i=0;i<3;++i) assert(ballot[6+i]==raw[i] && packet.keys[i]==keys[i]);
+    horizon_choose(packet,packet.keys);
     const auto& sent = packet.watch;
     std::printf("choose");
     for (U x : ballot) std::printf(" %u",x);
@@ -101,8 +126,9 @@ void joinedCases() {
     uint16_t choice;
     assert(sent.airport == (reachable ? ballot[34] : staged::noAirport));
     assert(sent.other == (reachable ? scores[mine] : 0));
-    packet.watch.margin = scores[0];
-    packet.watch.seconds = 45;
+    U valid = staged::horizon_target(&packet.watch,&read.toField,45);
+    assert(valid);
+    std::printf("target %u 45 %u %u %u\n",read.toField.spare.code,valid,sent.margin,sent.seconds);
     watch.observe(packet.watch,choice);
     assert(choice == staged::noAirport || (reachable && choice == ballot[34]));
   }

@@ -2,6 +2,8 @@
 
 **Claim.** For the [recorded application](evidence.json), 29 linked RV32
 routines implement the stated discrete equations and transitions.
+The [held result proof](ASSEMBLY.md) starts with [intertask publication](PUBLICATION.md)
+and derives admission, ranking, table assembly, election and watch inputs.
 The [judged update proof](OBSERVATION.md) connects the [flight](PERFORMANCE.md),
 [terrain](TERRAIN.md), [selection](SELECTION.md) and [alert](CONTROLLER.md)
 controllers. It derives the internal calls and results from linked code.
@@ -13,13 +15,17 @@ conditions. The experimental build has no demonstrated operational approval.
 | Flight and path | [Flight](PERFORMANCE.md) returns exact scaled components, wind, loss and usable height. [Path](Trip.lean) derives the scan inputs from the same memory. | Sensor values, trigonometry, angle and profile selection, pointer identity and byte stability. |
 | Error budget | [Route error](RouteError.lean) bounds the returned minimum over arrival and every known sample, even if the limiting row changes. | Same discrete model and sample locations. The supplied input quantization relations must hold. |
 | Terrain and reach | [Terrain](TERRAIN.md) proves grid addresses, radial cutoff, loop counts, gap behavior and clearance. [The tile theorem](TileChain.lean) follows four supplied reads to the peak and a reachable profile. | Projection, tile status and retrieval, array acquisition and intervening terrain. |
-| Selection and alert | [Judged observations](OBSERVATION.md) link the selected row to its own flight and samples, the shared watch words and dispatch. [Repeated decisions](Series.lean) preserve history and rule out a repeat Better branch for a recorded key. | Row admission, metadata, table assembly, watched score, clock validity and storage between calls. The claim ends before peripheral effects. |
+| Publication | [Post and take](PUBLICATION.md) cover both producer stores, empty polls and acquisition of the latest pending 960-byte result. | Single producer and consumer, completed worker payload, platform visibility, memory layout and retention. |
+| Packet and admission | [Assembly](ASSEMBLY.md) derives count, accepted rows, original scores, indices and keys from bytes and checks both paths to the chooser. [The target branch](TargetGate.lean) clears invalid inputs or reaches notification. | Correct held pointers, prior IDs and timer state, metadata, watched field designation and seconds conversion. |
+| Selection and alert | [Judged observations](OBSERVATION.md) link the selected row to its own flight and samples, the shared watch words and dispatch. [Repeated decisions](Series.lean) preserve history and rule out a repeat Better branch for a recorded key. | Route score provenance, clock validity, three retained chooser words and storage between calls. The claim ends before peripheral effects. |
 
 **Review guide.** The [component statements](CHAIN.md) give the scan,
 terrain, ranking, filter and timer requirements. The equations below cover
 the remaining components. The [artifact record](evidence.json) lists both
 image digests, each symbol, address, byte count, bytes, theorem and replay
-count, and the individual direct calls. A new link needs a fresh check.
+count, six caller windows and the individual direct calls. Calls can lie
+within a window. Do not add the byte counts as disjoint coverage. A new
+link needs a fresh check.
 
 | Review question | Evidence and limit |
 | --- | --- |
@@ -32,15 +38,18 @@ count, and the individual direct calls. A new link needs a fresh check.
 
 | Evidence | Checked result |
 | --- | --- |
-| Linked code | 29 native routines, the flight, grid, ray, field, rank and chooser controllers and the alert controller through dispatcher branch selection. All 76 identified direct calls are checked in both images. |
-| Proof dependencies | [93 composition and supporting theorems](Audit.lean), the individual file proofs and the dispatcher use only the allowed Lean foundations. |
-| Synthetic replay | 14,313 isolated calls, 225 selection packets, 361 terrain packets, 125 complete flight packets, 247 connected controller frames and 103 separate dispatcher frames. [The host harness](Compare.cpp) exercises the staged headers. |
+| Linked code | 29 native routines, the flight, grid, ray, field, rank and chooser controllers and the alert controller through dispatcher branch selection. The four additional native entries cover publication, take, table assembly and watched input. All 89 identified direct calls are checked in both images. |
+| Proof dependencies | [146 composition and supporting theorems](Audit.lean), the individual file proofs and the dispatcher use only the allowed Lean foundations. |
+| Synthetic replay | 15,369 isolated calls, 225 selection packets, 361 terrain packets, 125 complete flight packets, 338 additional packet and publication calls, 247 connected controller frames and 103 separate dispatcher frames. [The host harness](Compare.cpp) exercises the staged headers. |
 | Desktop regression | The repository desktop suite covers the baseline firmware. The staged P4 tests above supply separate evidence for the experimental path. |
 
 The replay includes 16 [joined updates](OBSERVATION.md) spanning clock wrap,
-a skipped row and a dwell deadline. All 27 deliberate transfer or output
+a skipped row and a dwell deadline. All 34 deliberate transfer or output
 changes failed their designated checks. The recorded evidence includes
-hashes of the composition proofs and the two replay inputs.
+hashes of the composition proofs, generated call windows and both replay inputs.
+The [additional mutation tests](faults.py) change both images at 37
+publication, packet and handoff instructions. The [threaded test](TransferTests.h)
+checks complete payloads and eventual receipt of the last of 60,000 posts.
 
 **Additional local checks.** The host harness produced byte-identical
 records at `-O2`, at `-O0 -fno-elide-constructors` and at `-O1` with
@@ -92,6 +101,11 @@ The same unreported candidate qualifies after 5,000 ms. OutOfReach takes
 priority and records a qualifying alternate. Better takes priority over
 Shrinking. The proof stops at the chosen branch entry.
 
+**G11–G16 · Publication and input handling.** See [assembly](ASSEMBLY.md)
+for the packet and admission requirements, [publication](PUBLICATION.md)
+for ownership and atomic exchange, and [the combined theorem](Update.lean)
+for the remaining conditions.
+
 ## Reference agreement and test evidence
 
 [Reference.lean](Reference.lean) and [Route.lean](Route.lean) compare six
@@ -119,6 +133,7 @@ dispatcher check rejects a 5,001 ms deadline.
 | Same 4,000 ft case, missing sample at 2 NM, field at 4 NM | Substitution on the radial and omission on the field path give 4.9500008 NM and +600 ft. | Reach stops at 1.950 NM. The field is unjudged. This is a deliberate coverage policy change. |
 | Previous sweep batch already partial | Short-circuiting skips the current cleanup call that restores the terrain flag. | One cleanup call. |
 | 2,600 ft ridge at 2 NM, field at 4 NM | Test of the staged model only. | The ridge limits the field margin to −100 ft at 2 NM. |
+| One airport with an unavailable score | The stock chooser returns index 0. The screen separately checks the margin. | The staged chooser returns −1. [Reproduction](TransferTests.h). |
 | Otherwise equal fields, incumbent −1 ft, rival +1 ft | The 250 ft bonus lets the short field win. | Choose the reachable rival immediately. [Theorem](Selection.lean) covers every admitted ranking. |
 
 A test during development found a separate defect in our first fixed-point
@@ -133,14 +148,17 @@ because the units, trend clipping and rounding are different.
 - Sensor accuracy, aircraft glide model, profile coefficients, true
   airspeed, wind estimate, angles, trigonometry, local projection, data
   freshness and actual terrain coverage require independent validation.
-- The host chooses fields, prepares stable arrays, supplies the packet and
-  handles an unavailable result. A
+- The host selects fields, acquires samples, supplies the original route
+  scores and handles an unavailable result. [Assembly](ASSEMBLY.md)
+  specifies the checked caller windows and their external obligations. A
   filtered current margin above 100,000 ft suppresses alternate qualification.
   Early rejection and no-store estimates are
   outside the combined judged-update theorem. A missing worker buffer
   yields zero radial reach or an unjudged route.
 - The [P4 specialization](model.py) of pinned LeanExe permits 32 integer
-  registers, halfword jump targets and AUIPC. Trust remains in the machine model,
+  registers, halfword jump targets, AUIPC and AMOSWAP.W.AQRL. The
+  [mixed-width paths](Mixed.lean) also model six compressed operations.
+  Trust remains in the machine model,
   kernel, file ingestion, loader, entry mapping, platform memory and actual
   processor. There has been no hardware timing or flight test. The array
   scan reads its entire planned range even after a blocker. Cache traffic,

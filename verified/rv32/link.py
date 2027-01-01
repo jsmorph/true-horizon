@@ -19,7 +19,7 @@ def require(test, what):
         raise ValueError(what)
 
 
-def image(collect=None, controllers=None):
+def image(collect=None, controllers=None, windows=None):
     elf = (app / "panel.ino.elf").read_bytes()
     fw = (app / "panel.ino.bin").read_bytes()
     require(elf[:6] == b"\x7fELF\x01\x01" and unpack_from("<HH", elf, 16) == (2, 243),
@@ -31,7 +31,8 @@ def image(collect=None, controllers=None):
     sizes = {}
     wanted = ["glide_"+n for n in leaves] if glide else []
     if glide:
-        wanted += ["horizon_notify", "horizon_flight", "horizon_grid", "horizon_ray", "horizon_field", "horizon_rank", "horizon_choose"]
+        wanted += ["horizon_notify", "horizon_flight", "horizon_grid", "horizon_ray", "horizon_field", "horizon_rank", "horizon_choose",
+                   "horizon_publish", "horizon_take", "horizon_target", "horizon_fill"]
     for _, kind, _, _, off, size, link, _, _, stride in sections:
         if kind != 2:
             continue
@@ -78,6 +79,12 @@ def image(collect=None, controllers=None):
         v, data = overlaps[0]
         require(v <= a and a+n <= v+len(data), "crosses segment")
         return data[a-v:a-v+n]
+
+    if windows is not None:
+        for a, n in windows:
+            code = take(packed, a, n)
+            require(code == take(segments, a, n), f"caller mismatch at {a:#x}")
+            windows[a, n] = code
 
     for a, n in [(symbols[dispatch], end-symbols[dispatch])] + [(v, 4) for v in exits]:
         require(take(segments, a, n) == take(packed, a, n), f"ELF/app mismatch at {a:#x}")
@@ -266,5 +273,6 @@ if __name__ == "__main__":
     if glide:
         from runpy import run_path
         run_path("rv32/glide/goals.py")["generate"](blocks)
-        sites = run_path("rv32/glide/calls.py")["generate"](app, blocks, layout[1]-52)
+        sites = run_path("rv32/glide/calls.py")["generate"](app, blocks, layout[1]-52, controllers)
         run_path("rv32/glide/bridge.py")["generate"](controllers, sites)
+        run_path("rv32/glide/ports.py")["generate"](controllers)

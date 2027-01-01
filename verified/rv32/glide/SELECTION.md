@@ -33,13 +33,15 @@ Words 49, 51 and 52 are the time, ID and score. Word 50 is preserved.
 [Shared.load](Observation.lean) proves the next controller reads those
 same words given the object address and byte stability between entries.
 
-**External obligations.** The host admits rows, excludes the watched
-airport, supplies runway attributes, matches airport IDs to prior slots,
-copies the keys and levels and applies the timer command. The chooser
-requires a corresponding [table](Ballot.lean). The single-row proof
-justifies the key and level for each present row. Consistent identities,
-freshness, the suitability of the policy and the output devices require
-separate evidence.
+**Calling code.** [Assembly](ASSEMBLY.md) proves how the recorded
+application admits and excludes rows, matches prior IDs, executes the
+nested rank call and supplies the level, original score, ID and key arrays
+in place. [held_ballot](Held.lean) derives the entry conditions of the
+chooser from the result bytes and the compiled argument setup. For the
+standalone chooser theorem the corresponding [table](Ballot.lean) remains
+an input. The host must supply the intended fields and runway attributes,
+choose the correct exclusion and prior state and apply the timer command.
+The equations do not establish field suitability or freshness.
 
 **Checks.** The [host tests](DecisionTests.h) exercise 137 rank and 88
 chooser packets, including empty, masked, tied and 12-slot lists, IDs
@@ -52,7 +54,7 @@ regenerated argument proofs must reject all three.
 
 ## Calls across the linked image
 
-[Site checks](Sites.lean) cover 69 single JAL calls and seven long
+[Site checks](Sites.lean) cover 82 single JAL calls and seven long
 AUIPC/JALR pairs in this build. For the latter, the [model](model.py)
 adds the upper immediate shifted by 12 to the first PC. JALR adds the
 sign-extended lower immediate and clears bit zero. `longTransfer` proves

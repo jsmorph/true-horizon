@@ -11,8 +11,10 @@ arguments, the dispatcher registers and the memory passed to the decision.
 
 This is a staged experimental image. The claim ends at branch selection,
 before speech, rendering, the controller epilogue and return to the caller.
-It starts after field selection and preparation of the packet. It provides
-no evidence that a field is safe to use.
+This controller theorem starts at notification entry.
+[The caller proof](ASSEMBLY.md) separately checks the selected packet
+and watched-field gate through this entry. The proofs provide no evidence
+that a field is safe to use.
 
 [The joined proof](OBSERVATION.md) supplies the chooser result and links
 successive entries under explicit memory preservation conditions. It

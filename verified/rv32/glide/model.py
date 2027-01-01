@@ -22,4 +22,20 @@ for old, new in (
     if src.count(old) != 1:
         raise ValueError("review AUIPC specialization")
     src = src.replace(old, new)
+# AMOSWAP.W.AQRL (funct5=00001, aq=rl=1). One indivisible transition
+# in the interleaving model. No device region or misaligned exchange.
+for old, new in (
+    ("  | fencei\n", "  | fencei\n  | swap (rd rs1 rs2 : Fin 32)\n"),
+    ("  | .fencei => 0x100F", "  | .fencei => 0x100F\n  | .swap rd rs1 rs2 => rType 7 2 0x2F rd rs1 rs2"),
+    (".fencei, .auipc", ".swap rd rs1 rs2, .fencei, .auipc"),
+    ("  | .fencei => some { s with pc := next }",
+     """  | .fencei => some { s with pc := next }
+  | .swap rd rs1 rs2 =>
+    let a := s.x rs1
+    if a % 4 = 0 ∧ P.device a = false ∧ P.mapped a 4 = true then
+      some { s.setX rd (load32 s.mem a) with mem := store32 s.mem a (s.x rs2), pc := next }
+    else none""")):
+    if src.count(old) != 1:
+        raise ValueError("review AMOSWAP specialization")
+    src = src.replace(old, new)
 Path("build/rv32/rv32/glide/Machine.lean").write_text(src)

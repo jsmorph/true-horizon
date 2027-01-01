@@ -3,12 +3,14 @@
   "lean": "4.36.0",
   "leanexe": "390be4f5d7cdc0f9cc126acb85cd29a9eaa53c34",
   "wamr": "47c7c85ac21f240a878026af603e032065d183fb",
-  "elf_sha256": "b2f3a27f32c7b589f66a23691cbaff6697f11ffe4c4dad69577e6f4c719692a4",
-  "app_sha256": "99190e4f7490f6071ec01bbec7c0dcceb500e72b920ef5a29b32cc2ca29e3212",
-  "model_sha256": "fade147ce6e40684f718feb0165616040a6839b4e00b593df1950dff66f25d79",
+  "elf_sha256": "449de90a954143279627139adc83014258d9eac3d8777a33988b05c4ad949e6d",
+  "app_sha256": "c91c09d9b2e1836ece77272aa5cc12ade3c737a150cb5ac60ed6b22876e2660c",
+  "model_sha256": "9d8a2a9ac7955ab3af67288529383f25f7d92641f8ac5a9197d6cf6bddc4fd13",
   "wasm_catalog_sha256": "796615dd27a436b1a2b09753c45ff4b703159c2b6be2f129ea3fd542d6a12023",
+  "owner_windows_sha256": "adf354e65e5254947d7cbb2ece73e9651a7dee09b4ce4a916848d2ebae8e392e",
+  "caller_windows_sha256": "6dcdaf053ce3532fcbf3c670c1eddd963f2379746239e4d6c0085c85b3947f06",
   "joined_observations": 16,
-  "rejected_transfers": 27,
+  "rejected_transfers": 34,
   "composition_sha256": {
     "Trip": "b37a57cec2d2a914710a44c1b238af21e839f01b6715e1d4b3c915f9e00b524a",
     "TileChain": "75c143a004129366212a2a852b60d4c874c7e011d8e1385f7539fd0653cbed1f",
@@ -16,554 +18,762 @@
     "Batch": "895f58b4e9139b684bb1a8a0635b0484f29ed26f6e0a183f20331c138a4857b0",
     "Observation": "f6ee542ad185cfa276d46a39d68b02fb5e9f9b17de04b44a7510dfa7a5ed097e",
     "Series": "ec56bb161fc6cd5acbfc751e98b2f12962ea988d19a87a896790aa6f0903ff3d",
-    "Audit": "c4cfd393dfaeb1cde5609de77a60b4348befc4ba477776909e4f6c1df61079fd"
+    "Audit": "ea686b77476ca756062a7ad0ffe2c67675e8bdcc7ceea58c63e08b376aa11944",
+    "Wire": "7ed414684d76d28b3034aa6b7d211502d3d8edb26e2afc12a22ef8cbf7cda51d",
+    "Channel": "1a67f9f5d25985e6adf73f9671af7bbcfec88fd1a06006d32a08059c7e817fbc",
+    "Atomic": "22c4c20695823de3eb2908f9a4b3bf01ba86531b176ba75f452a231ca5affe7b",
+    "Target": "e7811c09c3ea03fff1d7397e0db836161a4d11106d90ff5b5f8ea249bdbd5e7e",
+    "Admission": "efb08f79083438099e461c1087d3513b824aed050622527edbf55311609a0d05",
+    "Screen": "7aa1bf33620dbec1677a0031c54bf05f191650514caa07dafa30cddb80543e40",
+    "RankCall": "a086a43176b9a8c8fc6a576499d46af6c61812200d323c774ecb2bca84b63fb6",
+    "Packet": "8ee41f2847d5fbf643ca5a3c39e83ca8f4102ebd418d5ffb2e746f89b6f4325b",
+    "Ends": "573d98421b01351f7a28d3de236ee31a6d1cf8d66a8f1aaf495fc7e745e5b07f",
+    "Rows": "63d4d56c5fe16b3e5aa883730a9647ec4a607467092da5e1b665487fac2b42f6",
+    "Fill": "f7a5410daf38cd5d45f80526dffe2bfb08f7a1b89a35d56831fc5f58bc0a6ca4",
+    "Origin": "5fad858ebd0ef3fb92445e06e277c9eab5e8a542a0cecf0ba618eb631906551a",
+    "Supply": "1e4fea2fd9a8fe65251915e6985941e3823776582b874d4c511fbc4ec537e099",
+    "Mixed": "f12038209ddbed38594fc91181de8cbbf68703e2601d7cc1062f76633c2f175d",
+    "BallotGate": "3833222c90ad80ad551e179622ad2b281f81cdc5de571cacb69cdc8dfd1fbd87",
+    "TargetGate": "9ce4065dd8f3c0ec0df11697acd148801383028165383c5f52a87b0134c22dc4",
+    "Octets": "e313daa171d7b1c363b3c06ce49d2d32bb8ee2ace79d6962f29bee5660ccba99",
+    "Joined": "25dd44f8a545a0e01de208cb8a269a6064ff07b485627387a0c476c824bc8315",
+    "PortReplay": "d72e7cfa390df22a9d20ad78239e23e3e868ae27c7dbc6523278aac9d90e43bb",
+    "Owners": "e11a29cacb6af6edb45cce06a6469254a6eba8863d7eda2d7fcd084434cba44e",
+    "Reader": "aea915e01020e092c1f01db8a4dbb51bc4a33e538f8d34dea67b08d203166d21",
+    "Receive": "7e0ae66b3f7f97e7f226cf65ac14d8d7f11619f99759360c7c6a9afa98134da5",
+    "Payload": "fe42ef29e2eb16c2967bb61311659f79b591219876fd564f04e0d4809c239fe0",
+    "Exchange": "2eb6f3fc749e22e92923e5d4b7d9d11f6d2b3350cd8d63a318f96c349c28d2f7",
+    "Prepare": "88ab3c52ecc5557c43089e5c69d70f2faab00b24723d9953c745fb8d93bbbce2",
+    "Held": "1b0f331abad0e52169a1e62b31f4ee4cadf4d25625433203b9d9c5620d4e87f2",
+    "Update": "927cd5bb98581c35cdf655189625899877abfeea09d59d1ae63706281dd4fdef"
   },
-  "calls_sha256": "492802b2ff5e9211769ece9b6aa232f5d1be12aaa0fdf03192ba4253fd5a081f",
+  "calls_sha256": "ccc8b6f732caf94bc57c3092156134d83a67f6c7befa659dbc091d2da31a2bc0",
   "frames_sha256": "ca52a34a5c2393b968c6faa9ad2cb18ef1cc3ce8da5f371b2c31b463d876fd3f",
   "staged_sha256": {
-    "Glide.h": "e1a1c8b86a1c79633f9df5546f77df363de6c3961067f000ecf1cc6ae3de4b66",
-    "GlideScreen.h": "0cd06c527668d7e52b7ab47cc16793a4b3f4fdb6ba3287c3157601ee2a369451",
+    "Glide.h": "d2d2ffe8e0effa9ef653c7680914652d215f12eb604a96f8dc019946809371f1",
+    "GlideScreen.h": "c6c262d2802ac7d61a501b2f7104c4f2a8b22d85e12ca53547ea429f1b8a6eca",
     "Terrain.h": "1651e5868a6ba1583e33ce1a47216ab4fc4cfd32922920983e58021fb3454e9b",
-    "Kernel.h": "4469bb765e6ceefeb21fedc3faeab85b3ee18f8b96d5693777811d23d9cbd836",
+    "Kernel.h": "7fbc628a51ec22bd23c29e7d9a34fd05cf018bd54eb7adcde97d26ea4bbea223",
     "Notify.h": "f31714594bdf3822e5c8fdf63c44f24c89537ba5fa4638de87e820448dcc8e86",
     "Sample.h": "b20ea4320ad0c92057dc7b3a0fd2d7e0a02c26eaed4acd793ce86d4eb4a78586",
-    "Glide.S": "5747449e82aa4d196fcd8ad1e29c48a5df694fe16478e78c6fc99c5a0c684772"
+    "Glide.S": "5747449e82aa4d196fcd8ad1e29c48a5df694fe16478e78c6fc99c5a0c684772",
+    "Transfer.h": "292712b7206e29e1be3e581f3f41785a447279b7230d5d792b871055d1439ea4",
+    "Transfer.S": "41f2f1ceee2cc58db535043f4c072e5ef4b4680bad42bef6325e1e832f0526ca"
   },
   "direct_calls": [
     {
-      "pc": "0x4001dc7c",
-      "target": "glide_quant",
-      "caller": "horizon_grid",
-      "little_endian": "ef704eb2",
-      "theorem": "GlideRV.site_1073863804_good"
+      "pc": "0x40008904",
+      "target": "horizon_rank",
+      "caller": "horizon_fill",
+      "little_endian": "ef50d10e",
+      "theorem": "GlideRV.site_1073776900_good"
     },
     {
-      "pc": "0x4001dc90",
+      "pc": "0x4001de24",
       "target": "glide_quant",
       "caller": "horizon_grid",
-      "little_endian": "ef700eb1",
-      "theorem": "GlideRV.site_1073863824_good"
+      "little_endian": "ef70ce97",
+      "theorem": "GlideRV.site_1073864228_good"
     },
     {
-      "pc": "0x4001dca8",
+      "pc": "0x4001de38",
+      "target": "glide_quant",
+      "caller": "horizon_grid",
+      "little_endian": "ef708e96",
+      "theorem": "GlideRV.site_1073864248_good"
+    },
+    {
+      "pc": "0x4001de50",
       "target": "glide_cell",
       "caller": "horizon_grid",
-      "little_endian": "ef700ebe",
-      "theorem": "GlideRV.site_1073863848_good"
+      "little_endian": "ef708ea3",
+      "theorem": "GlideRV.site_1073864272_good"
     },
     {
-      "pc": "0x4001dcc0",
+      "pc": "0x4001de68",
       "target": "glide_vertex",
       "caller": "horizon_grid",
-      "little_endian": "ef70cec0",
-      "theorem": "GlideRV.site_1073863872_good"
+      "little_endian": "ef704ea6",
+      "theorem": "GlideRV.site_1073864296_good"
     },
     {
-      "pc": "0x4001dcec",
+      "pc": "0x4001de94",
       "target": "glide_vertex",
       "caller": "horizon_grid",
-      "little_endian": "ef700ebe",
-      "theorem": "GlideRV.site_1073863916_good"
+      "little_endian": "ef708ea3",
+      "theorem": "GlideRV.site_1073864340_good"
     },
     {
-      "pc": "0x4001dd18",
+      "pc": "0x4001dec0",
       "target": "glide_vertex",
       "caller": "horizon_grid",
-      "little_endian": "ef704ebb",
-      "theorem": "GlideRV.site_1073863960_good"
+      "little_endian": "ef70cea0",
+      "theorem": "GlideRV.site_1073864384_good"
     },
     {
-      "pc": "0x4001dd44",
+      "pc": "0x4001deec",
       "target": "glide_vertex",
       "caller": "horizon_grid",
-      "little_endian": "ef708eb8",
-      "theorem": "GlideRV.site_1073864004_good"
+      "little_endian": "ef700e9e",
+      "theorem": "GlideRV.site_1073864428_good"
     },
     {
-      "pc": "0x4001dda8",
+      "pc": "0x4001df50",
       "target": "glide_nearest",
       "caller": "horizon_flight",
-      "little_endian": "ef709e87",
-      "theorem": "GlideRV.site_1073864104_good"
+      "little_endian": "ef700eed",
+      "theorem": "GlideRV.site_1073864528_good"
     },
     {
-      "pc": "0x4001ddb8",
+      "pc": "0x4001df60",
       "target": "glide_nearest",
       "caller": "horizon_flight",
-      "little_endian": "ef709e86",
-      "theorem": "GlideRV.site_1073864120_good"
+      "little_endian": "ef700eec",
+      "theorem": "GlideRV.site_1073864544_good"
     },
     {
-      "pc": "0x4001ddcc",
+      "pc": "0x4001df74",
       "target": "glide_nearest",
       "caller": "horizon_flight",
-      "little_endian": "ef705e85",
-      "theorem": "GlideRV.site_1073864140_good"
+      "little_endian": "ef70ceea",
+      "theorem": "GlideRV.site_1073864564_good"
     },
     {
-      "pc": "0x4001dde0",
+      "pc": "0x4001df88",
       "target": "glide_nearest",
       "caller": "horizon_flight",
-      "little_endian": "ef701e84",
-      "theorem": "GlideRV.site_1073864160_good"
+      "little_endian": "ef708ee9",
+      "theorem": "GlideRV.site_1073864584_good"
     },
     {
-      "pc": "0x4001ddf4",
+      "pc": "0x4001df9c",
       "target": "glide_project",
       "caller": "horizon_flight",
-      "little_endian": "ef60def2",
-      "theorem": "GlideRV.site_1073864180_good"
+      "little_endian": "ef605ed8",
+      "theorem": "GlideRV.site_1073864604_good"
     },
     {
-      "pc": "0x4001ddf8",
+      "pc": "0x4001dfa0",
       "target": "glide_resolve",
       "caller": "horizon_flight",
-      "little_endian": "ef70cef6",
-      "theorem": "GlideRV.site_1073864184_good"
+      "little_endian": "ef704edc",
+      "theorem": "GlideRV.site_1073864608_good"
     },
     {
-      "pc": "0x4001de0c",
+      "pc": "0x4001dfb4",
       "target": "glide_nearest",
       "caller": "horizon_flight",
-      "little_endian": "ef705e81",
-      "theorem": "GlideRV.site_1073864204_good"
+      "little_endian": "ef70cee6",
+      "theorem": "GlideRV.site_1073864628_good"
     },
     {
-      "pc": "0x4001de18",
+      "pc": "0x4001dfc0",
       "target": "glide_forward",
       "caller": "horizon_flight",
-      "little_endian": "ef701e8e",
-      "theorem": "GlideRV.site_1073864216_good"
+      "little_endian": "ef708ef3",
+      "theorem": "GlideRV.site_1073864640_good"
     },
     {
-      "pc": "0x4001de28",
+      "pc": "0x4001dfd0",
       "target": "glide_nearest",
       "caller": "horizon_flight",
-      "little_endian": "ef708eff",
-      "theorem": "GlideRV.site_1073864232_good"
+      "little_endian": "ef700ee5",
+      "theorem": "GlideRV.site_1073864656_good"
     },
     {
-      "pc": "0x4001de4c",
+      "pc": "0x4001dff4",
       "target": "glide_wind",
       "caller": "horizon_flight",
-      "little_endian": "ef601eef",
-      "theorem": "GlideRV.site_1073864268_good"
+      "little_endian": "ef609ed4",
+      "theorem": "GlideRV.site_1073864692_good"
     },
     {
-      "pc": "0x4001de64",
+      "pc": "0x4001e00c",
       "target": "glide_quant",
       "caller": "horizon_flight",
-      "little_endian": "ef70ce93",
-      "theorem": "GlideRV.site_1073864292_good"
+      "little_endian": "ef605ef9",
+      "theorem": "GlideRV.site_1073864716_good"
     },
     {
-      "pc": "0x4001de78",
+      "pc": "0x4001e020",
       "target": "glide_quant",
       "caller": "horizon_flight",
-      "little_endian": "ef708e92",
-      "theorem": "GlideRV.site_1073864312_good"
+      "little_endian": "ef601ef8",
+      "theorem": "GlideRV.site_1073864736_good"
     },
     {
-      "pc": "0x4001de8c",
+      "pc": "0x4001e034",
       "target": "glide_quant",
       "caller": "horizon_flight",
-      "little_endian": "ef704e91",
-      "theorem": "GlideRV.site_1073864332_good"
+      "little_endian": "ef60def6",
+      "theorem": "GlideRV.site_1073864756_good"
     },
     {
-      "pc": "0x4001deac",
+      "pc": "0x4001e054",
       "target": "glide_costs",
       "caller": "horizon_flight",
-      "little_endian": "ef601ef1",
-      "theorem": "GlideRV.site_1073864364_good"
+      "little_endian": "ef609ed6",
+      "theorem": "GlideRV.site_1073864788_good"
     },
     {
-      "pc": "0x4001dec4",
+      "pc": "0x4001e06c",
       "target": "glide_quant",
       "caller": "horizon_flight",
-      "little_endian": "ef70ce8d",
-      "theorem": "GlideRV.site_1073864388_good"
-    },
-    {
-      "pc": "0x4001ded0",
-      "target": "glide_start",
-      "caller": "horizon_flight",
-      "little_endian": "ef601ef6",
-      "theorem": "GlideRV.site_1073864400_good"
-    },
-    {
-      "pc": "0x4001dee4",
-      "target": "glide_quant",
-      "caller": "horizon_flight",
-      "little_endian": "ef70ce8b",
-      "theorem": "GlideRV.site_1073864420_good"
-    },
-    {
-      "pc": "0x4001def4",
-      "target": "glide_permit",
-      "caller": "horizon_flight",
-      "little_endian": "ef70de94",
-      "theorem": "GlideRV.site_1073864436_good"
-    },
-    {
-      "pc": "0x4001df78",
-      "target": "glide_point",
-      "caller": "horizon_field",
-      "little_endian": "ef60deec",
-      "theorem": "GlideRV.site_1073864568_good"
-    },
-    {
-      "pc": "0x4001df8c",
-      "target": "glide_plan",
-      "caller": "horizon_field",
-      "little_endian": "ef609efe",
-      "theorem": "GlideRV.site_1073864588_good"
-    },
-    {
-      "pc": "0x4001dfb0",
-      "target": "glide_fieldScan",
-      "caller": "horizon_field",
-      "little_endian": "ef709e9a",
-      "theorem": "GlideRV.site_1073864624_good"
-    },
-    {
-      "pc": "0x4001dff8",
-      "target": "glide_horizonEnd",
-      "caller": "horizon_ray",
-      "little_endian": "ef708e84",
-      "theorem": "GlideRV.site_1073864696_good"
-    },
-    {
-      "pc": "0x4001e004",
-      "target": "glide_plan",
-      "caller": "horizon_ray",
-      "little_endian": "ef601ef7",
-      "theorem": "GlideRV.site_1073864708_good"
-    },
-    {
-      "pc": "0x4001e028",
-      "target": "glide_rayScan",
-      "caller": "horizon_ray",
-      "little_endian": "ef701e84",
-      "theorem": "GlideRV.site_1073864744_good"
-    },
-    {
-      "pc": "0x4001e060",
-      "target": "glide_levels",
-      "caller": "horizon_rank",
-      "little_endian": "ef704ece",
-      "theorem": "GlideRV.site_1073864800_good"
+      "little_endian": "ef605ef3",
+      "theorem": "GlideRV.site_1073864812_good"
     },
     {
       "pc": "0x4001e078",
-      "target": "glide_priority",
-      "caller": "horizon_rank",
-      "little_endian": "ef704e93",
+      "target": "glide_start",
+      "caller": "horizon_flight",
+      "little_endian": "ef609edb",
       "theorem": "GlideRV.site_1073864824_good"
     },
     {
-      "pc": "0x4001e0dc",
+      "pc": "0x4001e08c",
+      "target": "glide_quant",
+      "caller": "horizon_flight",
+      "little_endian": "ef605ef1",
+      "theorem": "GlideRV.site_1073864844_good"
+    },
+    {
+      "pc": "0x4001e09c",
+      "target": "glide_permit",
+      "caller": "horizon_flight",
+      "little_endian": "ef704efa",
+      "theorem": "GlideRV.site_1073864860_good"
+    },
+    {
+      "pc": "0x4001e120",
+      "target": "glide_point",
+      "caller": "horizon_field",
+      "little_endian": "ef605ed2",
+      "theorem": "GlideRV.site_1073864992_good"
+    },
+    {
+      "pc": "0x4001e134",
+      "target": "glide_plan",
+      "caller": "horizon_field",
+      "little_endian": "ef601ee4",
+      "theorem": "GlideRV.site_1073865012_good"
+    },
+    {
+      "pc": "0x4001e158",
+      "target": "glide_fieldScan",
+      "caller": "horizon_field",
+      "little_endian": "ef701e80",
+      "theorem": "GlideRV.site_1073865048_good"
+    },
+    {
+      "pc": "0x4001e1a0",
+      "target": "glide_horizonEnd",
+      "caller": "horizon_ray",
+      "little_endian": "ef601eea",
+      "theorem": "GlideRV.site_1073865120_good"
+    },
+    {
+      "pc": "0x4001e1ac",
+      "target": "glide_plan",
+      "caller": "horizon_ray",
+      "little_endian": "ef609edc",
+      "theorem": "GlideRV.site_1073865132_good"
+    },
+    {
+      "pc": "0x4001e1d0",
+      "target": "glide_rayScan",
+      "caller": "horizon_ray",
+      "little_endian": "ef708ee9",
+      "theorem": "GlideRV.site_1073865168_good"
+    },
+    {
+      "pc": "0x4001e208",
+      "target": "glide_levels",
+      "caller": "horizon_rank",
+      "little_endian": "ef70ceb3",
+      "theorem": "GlideRV.site_1073865224_good"
+    },
+    {
+      "pc": "0x4001e220",
+      "target": "glide_priority",
+      "caller": "horizon_rank",
+      "little_endian": "ef60def8",
+      "theorem": "GlideRV.site_1073865248_good"
+    },
+    {
+      "pc": "0x4001e284",
       "target": "glide_bestScan",
       "caller": "horizon_choose",
-      "little_endian": "ef705e93",
-      "theorem": "GlideRV.site_1073864924_good"
+      "little_endian": "ef70cef8",
+      "theorem": "GlideRV.site_1073865348_good"
     },
     {
-      "pc": "0x4001e10c",
+      "pc": "0x4001e2b4",
       "target": "glide_settleChoice",
       "caller": "horizon_choose",
-      "little_endian": "ef704e93",
-      "theorem": "GlideRV.site_1073864972_good"
+      "little_endian": "ef60def8",
+      "theorem": "GlideRV.site_1073865396_good"
     },
     {
-      "pc": "0x4001e130",
+      "pc": "0x4001e2d8",
       "target": "glide_thresholds",
       "caller": "horizon_choose",
-      "little_endian": "ef704ebd",
-      "theorem": "GlideRV.site_1073865008_good"
+      "little_endian": "ef70cea2",
+      "theorem": "GlideRV.site_1073865432_good"
     },
     {
-      "pc": "0x4001e6e6",
+      "pc": "0x4001e5e0",
+      "target": "horizon_flight",
+      "caller": "_ZNK5glide3Ask4pathEf",
+      "little_endian": "eff05f94",
+      "theorem": "GlideRV.site_1073866208_good"
+    },
+    {
+      "pc": "0x4001e8fc",
       "target": "glide_quant",
       "caller": "_ZN5glide5Sweep5judgeINS_8NoGroundEEENS_5FieldERT_tdds.isra.0",
-      "little_endian": "ef60be8b",
-      "theorem": "GlideRV.site_1073866470_good"
+      "little_endian": "ef604eea",
+      "theorem": "GlideRV.site_1073867004_good"
     },
     {
-      "pc": "0x4001e738",
+      "pc": "0x4001e94e",
       "target": "glide_point",
       "caller": "_ZN5glide5Sweep5judgeINS_8NoGroundEEENS_5FieldERT_tdds.isra.0",
-      "little_endian": "ef60cef0",
-      "theorem": "GlideRV.site_1073866552_good"
+      "little_endian": "ef606ecf",
+      "theorem": "GlideRV.site_1073867086_good"
     },
     {
-      "pc": "0x4001e784",
+      "pc": "0x4001e99a",
       "target": "glide_quant",
       "caller": "_ZN5glide5Sweep5judgeINS_8NoGroundEEENS_5FieldERT_tdds.isra.0",
-      "little_endian": "ef60de81",
-      "theorem": "GlideRV.site_1073866628_good"
+      "little_endian": "ef606ee0",
+      "theorem": "GlideRV.site_1073867162_good"
     },
     {
-      "pc": "0x4001e962",
-      "target": "glide_quant",
-      "caller": "_ZN5glide7Chooser6updateERKNS_6ResultEmt",
-      "little_endian": "ef60eee3",
-      "theorem": "GlideRV.site_1073867106_good"
-    },
-    {
-      "pc": "0x4001ec16",
+      "pc": "0x4001ebf6",
       "target": "glide_quant",
       "caller": "_ZN5glide8spareForERK8WaypointPb",
-      "little_endian": "ef60aeb8",
-      "theorem": "GlideRV.site_1073867798_good"
+      "little_endian": "ef60aeba",
+      "theorem": "GlideRV.site_1073867766_good"
     },
     {
-      "pc": "0x4001ec4c",
+      "pc": "0x4001ec2c",
       "target": "glide_quant",
       "caller": "_ZN5glide8spareForERK8WaypointPb",
-      "little_endian": "ef604eb5",
-      "theorem": "GlideRV.site_1073867852_good"
+      "little_endian": "ef604eb7",
+      "theorem": "GlideRV.site_1073867820_good"
     },
     {
-      "pc": "0x4001ec5e",
+      "pc": "0x4001ec3e",
       "target": "glide_point",
       "caller": "_ZN5glide8spareForERK8WaypointPb",
-      "little_endian": "ef606e9e",
-      "theorem": "GlideRV.site_1073867870_good"
+      "little_endian": "ef606ea0",
+      "theorem": "GlideRV.site_1073867838_good"
     },
     {
-      "pc": "0x400a1434",
+      "pc": "0x400a13b4",
       "target": "glide_levels",
       "caller": "horizon_notify",
-      "little_endian": "ef400691",
-      "theorem": "GlideRV.site_1074402356_good"
+      "little_endian": "ef400699",
+      "theorem": "GlideRV.site_1074402228_good"
     },
     {
-      "pc": "0x400a144c",
+      "pc": "0x400a13cc",
       "target": "glide_pace",
       "caller": "horizon_notify",
-      "little_endian": "ef40c697",
-      "theorem": "GlideRV.site_1074402380_good"
+      "little_endian": "ef40c69f",
+      "theorem": "GlideRV.site_1074402252_good"
     },
     {
-      "pc": "0x400a1460",
+      "pc": "0x400a13e0",
       "target": "glide_filterStep",
       "caller": "horizon_notify",
-      "little_endian": "ef3056f0",
-      "theorem": "GlideRV.site_1074402400_good"
+      "little_endian": "ef3056f8",
+      "theorem": "GlideRV.site_1074402272_good"
     },
     {
-      "pc": "0x400a1480",
+      "pc": "0x400a1400",
       "target": "glide_thresholds",
       "caller": "horizon_notify",
-      "little_endian": "ef404688",
-      "theorem": "GlideRV.site_1074402432_good"
+      "little_endian": "ef404690",
+      "theorem": "GlideRV.site_1074402304_good"
     },
     {
-      "pc": "0x400a14b0",
+      "pc": "0x400a1430",
       "target": "glide_hold",
       "caller": "horizon_notify",
-      "little_endian": "ef3056e2",
-      "theorem": "GlideRV.site_1074402480_good"
+      "little_endian": "ef3056ea",
+      "theorem": "GlideRV.site_1074402352_good"
     },
     {
-      "pc": "0x400a14d8",
+      "pc": "0x400a1458",
       "target": "glide_projection",
       "caller": "horizon_notify",
-      "little_endian": "ef3056f6",
-      "theorem": "GlideRV.site_1074402520_good"
+      "little_endian": "ef3056fe",
+      "theorem": "GlideRV.site_1074402392_good"
     },
     {
-      "pc": "0x400a1504",
+      "pc": "0x400a1484",
       "target": "glide_hold",
       "caller": "horizon_notify",
-      "little_endian": "ef3016dd",
-      "theorem": "GlideRV.site_1074402564_good"
+      "little_endian": "ef3016e5",
+      "theorem": "GlideRV.site_1074402436_good"
     },
     {
-      "pc": "0x400a1520",
+      "pc": "0x400a14a0",
       "target": "glide_alert",
       "caller": "horizon_notify",
-      "little_endian": "ef3096f9",
-      "theorem": "GlideRV.site_1074402592_good"
+      "little_endian": "ef408681",
+      "theorem": "GlideRV.site_1074402464_good"
     },
     {
-      "pc": "0x400a153c",
+      "pc": "0x400a14bc",
       "target": "glide_levels",
       "caller": "horizon_notify",
-      "little_endian": "ef408680",
-      "theorem": "GlideRV.site_1074402620_good"
+      "little_endian": "ef408688",
+      "theorem": "GlideRV.site_1074402492_good"
     },
     {
-      "pc": "0x400a1550",
+      "pc": "0x400a14d0",
       "target": "glide_eligible",
       "caller": "horizon_notify",
-      "little_endian": "ef30d69c",
-      "theorem": "GlideRV.site_1074402640_good"
+      "little_endian": "ef30d6a4",
+      "theorem": "GlideRV.site_1074402512_good"
     },
     {
-      "pc": "0x400a1568",
+      "pc": "0x400a14e8",
       "target": "dispatch",
       "caller": "horizon_notify",
       "little_endian": "eff05fcb",
-      "theorem": "GlideRV.site_1074402664_good"
+      "theorem": "GlideRV.site_1074402536_good"
     },
     {
-      "pc": "0x400f9c7a",
+      "pc": "0x400f9b1c",
+      "target": "horizon_grid",
+      "caller": "_ZN11glideKernel11terrainCodeIZNK7terrain11GlideGround9glideCodeEffEUlmmmE_EEmllfflT_",
+      "little_endian": "ef4042ae",
+      "theorem": "GlideRV.site_1074764572_good"
+    },
+    {
+      "pc": "0x400f9b7e",
       "target": "glide_peak",
       "caller": "_ZN11glideKernel11terrainCodeIZNK7terrain11GlideGround9glideCodeEffEUlmmmE_EEmllfflT_",
-      "little_endian": "efb0a0c9",
-      "theorem": "GlideRV.site_1074764922_good"
+      "little_endian": "efb060d9",
+      "theorem": "GlideRV.site_1074764670_good"
     },
     {
-      "pc": "0x4010434a",
+      "pc": "0x401035b4",
+      "target": "horizon_take",
+      "caller": "_Z9stepGlidem",
+      "little_endian": "ef50c09c",
+      "theorem": "GlideRV.site_1074804148_good"
+    },
+    {
+      "pc": "0x40103734",
+      "target": "horizon_fill",
+      "caller": "_Z9stepGlidem",
+      "little_endian": "ef50408a",
+      "theorem": "GlideRV.site_1074804532_good"
+    },
+    {
+      "pc": "0x4010373e",
+      "target": "horizon_choose",
+      "caller": "_Z9stepGlidem",
+      "little_endian": "efa0f1af",
+      "theorem": "GlideRV.site_1074804542_good"
+    },
+    {
+      "pc": "0x4010416e",
+      "target": "horizon_fill",
+      "caller": "_Z9stepGlidem",
+      "little_endian": "ef40a0e6",
+      "theorem": "GlideRV.site_1074807150_good"
+    },
+    {
+      "pc": "0x40104178",
+      "target": "horizon_choose",
+      "caller": "_Z9stepGlidem",
+      "little_endian": "efa0418c",
+      "theorem": "GlideRV.site_1074807160_good"
+    },
+    {
+      "pc": "0x401042d2",
       "target": "glide_quant",
       "caller": "_Z9stepGlidem",
-      "little_endian": "ef0070c5",
-      "theorem": "GlideRV.site_1074807626_good"
+      "little_endian": "ef00f0cc",
+      "theorem": "GlideRV.site_1074807506_good"
     },
     {
-      "pc": "0x4010444a",
+      "pc": "0x401042dc",
+      "target": "horizon_target",
+      "caller": "_Z9stepGlidem",
+      "little_endian": "ef4000cc",
+      "theorem": "GlideRV.site_1074807516_good"
+    },
+    {
+      "pc": "0x401042e8",
+      "target": "horizon_notify",
+      "caller": "_Z9stepGlidem",
+      "little_endian": "efd08989",
+      "theorem": "GlideRV.site_1074807528_good"
+    },
+    {
+      "pc": "0x401043fe",
       "target": "glide_levels",
       "caller": "_Z9stepGlidem",
-      "little_endian": "ef10a08f",
-      "theorem": "GlideRV.site_1074807882_good"
+      "little_endian": "ef106094",
+      "theorem": "GlideRV.site_1074807806_good"
     },
     {
-      "pc": "0x401044d6",
+      "pc": "0x40104494",
       "target": "glide_nearest",
       "caller": "_Z9stepGlidem",
-      "little_endian": "ef10a094",
-      "theorem": "GlideRV.site_1074808022_good"
+      "little_endian": "ef10c098",
+      "theorem": "GlideRV.site_1074807956_good"
+    },
+    {
+      "pc": "0x401044a0",
+      "target": "glide_nearest",
+      "caller": "_Z9stepGlidem",
+      "little_endian": "ef100098",
+      "theorem": "GlideRV.site_1074807968_good"
+    },
+    {
+      "pc": "0x401044ac",
+      "target": "glide_nearest",
+      "caller": "_Z9stepGlidem",
+      "little_endian": "ef104097",
+      "theorem": "GlideRV.site_1074807980_good"
+    },
+    {
+      "pc": "0x401044b6",
+      "target": "glide_smooth",
+      "caller": "_Z9stepGlidem",
+      "little_endian": "ef00f0a3",
+      "theorem": "GlideRV.site_1074807990_good"
     },
     {
       "pc": "0x401044e2",
-      "target": "glide_nearest",
+      "target": "horizon_publish",
       "caller": "_Z9stepGlidem",
-      "little_endian": "ef10e093",
+      "little_endian": "ef40e0a8",
       "theorem": "GlideRV.site_1074808034_good"
     },
     {
-      "pc": "0x401044ee",
-      "target": "glide_nearest",
-      "caller": "_Z9stepGlidem",
-      "little_endian": "ef102093",
-      "theorem": "GlideRV.site_1074808046_good"
-    },
-    {
-      "pc": "0x401044f8",
-      "target": "glide_smooth",
-      "caller": "_Z9stepGlidem",
-      "little_endian": "ef00d09f",
-      "theorem": "GlideRV.site_1074808056_good"
-    },
-    {
-      "pc": "0x4010457e",
+      "pc": "0x40104568",
       "target": "glide_thresholds",
       "caller": "_Z9stepGlidem",
-      "little_endian": "ef0070f8",
-      "theorem": "GlideRV.site_1074808190_good"
+      "little_endian": "ef00d0f9",
+      "theorem": "GlideRV.site_1074808168_good"
     },
     {
-      "pc": "0x40104598",
+      "pc": "0x40104582",
       "target": "glide_quant",
       "caller": "_Z9stepGlidem",
-      "little_endian": "ef0090a0",
-      "theorem": "GlideRV.site_1074808216_good"
+      "little_endian": "ef00f0a1",
+      "theorem": "GlideRV.site_1074808194_good"
     },
     {
-      "pc": "0x40104c1c",
+      "pc": "0x40104c36",
       "target": "glide_quant",
       "caller": "_ZN5glide7spareToIN7terrain11GlideGroundEEENS_5SpareERKNS_3AskEPT_ffff",
-      "little_endian": "ef0040b8",
-      "theorem": "GlideRV.site_1074809884_good"
+      "little_endian": "ef00a0b6",
+      "theorem": "GlideRV.site_1074809910_good"
     },
     {
-      "pc": "0x40104c80",
+      "pc": "0x40104c9a",
       "target": "glide_point",
       "caller": "_ZN5glide7spareToIN7terrain11GlideGroundEEENS_5SpareERKNS_3AskEPT_ffff",
-      "little_endian": "ef00409c",
-      "theorem": "GlideRV.site_1074809984_good"
+      "little_endian": "ef00a09a",
+      "theorem": "GlideRV.site_1074810010_good"
     },
     {
-      "pc": "0x40104cfa",
+      "pc": "0x40104d14",
       "target": "glide_quant",
       "caller": "_ZN5glide7spareToIN7terrain11GlideGroundEEENS_5SpareERKNS_3AskEPT_ffff",
-      "little_endian": "ef0060aa",
-      "theorem": "GlideRV.site_1074810106_good"
+      "little_endian": "ef00c0a8",
+      "theorem": "GlideRV.site_1074810132_good"
     },
     {
-      "pc": "0x40104d2e",
+      "pc": "0x40104d48",
       "target": "glide_quant",
       "caller": "_ZN5glide7spareToIN7terrain11GlideGroundEEENS_5SpareERKNS_3AskEPT_ffff",
-      "little_endian": "ef0020a7",
-      "theorem": "GlideRV.site_1074810158_good"
+      "little_endian": "ef0080a5",
+      "theorem": "GlideRV.site_1074810184_good"
     },
     {
-      "pc": "0x40104d70",
+      "pc": "0x40104d8a",
       "target": "glide_plan",
       "caller": "_ZN5glide7spareToIN7terrain11GlideGroundEEENS_5SpareERKNS_3AskEPT_ffff",
-      "little_endian": "ef0040a0",
-      "theorem": "GlideRV.site_1074810224_good"
+      "little_endian": "ef00a09e",
+      "theorem": "GlideRV.site_1074810250_good"
     },
     {
-      "pc": "0x40104d96",
+      "pc": "0x40104db0",
       "target": "glide_quant",
       "caller": "_ZN5glide7spareToIN7terrain11GlideGroundEEENS_5SpareERKNS_3AskEPT_ffff",
-      "little_endian": "ef00a0a0",
-      "theorem": "GlideRV.site_1074810262_good"
+      "little_endian": "ef00009f",
+      "theorem": "GlideRV.site_1074810288_good"
     },
     {
-      "pc": "0x40105132",
+      "pc": "0x40104dbe",
+      "target": "horizon_field",
+      "caller": "_ZN5glide7spareToIN7terrain11GlideGroundEEENS_5SpareERKNS_3AskEPT_ffff",
+      "little_endian": "ef90a1b2",
+      "theorem": "GlideRV.site_1074810302_good"
+    },
+    {
+      "pc": "0x401051c4",
       "target": "glide_quant",
       "caller": "_ZN5glide10reachAlongIN7terrain11GlideGroundEEEfRKNS_3AskERT_ff",
-      "little_endian": "9700f0ffe780e0e6",
-      "theorem": "GlideRV.site_1074811186_good"
+      "little_endian": "9700f0ffe780c0dd",
+      "theorem": "GlideRV.site_1074811332_good"
     },
     {
-      "pc": "0x40105174",
+      "pc": "0x40105206",
       "target": "glide_horizonEnd",
       "caller": "_ZN5glide10reachAlongIN7terrain11GlideGroundEEEfRKNS_3AskERT_ff",
-      "little_endian": "9700f0ffe780c0ec",
-      "theorem": "GlideRV.site_1074811252_good"
+      "little_endian": "9700f0ffe780a0e3",
+      "theorem": "GlideRV.site_1074811398_good"
     },
     {
-      "pc": "0x40105182",
+      "pc": "0x40105214",
       "target": "glide_plan",
       "caller": "_ZN5glide10reachAlongIN7terrain11GlideGroundEEEfRKNS_3AskERT_ff",
-      "little_endian": "9700f0ffe78020df",
-      "theorem": "GlideRV.site_1074811266_good"
+      "little_endian": "9700f0ffe78000d6",
+      "theorem": "GlideRV.site_1074811412_good"
     },
     {
-      "pc": "0x40105980",
+      "pc": "0x4010525a",
+      "target": "horizon_ray",
+      "caller": "_ZN5glide10reachAlongIN7terrain11GlideGroundEEEfRKNS_3AskERT_ff",
+      "little_endian": "ef8071f2",
+      "theorem": "GlideRV.site_1074811482_good"
+    },
+    {
+      "pc": "0x40105a08",
       "target": "glide_nearest",
-      "caller": "_ZN5glide5Sweep4stepIN7terrain11GlideGroundEEEbRKNS_3AskERT_i",
-      "little_endian": "9700f0ffe78000ca",
-      "theorem": "GlideRV.site_1074813312_good"
+      "caller": "_ZN5glide5Sweep4stepIN7terrain11GlideGroundEEEbRKNS_3AskERT_iRNS_6ResultE",
+      "little_endian": "9700f0ffe78080c1",
+      "theorem": "GlideRV.site_1074813448_good"
     },
     {
-      "pc": "0x40105992",
+      "pc": "0x40105a1a",
       "target": "glide_nearest",
-      "caller": "_ZN5glide5Sweep4stepIN7terrain11GlideGroundEEEbRKNS_3AskERT_i",
-      "little_endian": "9700f0ffe780e0c8",
-      "theorem": "GlideRV.site_1074813330_good"
+      "caller": "_ZN5glide5Sweep4stepIN7terrain11GlideGroundEEEbRKNS_3AskERT_iRNS_6ResultE",
+      "little_endian": "9700f0ffe78060c0",
+      "theorem": "GlideRV.site_1074813466_good"
     },
     {
-      "pc": "0x401059a2",
+      "pc": "0x40105a2a",
       "target": "glide_nearest",
-      "caller": "_ZN5glide5Sweep4stepIN7terrain11GlideGroundEEEbRKNS_3AskERT_i",
-      "little_endian": "9700f0ffe780e0c7",
-      "theorem": "GlideRV.site_1074813346_good"
+      "caller": "_ZN5glide5Sweep4stepIN7terrain11GlideGroundEEEbRKNS_3AskERT_iRNS_6ResultE",
+      "little_endian": "9700f0ffe78060bf",
+      "theorem": "GlideRV.site_1074813482_good"
     },
     {
-      "pc": "0x401059b0",
+      "pc": "0x40105a38",
       "target": "glide_smooth",
-      "caller": "_ZN5glide5Sweep4stepIN7terrain11GlideGroundEEEbRKNS_3AskERT_i",
-      "little_endian": "97f0efffe7804054",
-      "theorem": "GlideRV.site_1074813360_good"
+      "caller": "_ZN5glide5Sweep4stepIN7terrain11GlideGroundEEEbRKNS_3AskERT_iRNS_6ResultE",
+      "little_endian": "97f0efffe780c04b",
+      "theorem": "GlideRV.site_1074813496_good"
+    },
+    {
+      "pc": "0x4010667c",
+      "target": "horizon_publish",
+      "caller": "_Z11terrainWorkRKN7terrain7RequestE",
+      "little_endian": "ef20408f",
+      "theorem": "GlideRV.site_1074816636_good"
     }
   ],
+  "caller_windows": {
+    "primary": {
+      "address": "0x4010371e",
+      "bytes": 36,
+      "little_endian": "138acd02130cc91941665285e2857d16268823a87d59ef50408a528593854d12efa0f1af",
+      "sha256": "7ab8f0473d57f5a8d29ee9573ab19a18aec90ca6b48bc678f7200b1c48cd8796",
+      "theorems": [
+        "GlideRV.Bridge.Glue.prepare_image",
+        "GlideRV.Bridge.Glue.held_ballot"
+      ]
+    },
+    "alternate": {
+      "address": "0x40104148",
+      "bytes": 52,
+      "little_endian": "938a4d3be28523a8fd3923aaed3923acdd3923aecd3923a01d3b23a20d3b23a4ad3a26885685ef40a0e656859385cd4aefa0418c",
+      "sha256": "1fc8ad126448cc62cdc0363e82b88291663e4fc3c90ee9494bc48ff540ec7514",
+      "theorems": [
+        "GlideRV.Bridge.Glue.prepare_image",
+        "GlideRV.Bridge.Glue.held_ballot"
+      ]
+    },
+    "watched": {
+      "address": "0x401042d6",
+      "bytes": 22,
+      "little_endian": "2e865685d285ef4000cce30e0592d6856e85efd08989",
+      "sha256": "905a1f3e411f1ee1b1105cb0931a72feff516c0c3edd7a9390575f5684b399db",
+      "theorems": [
+        "GlideRV.Bridge.Glue.watch_args",
+        "GlideRV.Bridge.Glue.held_target"
+      ]
+    },
+    "post_local": {
+      "address": "0x401044e2",
+      "bytes": 8,
+      "little_endian": "ef40e0a823a6a9c6",
+      "sha256": "1d9f993f750573971b3b1e82a13c0c41978e5368df4d07fbc1224aa0b6e26999",
+      "theorems": [
+        "GlideRV.Bridge.Glue.producer_image",
+        "GlideRV.Bridge.Glue.post_payload"
+      ]
+    },
+    "post_worker": {
+      "address": "0x4010667c",
+      "bytes": 16,
+      "little_endian": "ef20408f37b7f64f8327c7c52326a9c6",
+      "sha256": "4921e301f0616a11b7840afd99cbe2f5297b692a0653555087fd833923fcd71c",
+      "theorems": [
+        "GlideRV.Bridge.Glue.producer_image",
+        "GlideRV.Bridge.Glue.post_payload"
+      ]
+    },
+    "read": {
+      "address": "0x401035ac",
+      "bytes": 50,
+      "little_endian": "83a5c1a0138581a0ef50c09c630b053e0d899307003cb307f50237b7f64f032907c737b7f64f23a6a1a0054b3e99232427c7",
+      "sha256": "2b3ba6363c90cfe5b2da6fc18df3acfbab433e6c4efa74e5460207f4fad4bf13",
+      "theorems": [
+        "GlideRV.Bridge.Glue.empty_image",
+        "GlideRV.Bridge.Glue.exchange_image"
+      ]
+    }
+  },
   "traces": [
+    "GlideRV.Bridge.screen_edge",
+    "GlideRV.Bridge.Glue.update_image",
+    "GlideRV.Bridge.Glue.held_ballot",
+    "GlideRV.Bridge.Glue.held_target",
+    "GlideRV.Bridge.Glue.post_payload",
+    "GlideRV.Bridge.Glue.empty_image",
+    "GlideRV.Bridge.Glue.exchange_image",
+    "GlideRV.Bridge.Glue.Held.packet",
+    "GlideRV.Bridge.Glue.payload_image",
+    "GlideRV.Bridge.Glue.joined_image",
+    "GlideRV.Bridge.Glue.target_gate",
+    "GlideRV.Bridge.Glue.failed",
+    "GlideRV.Bridge.Glue.ballot_image",
+    "GlideRV.Bridge.Glue.Ballot.decision",
+    "GlideRV.Bridge.Fill.supply_image",
+    "GlideRV.Bridge.Fill.offers",
+    "GlideRV.Bridge.Fill.Represents.batch",
+    "GlideRV.Bridge.Fill.fill_image",
+    "GlideRV.Bridge.Fill.rank_call",
+    "GlideRV.Bridge.Fill.gate_rule",
+    "GlideRV.Bridge.Target.target_image",
+    "GlideRV.Channel.initial",
+    "GlideRV.Channel.schedule",
+    "GlideRV.Bridge.publish_image",
+    "GlideRV.Bridge.poll_image",
+    "GlideRV.Bridge.take_image",
     "GlideRV.Bridge.series_image",
     "GlideRV.Bridge.cold_series",
     "GlideRV.Bridge.interval_image",
@@ -722,7 +932,7 @@
       "bytes": 160,
       "sha256": "63aaa56fcd37400a462f36054b1bc2cc8aa972263219fba089488f5485657a54",
       "little_endian": "b702008093820200b356550233755502b70280009382020033575502b3775502b38757009302000433d357023303b302b3f35702b383b30233de53023303c301b3f3530293020009b382e240130e1000b3125e00b35e530233735302330373003333600033836e0093020007b3b2e200b38e5e023335a000b303a340b383530233037500b3836e00b383d3023305d60133057540b3056600b385754067800000",
-      "replay_calls": 3313
+      "replay_calls": 3310
     },
     "glide_horizonEnd": {
       "theorem": "GlideRV.horizonEnd_file",
@@ -762,7 +972,7 @@
       "bytes": 148,
       "sha256": "ed986d74757509081588ca660c6da99407b6d776b7c1dde3af53325d4722034e",
       "little_endian": "b7120000938202fab382d202b302550037731800130303a033336500930f100033836f40b793180093830394b3b3720037be1800130e0e8833bec201b383c30137ce1800130e0e7c33bec201b383c301130e3000b3037e40130ec000b383c303130e4000338ec503b383c301b383c3009383130033037302b7534c00938303b43303730233035300130313003305e30267800000",
-      "replay_calls": 311
+      "replay_calls": 839
     },
     "glide_bestScan": {
       "theorem": "GlideRV.bestScan_file",
@@ -770,7 +980,7 @@
       "bytes": 68,
       "sha256": "5778999a17c7887541a9acc64a0f58406e7aeee5b0d9a8ca4582e641164a09c1",
       "little_endian": "130500009305000013060000630a080283af080013061600b3b2f5013303a64033035302330565003383bf4033035302b3856500938848001308f8ffe31a08fc67800000",
-      "replay_calls": 97
+      "replay_calls": 98
     },
     "glide_settleChoice": {
       "theorem": "GlideRV.settleChoice_file",
@@ -778,7 +988,7 @@
       "bytes": 148,
       "sha256": "cded263ac0a9baf5f1feaa273de6de2898c8279575b542b7d9d48e4b19b325c6",
       "little_endian": "b332a0003333b000b38262023303b54033336000b382620237731800130303a0b3b3660033336600930f100033836f40b3836302930f1000b3837f40b3827202b303e54033337000930f100033836f40b303f840371e0000130e8ebbb3b3c301930f1000b3837f40b3836302930f1000b3837f40b3827202b383a540b38353023305750093032000b3836340b385530267800000",
-      "replay_calls": 105
+      "replay_calls": 106
     },
     "glide_hold": {
       "theorem": "GlideRV.hold_file",
@@ -818,7 +1028,7 @@
       "bytes": 64,
       "sha256": "c211fd23de83bc9d0ca935f7d407caf8a8def1c685605294486889ddfc72df99",
       "little_endian": "b77218009382020437731800130303a0b3035340b383b302b38272003773180013030368b335650033355500930f10003385af40930f1000b385bf4067800000",
-      "replay_calls": 354
+      "replay_calls": 355
     },
     "glide_levels": {
       "theorem": "GlideRV.levels_file",
@@ -826,7 +1036,7 @@
       "bytes": 32,
       "sha256": "b38ac657a9aff272b3416dd8abd741279d42346ac9acb9398df336033fbe1908",
       "little_endian": "b7d2496b938202201303d0073305554033556502b3856502b385550067800000",
-      "replay_calls": 642
+      "replay_calls": 1170
     },
     "glide_resolve": {
       "theorem": "GlideRV.resolve_file",
@@ -870,7 +1080,7 @@
     },
     "dispatch": {
       "theorem": "Dwell.exact_image",
-      "address": "0x400a121c",
+      "address": "0x400a119c",
       "bytes": 264,
       "sha256": "477659a29dcdadc83c940d1b0d1c3b110b5bce4e42869a7d9b7082409243d5c3",
       "little_endian": "130101ffb7d2f44f23248100138742d723261100938705009305060013040500138606002320b7002322f7002324d700938242d703a30200130313001313030113530301630c03089350530093902000b380120083a3800193001000b3906000b3f31300639c030683a38200930020006386130483a302016398630283a3420083a0c200b383134083a04201b383130063e21302b71000009380803863fc130023aa72006f00000423a8620023aa02006f0040039303300023a472009350530093902000b3801200930310003393630083a38001b3e3630023ac700023a8020023aa020083a3420023a6720003a382006300030c93001000630e130893002000630813046f004000",
@@ -878,79 +1088,120 @@
     },
     "horizon_notify": {
       "theorem": "GlideRV.Bridge.through_image",
-      "address": "0x400a1400",
+      "address": "0x400a1380",
       "bytes": 364,
-      "sha256": "d6334cc5a8f38ccdc9f8be0f92aeb6c7a4d68b3c586ef08a14b2266bd3a5d25d",
-      "little_endian": "130101fe23225101930a050003a54500232c81001384050093050000232e1100232a910023282101232631012324410103290400ef4006910326840183254401930905009386090013050900ef40c69703260402130705000325c40193860900ef3056f0138a05002320b402232c3401232a2401232ea4009305100093040500ef404688832784021308050003254402138605003727000093051000b716000013070771b3850541938686bb13080900ef3056e2032604019377350093561500930905002324b4022322f40293050a001385040093f61600ef3056f693080500832704030325c40237570000b726000013080900130707e2938606f41386050093850800ef3016dd93773500137665002328b4022326f40293f5690013850400ef3096f9930905003795357793870500130505409385040093840700ef40868013860500032584008325c40093860900ef30d69c1316050193f6f40f9305090013850a0013560601eff05fcb",
+      "sha256": "3e1db690fc8c301a65003f709460dcb8e7d550d5aada7b1a20b79f1180f0c2dc",
+      "little_endian": "130101fe23225101930a050003a54500232c81001384050093050000232e1100232a910023282101232631012324410103290400ef4006990326840183254401930905009386090013050900ef40c69f03260402130705000325c40193860900ef3056f8138a05002320b402232c3401232a2401232ea4009305100093040500ef404690832784021308050003254402138605003727000093051000b716000013070771b3850541938686bb13080900ef3056ea032604019377350093561500930905002324b4022322f40293050a001385040093f61600ef3056fe93080500832704030325c40237570000b726000013080900130707e2938606f41386050093850800ef3016e593773500137665002328b4022326f40293f5690013850400ef408681930905003795357793870500130505409385040093840700ef40868813860500032584008325c40093860900ef30d6a41316050193f6f40f9305090013850a0013560601eff05fcb",
       "replay_calls": 247,
       "symbol_bytes": 400,
       "excluded_return_bytes": 36,
-      "dispatch_jal": "0x400a1568",
+      "dispatch_jal": "0x400a14e8",
       "steps_to_dispatch": 343,
       "end": "selected dispatch continuation before output",
-      "controller_proof_sha256": "6db3ed32a346db5c125af6917db15d9a3ac841807b927491e58402b02ebceaec",
-      "dispatcher_proof_sha256": "bec8dd24a9a02dd31b3557ff99383a3f6b5c4cc062be141baf0e2cf9e4407f63"
+      "controller_proof_sha256": "22caf9e6d71d330f86eacebe2c236256d95d4e81d67f0497198144bda9dc33b0",
+      "dispatcher_proof_sha256": "57ff36e0dc3ac8edf0a9dc1948d01010407fa4eefaeee3031cf019b365e7be14"
     },
     "horizon_flight": {
       "theorem": "GlideRV.Bridge.Aircraft.solution_image",
-      "address": "0x4001dd7c",
+      "address": "0x4001df24",
       "bytes": 448,
-      "sha256": "43ee0ab08015a408bbb7c279c917ffff46cd16c6e6122e195d86390a46934770",
-      "little_endian": "130101fe232c810013040500032505009305a000232e1100232a910023282101232631012324410123225101ef709e8793040500032544009305a000ef709e861309050003258400b725000093850571ef705e85930905000325c400b725000093850571ef701e8493060500138609009305090013850400ef60def2ef70cef69304050003250401138905009305a000ef705e819305090093090500ef701e8e130a05000325440193054006ef708eff930a05001397040193d6040193870a001357070113060a009305090013850900ef601eef9304050003250401938905001306000093051000ef70ce9303254402138a05001306000093051000ef708e9213090500032504021306000093051000ef704e9103278402b3072a4193860a00b387e7021386050013050a00b3852701ef601ef11309050003258401138a05003706640093054006ef70ce8d13060a0093050900ef601ef6130905000325c4011306000093051000ef70ce8b138a05001305090093850400ef70de94b30935038320c101832a41003309a902232634038329c100b384a4022328240303290101b3074503232a9402032a810083244101232cf402032481011301010267800000",
+      "sha256": "62031d6a5835afa3cd974d4e481f95e80b49805dd78077a37c343f973b215226",
+      "little_endian": "130101fe232c810013040500032505009305a000232e1100232a910023282101232631012324410123225101ef700eed93040500032544009305a000ef700eec1309050003258400b725000093850571ef70ceea930905000325c400b725000093850571ef708ee993060500138609009305090013850400ef605ed8ef704edc9304050003250401138905009305a000ef70cee69305090093090500ef708ef3130a05000325440193054006ef700ee5930a05001397040193d6040193870a001357070113060a009305090013850900ef609ed49304050003250401938905001306000093051000ef605ef903254402138a05001306000093051000ef601ef813090500032504021306000093051000ef60def603278402b3072a4193860a00b387e7021386050013050a00b3852701ef609ed61309050003258401138a05003706640093054006ef605ef313060a0093050900ef609edb130905000325c4011306000093051000ef605ef1138a05001305090093850400ef704efab30935038320c101832a41003309a902232634038329c100b384a4022328240303290101b3074503232a9402032a810083244101232cf402032481011301010267800000",
       "replay_calls": 125,
       "steps_to_return": 826,
       "end": "return to saved address",
-      "controller_proof_sha256": "1437475ee7bf785f26dfdfb95df1bd171b741ee34ce863a147bd8fdd21ee0f75"
+      "controller_proof_sha256": "785de4e190ae12c22f098dc971c768e09eb939a12613d2663cb1810b14caac33"
     },
     "horizon_grid": {
       "theorem": "GlideRV.Bridge.grid_image",
-      "address": "0x4001dc58",
+      "address": "0x4001de00",
       "bytes": 288,
-      "sha256": "ee42b28514f894ef183e59eca9651299ac6af8f937f607622644e41bd801ac66",
-      "little_endian": "130101ff2324810013040500032585003706010093051000232611002322910023202101ef704eb2930405000325c4003706010093051000ef700eb10327040193060500832544000325040013860400ef700ebe03260401232aa400930600009304050013890500ef70cec0032604019317050193d70701135505012320b402232ca400232ef400930509001385040093061000ef700ebe032604019317050193d70701135505012326b4022322a4022324f402930509001385040093062000ef704ebb03260401131705019357050113570701232cb4022328f4029305090013850400232ae40293063000ef708eb89317050193d70701135505018320c1002322b404232ea4022320f4040324810083244100032901001301010167800000",
+      "sha256": "e656590f17ac9f8633444317ed3da629e564383fbb0700412b3b6a8798bae6f0",
+      "little_endian": "130101ff2324810013040500032585003706010093051000232611002322910023202101ef70ce97930405000325c4003706010093051000ef708e960327040193060500832544000325040013860400ef708ea303260401232aa400930600009304050013890500ef704ea6032604019317050193d70701135505012320b402232ca400232ef400930509001385040093061000ef708ea3032604019317050193d70701135505012326b4022322a4022324f402930509001385040093062000ef70cea003260401131705019357050113570701232cb4022328f4029305090013850400232ae40293063000ef700e9e9317050193d70701135505018320c1002322b404232ea4022320f4040324810083244100032901001301010167800000",
       "replay_calls": 96,
       "end": "return to saved address",
-      "controller_proof_sha256": "325ca76128b15c415469cef01f2c0cf65f35d8125a29ba31e2cb277b75ea9ab6"
+      "controller_proof_sha256": "b03b8cdc08f334ca3eab055c4453d45240ca83d0ba592c537d43644dffcd758a"
     },
     "horizon_ray": {
       "theorem": "GlideRV.Bridge.reach_image",
-      "address": "0x4001dfd8",
+      "address": "0x4001e180",
       "bytes": 108,
-      "sha256": "64f817458e871ed54030657a927f79391f5f7ec8b7a58e61ee87c73888c2dfe5",
-      "little_endian": "130101ff23248100130405002322910003250500938405008325440023261100ef708e84032644008325c400ef601ef78326c40003268400832544001308050003250400938804009307000013070000ef701e848320c100232aa40003248100832441001301010167800000",
+      "sha256": "b79ec675a34103f84be9a79b5c15c1abd5ce7d6b2c4585d2642f9b8f31921d95",
+      "little_endian": "130101ff23248100130405002322910003250500938405008325440023261100ef601eea032644008325c400ef609edc8326c40003268400832544001308050003250400938804009307000013070000ef708ee98320c100232aa40003248100832441001301010167800000",
       "replay_calls": 116,
       "end": "return to saved address",
-      "controller_proof_sha256": "8576f0e31ae0b0098984f0a8e7ee9904b7b75d4df176fcb9d11bed544d4873e1"
+      "controller_proof_sha256": "bfca772a180d872887385a40f31403bfc2cc76a8ed2480c35e63f5f10d7cc2f3"
     },
     "horizon_field": {
       "theorem": "GlideRV.Bridge.clearance_image",
-      "address": "0x4001df40",
+      "address": "0x4001e0e8",
       "bytes": 148,
-      "sha256": "3f65236bb12a9181eb7c911aa032a88c1bf4f2b300b96d541fb52101af0e4aff",
-      "little_endian": "130101ff23248100232021011304050003278500832685010326450113890500832545000325050013081000930708002326110023229100ef60deec032644008325c4009304050003250401ef609efe8326c40003268400832544001308050003250400930809001387040093070000ef709e9a8320c100232ea4002320b4020324810083244100032901001301010167800000",
+      "sha256": "bf89ec623b3e97731e1aeca1e60810392b0a4254ce69e87b62755db241af2db6",
+      "little_endian": "130101ff23248100232021011304050003278500832685010326450113890500832545000325050013081000930708002326110023229100ef605ed2032644008325c4009304050003250401ef601ee48326c40003268400832544001308050003250400930809001387040093070000ef701e808320c100232ea4002320b4020324810083244100032901001301010167800000",
       "replay_calls": 149,
       "end": "return to saved address",
-      "controller_proof_sha256": "b93ae03f5344e781ee9aec4e877fe82f751f5f46093c62e6ec5fe17f9e811950"
+      "controller_proof_sha256": "d812872a87dd9d2421eca17b8427f02fcef8142e59cd37fa1cd4208860acc748"
     },
     "horizon_rank": {
       "theorem": "GlideRV.Bridge.ranking_image",
-      "address": "0x4001e048",
+      "address": "0x4001e1f0",
       "bytes": 72,
-      "sha256": "99c778605ad9434ed20cd1c45878486292c85aa9a1d0b423bb4963add6524198",
-      "little_endian": "130101ff2324810013040500032505009305000023261100ef704ece8326c40003268400832544002328a40013071000ef704e938320c100232aa400032481001301010167800000",
+      "sha256": "3678adb53bbb7ce7695045363bce199b3d41da4febb260d4c24804986b771cd0",
+      "little_endian": "130101ff2324810013040500032505009305000023261100ef70ceb38326c40003268400832544002328a40013071000ef60def88320c100232aa400032481001301010167800000",
       "replay_calls": 137,
       "end": "return to saved address",
-      "controller_proof_sha256": "efc37eb97112423888b3981a3d66342345b40b0bb8a01d1469bc5c19eae16bf1"
+      "controller_proof_sha256": "51f664d68c976ce40b9003f39772ee84862792d342036828f49160e998350903"
     },
     "horizon_choose": {
       "theorem": "GlideRV.Bridge.selection_image",
-      "address": "0x4001e094",
+      "address": "0x4001e23c",
       "bytes": 272,
-      "sha256": "c590f5caa8792f3153cea18ee75fd2d1ec01d1b46bfe770b97e78347d41051ce",
-      "little_endian": "03280500130101fe232c81009388050013040500930700001307000093060000130600009305000013050000232e1100232a91002328210123263101232441012322510123206101ef705e9383254400131925003309240193972500b307f40083a64701032784008327c4000326490103280401130a0500ef704e9393142500b30494009309050003a54401938a050093051000032b890403a98404ef704ebdb707ffff93871700b307f900b387a70283260401370701001307f7ff2322d40c8320c101b387e7002326f40c83a70409232e440723203409b387a70223225409232424092326640983244101032901018329c100032a8100832a4100032b01002328f40c032481011301010267800000",
+      "sha256": "d8e0a516835474c8d4ff6b8e7f84a3a664e57b7a77ad2815e890504eb309bf21",
+      "little_endian": "03280500130101fe232c81009388050013040500930700001307000093060000130600009305000013050000232e1100232a91002328210123263101232441012322510123206101ef70cef883254400131925003309240193972500b307f40083a64701032784008327c4000326490103280401130a0500ef60def893142500b30494009309050003a54401938a050093051000032b890403a98404ef70cea2b707ffff93871700b307f900b387a70283260401370701001307f7ff2322d40c8320c101b387e7002326f40c83a70409232e440723203409b387a70223225409232424092326640983244101032901018329c100032a8100832a4100032b01002328f40c032481011301010267800000",
       "replay_calls": 88,
       "end": "return to saved address",
-      "controller_proof_sha256": "e93ca0b84460b646438adcdec9b4e98c43ca921fcabfd75a74b93b96e8b2c299"
+      "controller_proof_sha256": "8dbb5c3a2e3f4e7f319e85102b1e207a92d0ba1e9b13126524e103c30838f0ab"
+    },
+    "horizon_publish": {
+      "theorem": "GlideRV.Bridge.publish_image",
+      "address": "0x40008770",
+      "bytes": 16,
+      "sha256": "954827051147d4a43f5be434334a8fa819b682c5ee0203cc9e18a198ba02323e",
+      "little_endian": "93e545002f25b50e1375350067800000",
+      "replay_calls": 28,
+      "end": "return to saved address",
+      "controller_proof_sha256": "9887cb44d71ae709ec3fbee72ddd6125cc6948d82962c7f756a25368d486788e"
+    },
+    "horizon_take": {
+      "theorem": "GlideRV.Bridge.take_image",
+      "address": "0x40008780",
+      "bytes": 28,
+      "sha256": "2d76f9ef3ee3c324b8bf4a0c54cb3b848fca1996e6e277991e330a8aa2c4c6af",
+      "little_endian": "8322050093f24200638602002f25b50e678000001305000067800000",
+      "replay_calls": 28,
+      "end": "return to saved address",
+      "controller_proof_sha256": "9887cb44d71ae709ec3fbee72ddd6125cc6948d82962c7f756a25368d486788e",
+      "empty_poll": "GlideRV.Bridge.poll_image"
+    },
+    "horizon_target": {
+      "theorem": "GlideRV.Bridge.Target.target_image",
+      "address": "0x4000879c",
+      "bytes": 60,
+      "sha256": "fac740f03b536a3b5198e7ecbf05d69fc13229aba18dfc5153acb59a6fd5bd8c",
+      "little_endian": "83a2850137d3496b1303d32733836240b743c32393834358333373009333160f33737300b382620233066602232255002328c5001305030067800000",
+      "replay_calls": 56,
+      "end": "return to saved address",
+      "controller_proof_sha256": "9887cb44d71ae709ec3fbee72ddd6125cc6948d82962c7f756a25368d486788e"
+    },
+    "horizon_fill": {
+      "theorem": "GlideRV.Bridge.Fill.fill_image",
+      "address": "0x400087d8",
+      "bytes": 428,
+      "sha256": "1f1da37a5e7ad0acd21046e97c7235d53bfcbc132de85f61b5c5b5fb2e686584",
+      "little_endian": "130101fb232c1100232e81002320910223222103232431032326410323285103232a6103232c7103232e8103232091052322a1052324b10513040500930405001389050093090600138a0600930a0700032b09009332db00330b5b02930b0000130d0000930d0000232064012326f40023280401232a0400b70201009382f2ff232454042328040863806b0f938b1b0093844400032c4900832cc901832549020326890213098902b70201009382f2ffb3325c0033033c4133336000b3f2620037037b6c130313f033836c40b72392229383039033337300b3f2620013b33500b3f2620013334600b3f2620063800206b3024c4193b212003383ab4133035302330d6d0033035c4113331300b383bb41b3836302b38d7d00232091012322b1002324c1002326510013050100ef50d10e832201010323410123aa540023a4840523a8940923aa640e6ff01ff423aa0400b70201009382f2ff23a4540423a8040823aa040e6ff05ff22322a4012324b401832081010324c101832401020329410283298102032ac102832a0103032b4103832b8103032cc103832c0104032d4104832d81041301010567800000",
+      "replay_calls": 226,
+      "end": "return to saved address",
+      "controller_proof_sha256": "9887cb44d71ae709ec3fbee72ddd6125cc6948d82962c7f756a25368d486788e"
     }
   }
 }

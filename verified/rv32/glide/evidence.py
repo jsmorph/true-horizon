@@ -21,7 +21,7 @@ app, blocks, controllers = link["app"], {}, {}
 _, start, _, words = link["image"](blocks, controllers)
 out = Path("build/rv32")
 calls = Counter(row.split()[0] for row in (out / "calls").read_text().splitlines())
-packets = {s: calls.pop(s, 0) for s in ("grid", "ray", "field", "rank", "choose")}
+packets = {s: calls.pop(s, 0) for s in ("grid", "ray", "field", "rank", "choose", "publish", "take", "target", "fill")}
 link["require"](all(packets.values()), "missing caller replays")
 flights = calls.pop("flight", 0)
 link["require"](flights > 0, "missing flight replays")
@@ -33,6 +33,7 @@ regions = {f"glide_{name}": record(addr, code, f"GlideRV.{name}_file", calls[nam
            for name, (addr, code) in blocks.items()}
 regions["dispatch"] = record(start-52, pack("<66I", *words), "Dwell.exact_image", frame_count)
 targets = {int(entry["address"], 16): name for name, entry in regions.items()}
+targets.update({addr: "horizon_"+name for name, (addr, _) in controllers.items()})
 sites = run_path("rv32/glide/calls.py")["locate"](app, targets)
 callsites = [dict(pc=hex(pc), target=name, caller=caller, little_endian=pack("<Q" if insn >> 32 else "<I", insn).hex(),
                   theorem=f"GlideRV.site_{pc}_good") for pc, (name, caller, insn) in sites.items()]
@@ -57,6 +58,38 @@ for name, theorem in [("grid", "grid_image"), ("ray", "reach_image"), ("field", 
     addr, code = controllers[name]
     regions["horizon_"+name] = dict(record(addr, code, "GlideRV.Bridge."+theorem, packets[name]),
         end="return to saved address", controller_proof_sha256=digest(out / f"rv32/glide/{name.title()}Run.lean"))
+for name, theorem in [("publish", "publish_image"), ("take", "take_image"),
+                      ("target", "Target.target_image"), ("fill", "Fill.fill_image")]:
+    addr, code = controllers[name]
+    regions["horizon_"+name] = dict(record(addr, code, "GlideRV.Bridge."+theorem, packets[name]),
+        end="return to saved address", controller_proof_sha256=digest(out / "rv32/glide/Ports.lean"))
+regions["horizon_take"]["empty_poll"] = "GlideRV.Bridge.poll_image"
+link["require"](sites[controllers["fill"][0]+300][:2] == ("horizon_rank", "horizon_fill"),
+                "missing nested rank")
+# Record the caller bytes separately. These windows include JALs which
+# are also listed in direct_calls. Alternatives describe different paths.
+def calls_to(symbol):
+    return [pc for pc, (name, _, _) in sites.items() if name == "horizon_"+symbol]
+
+
+first, second = calls_to("fill")
+local, worker = calls_to("publish")
+reader, = calls_to("take")
+watched, = calls_to("target")
+ranges = [
+    ("primary", first-22, 22+14, ["prepare_image", "held_ballot"]),
+    ("alternate", second-38, 38+14, ["prepare_image", "held_ballot"]),
+    ("watched", watched-6, 6+16, ["watch_args", "held_target"]),
+    ("post_local", local, 8, ["producer_image", "post_payload"]),
+    ("post_worker", worker, 16, ["producer_image", "post_payload"]),
+    ("read", reader-8, 8+42, ["empty_image", "exchange_image"]),
+]
+views = {(a, n): None for _, a, n, _ in ranges}
+link["image"](windows=views)
+windows = {name: dict(address=hex(a), bytes=n, little_endian=views[a, n].hex(),
+                      sha256=sha256(views[a, n]).hexdigest(),
+                      theorems=["GlideRV.Bridge.Glue."+thm for thm in proofs])
+           for name, a, n, proofs in ranges}
 joined, rejected = run_path("rv32/glide/transport.py")["verify"]()
 data = dict(target="core-p4-glide", lean="4.36.0",
             leanexe="390be4f5d7cdc0f9cc126acb85cd29a9eaa53c34",
@@ -64,15 +97,27 @@ data = dict(target="core-p4-glide", lean="4.36.0",
             elf_sha256=digest(app / "panel.ino.elf"), app_sha256=digest(app / "panel.ino.bin"),
             model_sha256=digest(out / "rv32/glide/Machine.lean"),
             wasm_catalog_sha256=digest("runtime/modules.sha256"),
+            owner_windows_sha256=digest(out / "rv32/glide/Pins.lean"),
+            caller_windows_sha256=digest(out / "rv32/glide/Windows.lean"),
             joined_observations=joined, rejected_transfers=rejected,
             composition_sha256={name: digest(f"rv32/glide/{name}.lean") for name in
-                                ("Trip", "TileChain", "RouteError", "Batch", "Observation", "Series", "Audit")},
+                                ("Trip", "TileChain", "RouteError", "Batch", "Observation", "Series", "Audit",
+                                 "Wire", "Channel", "Atomic", "Target", "Admission", "Screen", "RankCall", "Packet",
+                                 "Ends", "Rows", "Fill", "Origin", "Supply", "Mixed", "BallotGate",
+                                 "TargetGate", "Octets", "Joined", "PortReplay", "Owners", "Reader",
+                                 "Receive", "Payload", "Exchange", "Prepare", "Held", "Update")},
             calls_sha256=digest(out / "calls"), frames_sha256=digest(out / "frames"),
             staged_sha256={file: digest(app.parent / "firmware/panel" / file)
-                           for file in ("Glide.h", "GlideScreen.h", "Terrain.h", "Kernel.h", "Notify.h", "Sample.h", "Glide.S")},
-            direct_calls=callsites,
+                           for file in ("Glide.h", "GlideScreen.h", "Terrain.h", "Kernel.h", "Notify.h", "Sample.h", "Glide.S", "Transfer.h", "Transfer.S")},
+            direct_calls=callsites, caller_windows=windows,
             traces=["GlideRV." + name for name in
-                    ("Bridge.series_image", "Bridge.cold_series", "Bridge.interval_image", "Bridge.carry_image", "Bridge.fresh_image", "Bridge.tile_image", "Bridge.reachable_tiles", "Bridge.elevation_boundary", "Bridge.all_errors", "Bridge.route_error", "Bridge.path_reach", "Bridge.trip_image", "Bridge.admission_image", "Bridge.batch_image", "Bridge.picked_image",
+                    ("Bridge.screen_edge", "Bridge.Glue.update_image", "Bridge.Glue.held_ballot", "Bridge.Glue.held_target", "Bridge.Glue.post_payload", "Bridge.Glue.empty_image", "Bridge.Glue.exchange_image",
+                     "Bridge.Glue.Held.packet", "Bridge.Glue.payload_image", "Bridge.Glue.joined_image", "Bridge.Glue.target_gate", "Bridge.Glue.failed",
+                     "Bridge.Glue.ballot_image", "Bridge.Glue.Ballot.decision", "Bridge.Fill.supply_image",
+                     "Bridge.Fill.offers", "Bridge.Fill.Represents.batch", "Bridge.Fill.fill_image",
+                     "Bridge.Fill.rank_call", "Bridge.Fill.gate_rule", "Bridge.Target.target_image",
+                     "Channel.initial", "Channel.schedule", "Bridge.publish_image", "Bridge.poll_image",
+                     "Bridge.take_image", "Bridge.series_image", "Bridge.cold_series", "Bridge.interval_image", "Bridge.carry_image", "Bridge.fresh_image", "Bridge.tile_image", "Bridge.reachable_tiles", "Bridge.elevation_boundary", "Bridge.all_errors", "Bridge.route_error", "Bridge.path_reach", "Bridge.trip_image", "Bridge.admission_image", "Bridge.batch_image", "Bridge.picked_image",
                      "Bridge.Choose.gate_image", "Bridge.Shared.load", "Bridge.observation_image", "Bridge.ranking_image", "Bridge.selection_image", "Bridge.grid_image", "Bridge.reach_image", "Bridge.clearance_image",
                      "Bridge.Aircraft.flight_image", "Bridge.Aircraft.solution_image", "Bridge.notify_image", "Bridge.next_ready", "Bridge.handoff_image", "Bridge.delivery_image",
                      "Bridge.setup_image", "Bridge.dispatcher", "Bridge.through_image", "transfer", "return_image", "loop_return_image", "ray_image", "minimum_image",

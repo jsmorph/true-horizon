@@ -22,6 +22,8 @@ void dispatch(staged::Panel& p, uint32_t now, uint16_t airport, staged::Event fa
 #include <cstdio>
 #include <initializer_list>
 #include <algorithm>
+#include <thread>
+#include <chrono>
 
 namespace glideKernel {
 using namespace chooserShadow;
@@ -132,6 +134,7 @@ void flightCases() {
 }
 #include "DecisionTests.h"
 #include "TripCases.h"
+#include "TransferTests.h"
 
 struct Terrain {
   float at = 0, top = 0;
@@ -147,12 +150,20 @@ struct Terrain {
 template<class Sweep, class Ask>
 int closeCount() {
   Sweep s{};
-  s.running = s.out.partial = true;
+  staged::Result out;
+  s.running = true;
+  if constexpr (std::is_same_v<Sweep,staged::Sweep>) out.partial = true;
+  else s.out.partial = true;
   s.stepNm = .1f;
   s.job.altitudeFt = 2000;
   Terrain t;
-  s.step(Ask{},t,1);
-  assert(s.out.partial);
+  if constexpr (std::is_same_v<Sweep,staged::Sweep>) {
+    s.step(Ask{},t,1,out);
+    assert(out.partial);
+  } else {
+    s.step(Ask{},t,1);
+    assert(s.out.partial);
+  }
   return t.closed;
 }
 
@@ -322,6 +333,8 @@ int main() {
   electionCases();
   boundaries();
   elevationBoundary();
+  portCases();
+  threadedPublication();
   joinedCases();
   wasm.end();
 }

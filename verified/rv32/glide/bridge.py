@@ -8,7 +8,7 @@ ARITY = dict(levels=2, pace=4, filterStep=5, thresholds=2, hold=7,
 
 
 def generate(controllers, sites, output=Path("build/rv32/rv32/glide/Notify.lean")):
-    for symbol in controllers:
+    for symbol in CONFIG:
         prove(symbol, controllers, sites, output.with_name(CONFIG[symbol][0]+".lean"))
 
 
