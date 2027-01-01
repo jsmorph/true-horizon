@@ -8,7 +8,7 @@ glide = environ.get("GLIDE_P4") == "1"
 app = Path("build/core") / ("glide" if glide else "dwell") / "p4"
 leaves = ["project", "wind", "costs", "start", "point", "smooth", "eligible",
           "plan", "rayScan", "fieldScan", "quant", "horizonEnd", "cell", "vertex", "peak",
-          "priority", "bestScan", "settleChoice", "hold", "filterStep", "projection", "alert", "thresholds", "levels", "resolve"]
+          "priority", "bestScan", "settleChoice", "hold", "filterStep", "projection", "alert", "thresholds", "levels", "resolve", "pace"]
 dest = Path("build/rv32/rv32/Linked.lean")
 dispatch = "_ZN5dwell8dispatchERN5glide5PanelEmtNS0_5EventE"
 names = ["begin", "end", "quiet", "shrinking", "short", "better"]
@@ -19,7 +19,7 @@ def require(test, what):
         raise ValueError(what)
 
 
-def image(collect=None):
+def image(collect=None, controllers=None):
     elf = (app / "panel.ino.elf").read_bytes()
     fw = (app / "panel.ino.bin").read_bytes()
     require(elf[:6] == b"\x7fELF\x01\x01" and unpack_from("<HH", elf, 16) == (2, 243),
@@ -30,6 +30,8 @@ def image(collect=None):
     symbols = {}
     sizes = {}
     wanted = ["glide_"+n for n in leaves] if glide else []
+    if glide:
+        wanted += ["horizon_notify"]
     for _, kind, _, _, off, size, link, _, _, stride in sections:
         if kind != 2:
             continue
@@ -87,7 +89,10 @@ def image(collect=None):
         regions.append((a, a+n))
         code = take(packed, a, n)
         require(code == take(segments, a, n), "ELF/app mismatch " + symbol)
-        if collect is not None:
+        if symbol.startswith("horizon_"):
+            if controllers is not None:
+                controllers[symbol[8:]] = (a, code)
+        elif collect is not None:
             collect[symbol[6:]] = (a, code)
             print(symbol, hex(a), n, sha256(code).hexdigest())
     block = take(packed, symbols[dispatch], end-symbols[dispatch])
@@ -255,9 +260,11 @@ variable {c : Context} {Q : State → Prop} {a b d : UInt32} {m : Mem}
 if __name__ == "__main__":
     dest.parent.mkdir(parents=True, exist_ok=True)
     blocks = {}
-    layout = image(blocks)
+    controllers = {}
+    layout = image(blocks, controllers)
     dest.write_text("\n".join(generate(*layout)) + "\n")
     if glide:
         from runpy import run_path
         run_path("rv32/glide/goals.py")["generate"](blocks)
-        run_path("rv32/glide/calls.py")["generate"](app, blocks, layout[1]-52)
+        sites = run_path("rv32/glide/calls.py")["generate"](app, blocks, layout[1]-52)
+        run_path("rv32/glide/bridge.py")["generate"](controllers, sites)

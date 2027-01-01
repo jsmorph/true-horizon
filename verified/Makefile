@@ -242,6 +242,7 @@ core-p4-glide-check:
 
 glide-compare: dwell-compare
 	cmp rv32/glide/Kernel.h $(RT)/glide/firmware/panel/Kernel.h
+	cmp rv32/glide/Notify.h $(RT)/glide/firmware/panel/Notify.h
 	cmp rv32/glide/Sample.h $(RT)/glide/firmware/panel/Sample.h
 	cmp build/rv32/Glide.S $(RT)/glide/firmware/panel/Glide.S
 	cp $(RT)/glide/firmware/panel/Glide.h build/rv32/StagedGlide.h

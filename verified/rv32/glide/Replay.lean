@@ -1,4 +1,4 @@
-import rv32.glide.Linked
+import rv32.glide.Through
 open P4 GlideRV
 
 def word (s : String) : IO W := do
@@ -6,9 +6,62 @@ def word (s : String) : IO W := do
   unless v < 2^32 do throw (IO.userError "word out of range")
   return UInt32.ofNat v
 
+def ranges : List (W × Array W) :=
+  (Dwell.functionPC,(Dwell.unpack Dwell.appBytes).toArray) ::
+  (Bridge.address,(Dwell.unpack Bridge.image).toArray) ::
+    images.map (fun (_,a,b) => (a,(Dwell.unpack b).toArray))
+
+def linkedCode (pc : W) : Option W := do
+  guard (pc % 4 == 0)
+  ranges.findSome? fun (a,xs) => xs[(pc-a).toNat/4]?
+
+def notify (row : List String) (index : Nat) : IO String := do
+  let packet : W := 0x4000
+  let sp : W := 0x8000
+  let panel : W := 0x3c00
+  let xs := (← row.mapM word).toArray
+  unless xs.size == 36 do throw (IO.userError "bad notify frame")
+  let normal := fun a => (packet ≤ a && a < packet+52) || (sp-48 ≤ a && a < sp) ||
+    (Board.B ≤ a && a < Board.B+8216)
+  let cell := Board.cell Board.B (Board.key xs[0]!)
+  let init : W → UInt8 := fun a =>
+    let i := (a-packet).toNat
+    if i < 52 then (xs[2+i/4]! >>> UInt32.ofNat (i%4*8)).toUInt8 else 0xab
+  let m := store32 (store32 (store32 (store32 init (Board.B+12) xs[28]!) (Board.B+16)
+    xs[29]!) (Board.B+20) xs[30]!) cell xs[31]!
+  let s : State := {
+    pc := Bridge.address
+    regs := fun j => if j.val == 1 then sp else if j.val == 9 then panel else
+      if j.val == 10 then packet else 0x71c0ffee + UInt32.ofNat (index+j.val)
+    mem := m
+    trace := []
+    reads := 9 }
+  let some t := run ⟨normal,fun _ => false⟩ (fun _ => 0) linkedCode Bridge.steps s
+    | throw (IO.userError s!"notify stopped at row {index}")
+  unless t.pc == Dwell.functionPC && t.x 2 == sp-32 && t.x 10 == panel && t.x 11 == xs[2]! &&
+      t.x 12 == xs[0]! && t.x 13 == xs[1]! && t.reads == 9 && t.trace.isEmpty do
+    throw (IO.userError s!"notify registers differ at {index}")
+  let mut u := t
+  for _ in [:67] do
+    if [Board.p53,Board.p54,Board.p55,Board.p56].contains u.pc then break
+    let some x := step ⟨normal,fun _ => false⟩ (fun _ => 0) linkedCode u
+      | throw (IO.userError s!"dispatch stopped at {u.pc}")
+    u := x
+  unless u.pc == Board.destination xs[35]! && Board.read u.mem 0 == xs[0]! &&
+      Board.read u.mem 4 == xs[2]! && Board.read u.mem 8 == xs[35]! && Board.read u.mem 12 == xs[2]! &&
+      Board.read u.mem 16 == xs[32]! && Board.read u.mem 20 == xs[33]! &&
+      load32 u.mem cell == xs[34]! && u.reads == 9 && u.trace.isEmpty do
+    throw (IO.userError s!"linked dispatch differs from WAMR at {index}")
+  for j in [:13] do
+    let addr := packet+UInt32.ofNat (4*j)
+    unless load32 t.mem addr == xs[15+j]! && load32 u.mem addr == xs[15+j]! do
+      throw (IO.userError s!"notify word {j} differs at {index}")
+  return "notify"
+
 def replay (line : String) (index : Nat) : IO String := do
   let name :: a :: b :: args := line.trimAscii.toString.splitOn " "
     | throw (IO.userError s!"malformed row {index}")
+  if name == "notify" then return ← notify (a::b::args) index
   let some (_, addr, bytes) := images.find? (fun i => i.1 == name)
     | throw (IO.userError s!"no such leaf {name}")
   let expected ← word a
@@ -53,4 +106,7 @@ def main : IO Unit := do
     let count := (names.filter (· == name)).size
     unless count > 0 do throw (IO.userError s!"missing {name} calls")
     IO.println s!"{name}: {count}"
-  IO.println s!"{names.size} calls agree with the host reference"
+  let frames := (names.filter (· == "notify")).size
+  unless frames > 0 do throw (IO.userError "missing controller replays")
+  IO.println s!"{names.size-frames} calls agree with the host reference"
+  IO.println s!"{frames} linked controller frames agree through dispatch ({Bridge.steps} steps to entry)"

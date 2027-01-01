@@ -46,10 +46,23 @@ def install(panel, replace, after):
             "out.reachNm[i] = glideKernel::smooth(before, raw[i], after) / 1000.f;")
     after("Glide.h", "  bool ground = false;  // The ground on the way, not the height on arrival, sets the figure.",
           "  uint32_t code = 0;  // Preserve the native margin separately from its display value.")
-    replace(glide,"uint32_t now, uint16_t& candidate) {",
-            "uint32_t now, uint16_t& candidate, uint32_t code = 0, uint32_t otherCode = 0) {")
-    replace(panel / "GlideScreen.h", "p.another ? p.other.spare.ft : 0, now, candidate);",
-            "p.another ? p.other.spare.ft : 0, now, candidate, p.now.spare.code, p.another ? p.other.spare.code : 0);")
+    copyfile("rv32/glide/Notify.h", panel / "Notify.h")
+    after("GlideScreen.h", '#include "Decide.h"', '#include "Notify.h"')
+    screen = panel / "GlideScreen.h"
+    text = screen.read_text()
+    start = text.index("        uint16_t candidate = noAirport;")
+    end = text.index("dwell::dispatch(p, now, candidate, fallback);", start)
+    end += len("dwell::dispatch(p, now, candidate, fallback);")
+    replace(screen, text[start:end], """        if (p.now.spare.code && isfinite(p.now.spare.ft)) {
+          auto& w = p.watch;
+          w.now = now;
+          w.margin = p.now.spare.code;
+          w.airport = p.another ? p.other.airport : noAirport;
+          w.other = p.another ? p.other.spare.code : 0;
+          w.seconds = glideKernel::hi(glideKernel::bounds(fmaxf(0,fminf(240,p.now.secondsToGo)),1));
+          horizon_notify(p,w);
+          p.spareFt = p.spare.update((int32_t(w.smooth)-1600000)/16.f);
+        }""")
     # A terrain query owns a saved missing flag. Always close it, even if a
     # previous batch already encountered a gap. Keep an unjudged stored field
     # out of the alternate chooser and the waypoint fallback.
@@ -105,36 +118,11 @@ def install(panel, replace, after):
     rival = hi(action) ? r.field[best-1].airport : noAirport;
     if (hi(action) == 2) rivalSince = now;
     return int(pick)-1;""")
-    block("    bool want = on ? clear : set;", "\n  }\n};\n// A figure shown", """    using namespace glideKernel;
-    Pair y = glide_hold(2*U(on)+U(timing),set,clear,onMs,offMs,since,now);
-    since = hi(y);
-    on = (lo(y)&2) != 0;
-    timing = (lo(y)&1) != 0;
-    return (lo(y)&4) != 0;""")
-    block("    if (!isfinite(spare)) return Quiet;", "\n  }\n};\n\n// ---- Between the cores", """    using namespace glideKernel;
-    candidate = noAirport;
-    if (!(spare > -90000 && spare <= 200000)) return Quiet;
-    U current = level(code,spare);
-    U m = current, t = 65536;
-    if (isfinite(last)) {
-      U dt = now-at;
-      Pair next = glide_filterStep(lo(bounds(spareFt,16,1600000)),lo(bounds(last,16,1600000)),
-        lo(bounds(trendFps,64,65536)),current,dt < 200 ? 200 : dt > 5000 ? 5000 : dt);
-      m = lo(next);
-      t = hi(next);
-    }
-    at = now;
-    last = (int32_t(current)-1600000)/16.f;
-    spareFt = (int32_t(m)-1600000)/16.f;
-    trendFps = (int32_t(t)-65536)/64.f;
-    Pair gates = glide_thresholds(m,1);
-    bool shortEdge = isShort.update(!lo(gates),hi(gates),3000,10000,now);
-    U seconds = hi(bounds(fmaxf(0,fminf(240,secondsToGo)),1));
-    Pair flags = glide_projection(m,t,seconds,isShort.on);
-    bool shrinkEdge = shrinking.update(lo(flags),hi(flags),8000,20000,now);
-    Pair out = glide_alert(m,2*U(isShort.on)+4*U(shortEdge),2*U(shrinking.on)+4*U(shrinkEdge));
-    candidate = qualify(otherAirport,otherSpareFt,otherCode,m,lo(out));
-    return Event(hi(out));""")
+    block("struct Watch {", "\n};\n\n// ---- Between the cores", """struct Watch {
+  uint32_t now = 0, margin = 0, airport = noAirport, other = 0, seconds = 0;
+  uint32_t at = 0, last = 0, smooth = 0, rate = 65536;
+  uint32_t shortState = 0, shortSince = 0, shrinkState = 0, shrinkSince = 0;
+  void begin() { *this = Watch(); }""")
     replace(glide, "if (r.field[i].spare.ft >= (reaches(r.field[i].airport) ? 0 : 100)) next[count++] = r.field[i].airport;", """{
         using namespace glideKernel;
         float margin = r.field[i].spare.ft;

@@ -61,6 +61,7 @@ about intervening obstructions or the accuracy of the terrain survey.
 | [bestScan](Selection.lean) | ≤65,535 keys. Panel limit 12. | First maximum at its original one-based index. Zero for empty or all skipped. |
 | [settleChoice](Latches.lean) | One-based winner, incumbent and previous rival, their raw levels and millisecond timestamps. | Take an uncontested winner immediately. Switch from short to reachable immediately. Otherwise hold the incumbent until the same rival has persisted for 3,000 ms. Return the selected index and the timer action. |
 | [thresholds](Filters.lean) | A level and the previous reached flag. | Enter reach at 100 ft and retain down to zero inclusive. Also return the 200 ft short-clear threshold. |
+| [pace](Scaling.lean) | New and previous millisecond ticks, previous and current levels. | For startup return 3,000 ms and current level. Otherwise return the unsigned difference clipped to 200–5,000 ms and the previous level. |
 | [filterStep](Filters.lean) | Previous filtered and raw levels, current raw level, rate code 0–131,072 and elapsed time 200–5,000 ms. | Apply the exact filter equations below. Remain in range. The filtered margin moves strictly toward a distinct input, never past it. |
 | [hold](Latches.lean) | Active and timing bits, set and clear flags, two delays, epoch and current tick. | Start timing on the first desired observation. Cancel on interruption. Toggle at the first continuing observation reaching the limit. Report a rising edge once. |
 | [projection](Filters.lean) | Filtered level, trend, horizon 0–240 whole seconds and updated short flag. | Request shrinking when currently nonnegative, trend below −1 ft/s, projected margin below zero and short inactive. Release at projected margin ≥300 ft. |
@@ -73,8 +74,8 @@ invisible forever. The [progress theorem](Filters.lean) excludes that failure.
 For trend in units of 1/64 ft/s, zero at 65,536, first decay toward zero
 by d/15000 and round to nearest with ties up. Add 4/15 of the change in
 raw margin levels, round to nearest and clip to 0–131,072. The first
-reading initializes the filtered margin and sets trend to zero. The host
-bounds elapsed time and rounds seconds to go upward after clipping.
+reading initializes the filtered margin and sets trend to zero. The compiled controller
+bounds elapsed time. The host rounds seconds to go upward after clipping.
 
 Short sets below zero after 3 seconds and clears at 200 ft after 10.
 Shrinking sets after 8 seconds and clears after 20. Durations are unsigned
@@ -101,8 +102,8 @@ does not infer what happened between readings.
   filtered margin by at least 500 ft. [Dispatch](Dispatch.lean) reaches
   the specified event branch and updates the notice history. A separate
   theorem covers a judged update with no alternate.
-- The trace requires the actual calls and the specified data connections
-  in [Profile and Judged](Panel.lean), [Watch](Watch.lean) and [Handoff](Dispatch.lean).
+- The [linked controller](CONTROLLER.md) derives the watch and handoff from memory.
+  The upstream trace requires the calls and connections in [Profile and Judged](Panel.lean).
   The [call-site proofs](Sites.lean) cover individual jump instructions
   and the core returns. The traces do not prove that arbitrary execution
   of the compiled panel constructs those arguments, invokes every required

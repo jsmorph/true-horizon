@@ -47,3 +47,25 @@ theorem resolve_correct (r : Regs) (z : r 0 = 0) : ResolveRule r (result resolve
     simp only [ha,hb,↓reduceIte,yes,no,UInt32.toNat_mul,UInt32.toNat_div,
       UInt32.toNat_add,UInt32.toNat_sub,UInt32.reduceToNat] <;> omega
 end GlideRV
+
+namespace GlideRV
+open GlideRV.Stream
+open P4 (sext)
+def PaceRule (r : Regs) (y : W × W) : Prop :=
+  y.1.toNat = (if r 12 = 0 then 3000 else max 200 (min (age (r 10) (r 11)) 5000)) ∧
+  y.2 = (if r 12 = 0 then r 13 else r 12)
+
+theorem pace_correct (r : Regs) (z : r 0 = 0) : PaceRule r (result pace r) := by
+  let d := r 10-r 11
+  let a := select (bit d 5000) d 5000
+  have h : result pace r = (select (bit 0 (r 12)) (select (bit a 200) 200 a) 3000,
+      select (bit 0 (r 12)) (r 12) (r 13)) := by
+    simp [result,pace,cap,a,d,select,choose,lt,li,sub,evaluate,Op.write,Op.result,z,sext]
+  have e : a.toNat = min (age (r 10) (r 11)) 5000 := by unfold a d;rw [lower,elapsed];rfl
+  rw [h]
+  by_cases cold : r 12 = 0
+  · simp [PaceRule,cold,positive,flag]
+  simp only [PaceRule,positive,flag,ne_eq,cold,not_false_eq_true,↓reduceIte,yes,and_true]
+  simp only [bit,UInt32.lt_iff_toNat_lt,UInt32.reduceToNat]
+  split <;> simp only [yes,no,UInt32.reduceToNat] <;> omega
+end GlideRV

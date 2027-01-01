@@ -86,6 +86,7 @@ def smooth : body :=
 -- Raw airport or 65535, biased alternate margin, biased smoothed
 -- current margin, tight flag. Both margins use the point scale.
 def eligible : body :=
+  li 28 2200000001 ++ [⟨.lt,28,12,28⟩, ⟨.mul,13,13,28⟩] ++
   li 5 2000000000 ++ li 6 1000000 ++ li 7 1 ++
   [⟨.add,12,12,6⟩, ⟨.lt,5,11,5⟩, ⟨.sub,5,7,5⟩, ⟨.lt,6,11,12⟩,
    ⟨.sub,6,7,6⟩, ⟨.mul,5,5,6⟩, ⟨.mul,5,5,13⟩] ++

@@ -112,8 +112,8 @@ theorem smooth_correct (x : Regs) (z : x 0 = 0) : SmoothRule x (result smooth x)
   split <;> simp only [yes,no,UInt32.toNat_add,UInt32.toNat_div,UInt32.reduceToNat] at * <;> omega
 
 def EligibleRule (x : Regs) (y : W × W) : Prop :=
-  (x 12).toNat ≤ 2200000000 → (x 13).toNat ≤ 1 →
-  y.1 = if (x 11).toNat ≥ 2000000000 ∧ (x 11).toNat ≥ (x 12).toNat + 1000000 ∧ x 13 = 1
+  (x 12).toNat ≤ 2400000000 → (x 13).toNat ≤ 1 →
+  y.1 = if (x 11).toNat ≥ 2000000000 ∧ (x 11).toNat ≥ (x 12).toNat + 1000000 ∧ (x 12).toNat < 2200000001 ∧ x 13 = 1
         then x 10 else 65535
 
 theorem eligible_correct (x : Regs) (z : x 0 = 0) : EligibleRule x (result eligible x) := by
@@ -125,7 +125,7 @@ theorem eligible_correct (x : Regs) (z : x 0 = 0) : EligibleRule x (result eligi
   simp only [bit, UInt32.lt_iff_toNat_lt, h', UInt32.reduceToNat]
   rcases hh with j|j <;> rw [j] <;> by_cases a : (x 11).toNat < 2000000000 <;>
     by_cases b : (x 11).toNat < (x 12).toNat + 1000000 <;>
-    simp [a,b,show ((x 11).toNat ≥ 2000000000) ↔ ¬ (x 11).toNat < 2000000000 by omega,
+    by_cases c : (x 12).toNat < 2200000001 <;> simp [a,b,c,show ((x 11).toNat ≥ 2000000000) ↔ ¬ (x 11).toNat < 2000000000 by omega,
       show ((x 11).toNat ≥ (x 12).toNat + 1000000) ↔ ¬ (x 11).toNat < (x 12).toNat + 1000000 by omega]
 
 def StartRule (x : Regs) (y : W × W) : Prop :=

@@ -4,6 +4,19 @@
 #include "Glide.h"
 #define glide staged
 #include "StagedGlide.h"
+namespace dwell {
+inline uint32_t clock;
+inline uint16_t choice;
+inline staged::Event event;
+inline staged::Panel* receiver;
+void dispatch(staged::Panel& p, uint32_t now, uint16_t airport, staged::Event fallback) {
+  receiver = &p;
+  clock = now;
+  choice = airport;
+  event = fallback;
+}
+}
+#include "Notify.h"
 #undef glide
 #include <cassert>
 #include <cstdio>
@@ -65,7 +78,7 @@ U glide_smooth(U l, U c, U r) {
   return record("smooth", {l,c,r}, y[0]);
 }
 U glide_eligible(U id, U other, U current, U tight) {
-  bool yes = tight && other >= zero && int64_t(other)-current >= 1000000;
+  bool yes = current <= 2200000000 && tight && other >= zero && int64_t(other)-current >= 1000000;
   return record("eligible", {id,other,current,tight}, yes ? id : 65535);
 }
 
@@ -141,7 +154,7 @@ void scenarios() {
   r.field[2].airport = 2;
   r.field[2].spare = other;
   staged::Chooser alternate;
-  staged::Watch judged;
+  TestWatch judged;
   uint16_t selected = staged::noAirport;
   assert(alternate.update(r,100,1) == 2);
   assert(judged.update(current.ft,60,2,other.ft,100,selected,current.code,other.code) == staged::Quiet);
@@ -162,7 +175,7 @@ void scenarios() {
   assert(a.path(0).start < path.start);
   a.ratio = NAN;
   assert(!a.path(0).rate);
-  staged::Watch watch;
+  TestWatch watch;
   uint16_t candidate = 0;
   watch.update(100,60,7,600,1000,candidate);
   assert(candidate == 7);

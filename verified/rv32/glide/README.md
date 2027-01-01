@@ -1,12 +1,12 @@
 # Verification statements for the ESP32-P4 glide build
 
-**Claim.** For the [recorded application](evidence.json), 25 linked RV32
-routines implement the stated discrete glide equations and state transitions.
-For a judged terrain-aware update with the call sequence and data connections
-in [Panel.lean](Panel.lean), the computed alternate, fallback event and
-notice history reach the specified dispatch branch. The claim is conditional
-on the host providing that sequence. It does not extend to arbitrary execution
-of the entire firmware or establish operational suitability.
+**Claim.** For the [recorded application](evidence.json), 26 linked RV32
+routines implement the stated discrete equations and transitions.
+The [alert controller](CONTROLLER.md) has a single execution proof from
+the prepared watch packet through the dispatch decision and history
+update. The upstream [field-to-packet composition](Panel.lean) still
+requires the stated calls and data connections. The experimental build
+has no demonstrated operational approval.
 
 **Review guide.** The [component statements](CHAIN.md) give the scan,
 terrain, ranking, filter and timer requirements. The equations below cover
@@ -19,15 +19,15 @@ count, and the individual direct calls. A new link needs a fresh check.
 | Which instructions execute? | [File proofs](Files.lean) and [array proofs](LoopFile.lean) establish byte identity, decoding, termination, register results and preservation for every admissible entry. [Call sites](Sites.lean) prove the direct JAL targets, return addresses and argument preservation. They do not prove reachability from boot. |
 | Which numbers are guaranteed? | [Conversion](Accuracy.lean), [wind components](Physical.lean) and [loss](Flight.lean) give exact integer equations and conditional rational rounding bounds. The physical input and atmospheric models are outside those bounds. |
 | What is clear? | [Coverage](Coverage.lean) establishes the sampled-route criterion and missing-data behavior. [Envelope](Envelope.lean) gives sufficient conditions for an intervening interval. No runtime certificate supplies those conditions for real terrain. |
-| Which decision is made? | [Selection](Selection.lean), [watch](Watch.lean) and [dispatch](Dispatch.lean) cover the observed calls through the selected branch. The stock sketch, physical output devices and the compiled C++ glue remain outside this claim. |
+| Which decision is made? | [Selection](Selection.lean), [watch](Watch.lean) and [dispatch](Dispatch.lean) cover the observed calls through the selected branch. [The compiled controller proof](Through.lean) starts with the packet. Earlier C++ scheduling and physical outputs remain outside this claim. |
 
 ## Recorded build
 
 | Evidence | Checked result |
 | --- | --- |
-| Linked code | 25 native routines and the dispatcher through branch selection. All 60 identified direct calls are checked in both images. |
-| Proof dependencies | [37 composition and supporting theorems](Audit.lean), the individual file proofs and the dispatcher use only the allowed Lean foundations. |
-| Synthetic replay | 7,742 modeled calls to the extracted routines and 103 dispatcher frames. [The host harness](Compare.cpp) exercises the staged headers. |
+| Linked code | 26 native routines and the C++ controller through dispatcher branch selection. All 56 identified direct calls are checked in both images. |
+| Proof dependencies | [49 composition and supporting theorems](Audit.lean), the individual file proofs and the dispatcher use only the allowed Lean foundations. |
+| Synthetic replay | 7,604 isolated calls, 231 connected controller frames and 103 separate dispatcher frames. [The host harness](Compare.cpp) exercises the staged headers. |
 | Desktop regression | The repository desktop suite covers the baseline firmware. The staged P4 tests above supply separate evidence for the experimental path. |
 
 ## Calculation requirements
@@ -48,7 +48,7 @@ A flag is 0 or 1. Ceilings round toward positive infinity.
 | G6 · Limiting location · [fieldScan_file](Chain.lean) | Arrival code and a planned array in the [scan domain](CHAIN.md). | Return the first minimum margin and its location. Arrival wins ties. Any gap gives zero code. |
 | G7 · Reach · [rayScan_file](Route.lean) | A planned array in the [scan domain](CHAIN.md). | Return the greatest full-reserve distance before the first blocker or gap. Return zero if none. |
 | G8 · Boundary smoothing · [smooth_file](Rules.lean) | Left, center and right reaches L,C,Rᵣ each ≤80,000. | Return min(C, ⌊(L + 2C + Rᵣ)/4⌋). Smoothing cannot enlarge the center reach. |
-| G9 · Alternate eligibility · [eligible_file](Rules.lean) | Airport index or 65,535 for none. Alternate and current margin codes, current ≤2,200,000,000. Tight flag. | Return the supplied index only when tight, alternate margin ≥0 ft and advantage ≥500 ft. Otherwise return 65,535. |
+| G9 · Alternate eligibility · [eligible_file](Rules.lean) | Airport index or 65,535 for none. Alternate and current margin codes, current ≤2,400,000,000. Tight flag. | Return the supplied index only when tight, current ≤100,000 ft, alternate margin ≥0 ft and advantage ≥500 ft. Otherwise return 65,535. |
 
 **G5 sample rule.** In margin units let N = min(d,2000)Rₐ, Q = N at
 the field and Q = min(N,600000) en route. Let H = 20A − 2dV. The returned
@@ -113,10 +113,10 @@ because the units, trend clipping and rounding are different.
 - Sensor accuracy, aircraft glide model, profile coefficients, true
   airspeed, wind estimate, angles, trigonometry, local projection, data
   freshness and actual terrain coverage require independent validation.
-- The host sets up the ABI, chooses fields, prepares stable arrays, passes
-  the prior state and timestamps and handles an unavailable result. A
+- The host chooses fields, prepares stable arrays, supplies the packet and
+  handles an unavailable result. A
   filtered current margin above 100,000 ft suppresses alternate qualification.
-  Early rejection, no-store estimates and suppressed qualification are
+  Early rejection and no-store estimates are
   outside the combined judged-update theorem. A missing worker buffer
   yields zero radial reach or an unjudged route.
 - The [P4 specialization](model.py) of pinned LeanExe permits 32 integer

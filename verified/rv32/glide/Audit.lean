@@ -1,3 +1,4 @@
+import rv32.glide.Through
 import rv32.glide.Calls
 import rv32.glide.Envelope
 namespace GlideRV
@@ -12,13 +13,17 @@ run_cmd do
     ``levels_image,``corner_image,``grid_image,``same_cell,``peak_image,``clearance_image,``gap_image,
     ``reachable_first,``election_image,``no_short_winner,``progress,``update_image,
     ``latch_image,``watch_image,``dispatch_image,``profile_image,``panel_image,``unopposed_image,
-    ``cell_envelope,``interval_clearance,``minimum_bound]
+    ``cell_envelope,``interval_clearance,``minimum_bound,
+    ``Bridge.identical,``Bridge.notify_image,``Bridge.Record.pace,``Bridge.Record.initial,
+    ``Bridge.Record.interpret,``Bridge.next_ready,``Bridge.handoff_image,``Bridge.delivery_image,
+    ``Bridge.body_image,``Bridge.setup_image,``Bridge.dispatcher,``Bridge.through_image]
   for thm in names do
     for ax in ← collectAxioms thm do
       unless #[``propext,``Classical.choice,``Quot.sound].contains ax do
         throwError "Unexpected axiom {ax} in {thm}"
   logInfo m!"Checked dependencies of {names.length} glide theorems"
 
+#print axioms Bridge.through_image
 #print axioms panel_image
 #print axioms unopposed_image
 end GlideRV

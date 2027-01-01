@@ -93,8 +93,15 @@ def resolve : body :=
   [lt 28 11 5,sub 29 0 11] ++ choose 11 30 28 11 29 ++
   [plus 11 11 6,div 11 11 7]
 
+-- Last level zero is reserved for a reset watch. Give the first
+-- observation full weight and zero delta in the trend equation.
+def pace : body :=
+  [sub 5 10 11] ++ li 6 5000 ++ cap 7 5 6 28 29 ++ li 6 200 ++
+  [lt 29 7 6] ++ choose 7 28 29 6 7 ++ li 6 3000 ++ [lt 5 0 12] ++
+  choose 10 28 5 7 6 ++ choose 11 28 5 12 13
+
 def decisions : List (String × body) :=
   [("priority",priority),("settleChoice",settleChoice),("hold",hold),
    ("filterStep",filterStep),("projection",projection),("alert",alert),("thresholds",thresholds),
-   ("levels",levels),("resolve",resolve)]
+   ("levels",levels),("resolve",resolve),("pace",pace)]
 end GlideRV

@@ -85,7 +85,7 @@ structure Frame where
   other : W
   current : W
   valid : margin.toNat ≤ 4800000 ∧ seconds.toNat ≤ 240 ∧ short.1.toNat < 4 ∧
-    shrink.1.toNat < 4 ∧ current.toNat ≤ 2200000000
+    shrink.1.toNat < 4 ∧ current.toNat ≤ 2400000000
 
 -- The returned timing bit is stored in Held. Only active and rising
 -- bits are handed to the alert selector.
@@ -122,7 +122,7 @@ theorem Watch.currentCode {f : Frame} (q : Watch f) :
 
 def chosen (f : Frame) (m : Nat) (sh shr : Pair) :=
   if f.other.toNat ≥ 2000000000 ∧ f.other.toNat ≥ 1800000000+125*m+1000000 ∧
-    tight m sh shr = 1 then f.airport else (65535 : W)
+    1800000000+125*m < 2200000001 ∧ tight m sh shr = 1 then f.airport else (65535 : W)
 
 def WatchRule (f : Frame) (q : Watch f) :=
   let m := q.value.1.toNat

@@ -17,10 +17,12 @@ def record(addr, code, theorem, count):
 
 
 link = run_path("rv32/link.py")
-app, blocks = link["app"], {}
-_, start, _, words = link["image"](blocks)
+app, blocks, controllers = link["app"], {}, {}
+_, start, _, words = link["image"](blocks, controllers)
 out = Path("build/rv32")
 calls = Counter(row.split()[0] for row in (out / "calls").read_text().splitlines())
+frames = calls.pop("notify", 0)
+link["require"](frames > 0, "missing notify replays")
 link["require"](set(calls) == set(blocks) and len(blocks) == len(link["leaves"]), "incomplete call corpus")
 frame_count = len((out / "frames").read_text().splitlines())
 regions = {f"glide_{name}": record(addr, code, f"GlideRV.{name}_file", calls[name])
@@ -30,6 +32,17 @@ targets = {int(entry["address"], 16): name for name, entry in regions.items()}
 sites = run_path("rv32/glide/calls.py")["locate"](app, targets)
 callsites = [dict(pc=hex(pc), target=name, caller=caller, little_endian=pack("<I", insn).hex(),
                   theorem=f"GlideRV.site_{pc}_good") for pc, (name, caller, insn) in sites.items()]
+addr, code = controllers["notify"]
+jump = [pc for pc,(name,caller,_) in sites.items() if caller == "horizon_notify" and name == "dispatch"]
+link["require"](len(jump) == 1, "expected one dispatch call")
+covered = jump[0]+4-addr
+link["require"](0 < covered <= len(code), "invalid notify range")
+regions["horizon_notify"] = dict(record(addr, code[:covered], "GlideRV.Bridge.through_image", frames),
+    symbol_bytes=len(code), excluded_return_bytes=len(code)-covered, dispatch_jal=hex(jump[0]),
+    steps_to_dispatch=covered//4+sum(len(blocks[name[6:]][1])//4 for name, caller, _ in sites.values()
+        if caller == "horizon_notify" and name.startswith("glide_")),
+    end="selected dispatch continuation before output", controller_proof_sha256=digest(out / "rv32/glide/Notify.lean"),
+    dispatcher_proof_sha256=digest(out / "rv32/glide/Board.lean"))
 data = dict(target="core-p4-glide", lean="4.36.0",
             leanexe="390be4f5d7cdc0f9cc126acb85cd29a9eaa53c34",
             wamr="47c7c85ac21f240a878026af603e032065d183fb",
@@ -38,10 +51,11 @@ data = dict(target="core-p4-glide", lean="4.36.0",
             wasm_catalog_sha256=digest("runtime/modules.sha256"),
             calls_sha256=digest(out / "calls"), frames_sha256=digest(out / "frames"),
             staged_sha256={file: digest(app.parent / "firmware/panel" / file)
-                           for file in ("Glide.h", "GlideScreen.h", "Terrain.h", "Kernel.h", "Sample.h", "Glide.S")},
+                           for file in ("Glide.h", "GlideScreen.h", "Terrain.h", "Kernel.h", "Notify.h", "Sample.h", "Glide.S")},
             direct_calls=callsites,
             traces=["GlideRV." + name for name in
-                    ("transfer", "return_image", "loop_return_image", "ray_image", "minimum_image",
+                    ("Bridge.notify_image", "Bridge.next_ready", "Bridge.handoff_image", "Bridge.delivery_image",
+                     "Bridge.setup_image", "Bridge.dispatcher", "Bridge.through_image", "transfer", "return_image", "loop_return_image", "ray_image", "minimum_image",
                      "best_image", "planned_image", "field_image", "radial_image", "quant_image",
                      "solve_image", "flight_bound", "components_image", "levels_image",
                      "grid_image", "corner_image", "peak_image", "clearance_image", "gap_image", "progress",

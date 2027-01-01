@@ -72,6 +72,6 @@ theorem advance_eq (x : Regs) (z : x 0 = 0) :
 
 theorem eligible_eq (x : Regs) (z : x 0 = 0) :
     (result eligible x).1 = select ((1-bit (x 11) 2000000000) *
-      (1-bit (x 11) (x 12+1000000)) * x 13) (x 10) 65535 := by
+      (1-bit (x 11) (x 12+1000000)) * (x 13 * bit (x 12) 2200000001)) (x 10) 65535 := by
   simp [result,eligible,li,choose,select,evaluate,Op.write,Op.result,z,sext]
 end GlideRV

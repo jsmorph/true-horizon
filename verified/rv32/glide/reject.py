@@ -6,8 +6,8 @@ from tempfile import TemporaryDirectory
 
 
 link = run_path("rv32/link.py")
-app, blocks = link["app"], {}
-link["image"](blocks)
+app, blocks, controllers = link["app"], {}, {}
+layout = link["image"](blocks, controllers)
 link["require"](len(blocks) == len(link["leaves"]), "expected the glide build")
 with TemporaryDirectory(dir="build/rv32") as tmp:
     out = Path(tmp) / app
@@ -39,3 +39,30 @@ example : bad_{name} = glideElf% {addr} {len(code)} ∧
     (Path(tmp) / "Changed.lean").write_text("\n".join(src))
     run(["lean", "-j2", "-s", "65536", "Changed.lean"], cwd=tmp, check=True)
     print("All matching ELF/app mutations fail both encoding and instruction checks")
+
+# Change the actual load of Watch.margin to a valid load of Watch.now.
+# Regenerate the proposed script as well, so matching ELF and app, a legal
+# instruction and a consistent decoder cannot hide a wrong data dependency.
+with TemporaryDirectory(dir="build/rv32") as tmp:
+    out = Path(tmp) / app
+    out.mkdir(parents=True)
+    addr, code = controllers["notify"]
+    original = (0x0045a503).to_bytes(4, "little")
+    wrong = (0x0005a503).to_bytes(4, "little")
+    link["require"](code.count(original) == 1, "review changed Watch.margin load")
+    altered = code.replace(original, wrong)
+    for ext in ("elf", "bin"):
+        path = app / ("panel.ino." + ext)
+        buf = path.read_bytes()
+        link["require"](buf.count(code) == 1, "ambiguous controller")
+        (out / path.name).write_bytes(buf.replace(code, altered))
+    targets = {a: name for name, (a, _) in blocks.items()}
+    targets[layout[1]-52] = "dispatch"
+    sites = run_path("rv32/glide/calls.py")["locate"](out, targets)
+    script = Path(tmp) / "WrongLoad.lean"
+    run_path("rv32/glide/bridge.py")["generate"]({"notify": (addr, altered)}, sites, script)
+    result = run(["lean", "-j2", "-s", "65536", script.name], cwd=tmp, capture_output=True, text=True)
+    report = result.stdout + result.stderr
+    if not (result.returncode == 1 and "call0" in report and "type mismatch" in report):
+        raise RuntimeError("wrong-load test did not fail at the argument proof\n"+report[:1200])
+    print("Regenerated controller proof rejected the matching ELF/app clock-for-margin load")

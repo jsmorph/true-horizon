@@ -1,3 +1,45 @@
+Pair glide_pace(U now,U at,U last,U current) {
+  U dt = last ? std::clamp(now-at,200u,5000u) : 3000;
+  return record("pace",{now,at,last,current},dt,last ? last : current);
+}
+
+// Exercise the same C++ entry used by the panel. Persist all eight state
+// words across frames. Capture the call before any output device action.
+struct TestWatch : staged::Watch {
+  U clock = 0, pending = 0, age = 0, reported[2048]{};
+  staged::Event update(float spare,float secondsToGo,uint16_t id,float alternative,
+                       U time,uint16_t& candidate,U code=0,U otherCode=0) {
+    static staged::Panel panel;
+    margin = code ? code : lo(bounds(spare,2000,zero));
+    airport = id;
+    other = otherCode ? otherCode : id==65535 ? 0 : lo(bounds(alternative,2000,zero));
+    now = time;
+    seconds = hi(bounds(std::clamp(secondsToGo,0.f,240.f),1));
+    dwell::receiver = nullptr;
+    const staged::Watch before = *this;
+    horizon_notify(panel,*this);
+    std::printf("notify %u %u",unsigned(dwell::choice),unsigned(dwell::event));
+    for (const staged::Watch& w : {before,static_cast<const staged::Watch&>(*this)}) {
+      for (U x : {w.now,w.margin,w.airport,w.other,w.seconds,w.at,w.last,w.smooth,w.rate,
+                  w.shortState,w.shortSince,w.shrinkState,w.shrinkSince}) std::printf(" %u",x);
+    }
+    U key = dwell::choice == 65535 ? 0 : dwell::choice + 1;
+    U& bucket = reported[key >> 5];
+    U mask = 1u << (key & 31);
+    std::printf(" %u %u %u %u",clock,pending,age,bucket);
+    uint64_t dt[1], y[3];
+    assert(wasm.call<Op::phase_tick32>({clock,now},dt));
+    assert(wasm.call<Op::better_betterDwell>({pending,age,dt[0],key,(bucket&mask)!=0,dwell::event==2},y));
+    pending = U(y[0]);
+    age = U(y[1]);
+    clock = now;
+    if (y[2]) bucket |= mask;
+    std::printf(" %u %u %u %u\n",pending,age,bucket,y[2]==1 ? 3u : unsigned(dwell::event));
+    assert(dwell::receiver == &panel && dwell::clock == time);
+    candidate = dwell::choice;
+    return dwell::event;
+  }
+};
 // Deliberately use scalar control flow and wide intermediates in the oracles.
 Pair glide_levels(U code,U value) {
   assert(1800000000 <= code && code <= 2400000000u && value <= 4800000);
@@ -119,7 +161,7 @@ void decisionCases() {
     glide_levels(1800000000u+d,d/125);
   // A one-level negative input must be able to cross zero even at the
   // minimum time step. Conversely, recovery must cross the clear line.
-  staged::Watch boundary;
+  TestWatch boundary;
   uint16_t absent;
   boundary.update(0,10,staged::noAirport,0,0,absent,zero);
   U rises = 0;
@@ -128,18 +170,42 @@ void decisionCases() {
     if (ev == staged::OutOfReach) ++rises;
   }
   std::fprintf(stderr,"Repeated -1 tick from zero: %u short edges, filtered %.4f ft\n",
-               rises,boundary.spareFt);
-  assert(rises == 1 && boundary.spareFt < 0);
-  boundary.spareFt = boundary.last = 199.9375f;
+               rises,(int32_t(boundary.smooth)-1600000)/16.f);
+  assert(rises == 1 && (int32_t(boundary.smooth)-1600000)/16.f < 0);
+  boundary.smooth = boundary.last = 1603199;
   for (U i=31;i<=81;++i)
     boundary.update(200,10,staged::noAirport,0,i*200,absent,zero+400000);
-  assert(!boundary.isShort.on && boundary.spareFt == 200);
-  staged::Watch exact;
+  assert(boundary.shortState < 2 && boundary.smooth == 1603200);
+  TestWatch exact;
   uint16_t id;
   exact.update(0,10,j,500,0,id,zero,zero+999999);
   assert(id == staged::noAirport);
   exact.update(0,10,j,500,1000,id,zero,zero+1000000);
   assert(id == j);
+  for (U dt : {0u,199u,200u,2999u,3000u,4999u,5000u,5001u,UINT32_MAX}) {
+    glide_pace(20,20-dt,1,123);
+    glide_pace(20,20-dt,0,123);
+  }
+  assert(glide_eligible(1,2400000000u,2200000000u,1)==1);
+  assert(glide_eligible(1,2400000000u,2200000001u,1)==65535);
+  TestWatch alternate;
+  for (U i=0;i<=16;++i) {
+    U rival = i < 6 || i > 11 ? 0 : 32;
+    alternate.update(0,60,rival,600,i*1000,id);
+    assert(id == rival);
+  }
+  TestWatch wrap;
+  for (U ms : {UINT32_MAX-999u,0u,1999u,2000u,7001u}) {
+    auto event = wrap.update(-1,240,65534,500,ms,id);
+    assert(event == (ms==2000 ? staged::OutOfReach : staged::Quiet));
+    assert(id == 65534);
+  }
+  for (U margin : {1800000125u,2400000000u}) {
+    TestWatch fresh;
+    fresh.update(0,0,65534,0,0,id,margin,2400000000u);
+    assert(fresh.last == (margin-1800000000)/125 && fresh.smooth == fresh.last);
+    assert(fresh.rate == 65536);
+  }
   glide::Chooser stock;
   staged::Chooser candidate;
   stock.airport = candidate.airport = 0;
@@ -150,7 +216,7 @@ void decisionCases() {
   unsigned diffs = 0;
   for (int k=0;k<3;++k) {
     glide::Watch watch;
-    staged::Watch check;
+    TestWatch check;
     for (int i=0;i<40;++i) {
       float v = k == 0 ? -10.f : k == 1 ? 200.f-5*i : (i < 5 ? -.01f : 200.f);
       uint16_t other = 0;

@@ -10,6 +10,7 @@ extern "C" {
 U glide_priority(U,U,U,U,U);
 Pair glide_bestScan(U,U,U,U,U,U,U,const U*);
 Pair glide_settleChoice(U,U,U,U,U,U,U);
+Pair glide_pace(U,U,U,U);
 Pair glide_hold(U,U,U,U,U,U,U);
 Pair glide_filterStep(U,U,U,U,U);
 Pair glide_projection(U,U,U,U);
@@ -46,12 +47,6 @@ inline U smooth(float left, float centre, float right) {
 inline U level(U code, float shown) {
   return code ? lo(glide_levels(code,0)) : lo(bounds(shown,16,1600000));
 }
-inline uint16_t qualify(uint16_t airport, float other, U code, U current, bool tight) {
-  if (current > 3200000 || (!code && !(fabsf(other) <= 100000))) return 65535;
-  U raw = code ? code : lo(bounds(other,2000,zero));
-  return uint16_t(glide_eligible(airport,raw,hi(glide_levels(zero,current)),tight));
-}
-
 struct Path {
   U start = 0, rate = 0, speed = 0, reserve = 0;
   Pair sample(U distance, float ground, bool field) const {

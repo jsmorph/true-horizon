@@ -55,3 +55,4 @@ theorem site_{pc}_good : site_{pc}.good = true := by decide +kernel""")
     lines += ["end GlideRV", ""]
     Path("build/rv32/rv32/glide/Calls.lean").write_text("\n".join(lines))
     print(f"Checking {len(sites)} direct calls to {len(targets)} regions")
+    return sites
