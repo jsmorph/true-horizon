@@ -22,6 +22,8 @@ U glide_plan(U, U, U);
 Pair glide_rayScan(U, U, U, U, U, U, U, const U*);
 Pair glide_fieldScan(U, U, U, U, U, U, U, const U*);
 Pair glide_project(U, U, U, U);
+U glide_forward(U,U);
+U glide_permit(U,U);
 Pair glide_wind(U, U, U, U, U, U);
 Pair glide_costs(U, U, U, U);
 U glide_start(U, U, U);
@@ -61,6 +63,40 @@ struct Path {
   }
 };
 
+// The integer entry consumes binary32 bit patterns, with no host
+// floating point between scaling, the wind triangle and energy costs.
+#ifdef __riscv
+#define GLIDE_CALC __attribute__((noipa, aligned(4), optimize("O2","no-optimize-sibling-calls"), target("arch=rv32imaf_zicsr_zifencei")))
+#else
+#define GLIDE_CALC
+#endif
+extern "C" GLIDE_CALC void horizon_flight(U* w) {
+  const U n = glide_nearest(w[0],10);
+  const U e = glide_nearest(w[1],10);
+  const U c = glide_nearest(w[2],10000);
+  const U s = glide_nearest(w[3],10000);
+  const Pair dot = glide_project(n,e,c,s);
+  const Pair parts = glide_resolve(U(dot),U(dot >> 32));
+  const U cross = U(parts >> 32);
+  const U tas = glide_nearest(w[4],10);
+  const U f = glide_forward(tas,cross);
+  const U ratio = glide_nearest(w[5],100);
+  const Pair wind = glide_wind(tas,cross,f,U(parts) >> 16,U(parts)&65535,ratio);
+  const U speed = U(glide_quant(w[4],1,0) >> 32);
+  const U slower = U(glide_quant(w[9],1,0));
+  const U turn = U(glide_quant(w[8],1,0) >> 32);
+  const Pair cost = glide_costs(speed,slower+(speed-slower)*w[10],turn,ratio);
+  const U altitude = U(glide_quant(w[6],100,6553600));
+  const U start = glide_start(altitude,U(cost),U(cost >> 32));
+  const U reserve = U(glide_quant(w[7],1,0) >> 32);
+  const U valid = glide_permit(start,U(wind));
+  w[11] = start*valid;
+  w[12] = U(wind)*valid;
+  w[13] = U(wind >> 32)*valid;
+  w[14] = reserve*valid;
+}
+#undef GLIDE_CALC
+
 template <class Ask>
 Path solve(const Ask& a, float bearing, float turn, float initial) {
   float v = a.tasKt();
@@ -68,21 +104,11 @@ Path solve(const Ask& a, float bearing, float turn, float initial) {
         a.arriveFt >= 0 && a.arriveFt <= 5000 && height(a.altitudeFt) &&
         isfinite(bearing) && turn >= 0 && turn <= 180 && initial >= 0 &&
         fabsf(a.windNorthKt) <= 500 && fabsf(a.windEastKt) <= 500)) return {};
-  const U ratio = nearest(a.ratio,100);
-  const U tas = nearest(v,10);
-  const Pair components = glide_project(U(nearest(a.windNorthKt,10)), U(nearest(a.windEastKt,10)),
-      U(nearest(cosf(bearing),10000)), U(nearest(sinf(bearing),10000)));
-  const Pair resolved = glide_resolve(lo(components),hi(components));
-  const U head = lo(resolved) >> 16, tail = lo(resolved) & 65535, cross = hi(resolved);
-  // The core checks that this proposal is the floor of the square root.
-  const U forward = cross < tas ? U(sqrt(double(tas*tas - cross*cross))) : 0;
-  Pair w = glide_wind(tas, cross, forward, head, tail, ratio);
-  if (!lo(w) || lo(w) > 50000) return {};
-  const U speed = hi(bounds(v,1));
-  Pair cost = glide_costs(speed, initial >= v ? speed : lo(bounds(initial,1)), hi(bounds(turn,1)), ratio);
-  U start = glide_start(grid(a.altitudeFt, false), lo(cost), hi(cost));
-  if (start > 20000000) return {};
-  return {start, lo(w), hi(w), hi(bounds(a.arriveFt,1))};
+  U w[15] = {binary32(a.windNorthKt),binary32(a.windEastKt),binary32(cosf(bearing)),
+    binary32(sinf(bearing)),binary32(v),binary32(a.ratio),binary32(a.altitudeFt),
+    binary32(a.arriveFt),binary32(turn),binary32(fminf(initial,v)),U(initial >= v)};
+  horizon_flight(w);
+  return {w[11],w[12],w[13],w[14]};
 }
 
 // Only the terrain worker owns this buffer. A failed allocation leaves the

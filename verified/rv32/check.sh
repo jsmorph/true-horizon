@@ -32,18 +32,20 @@ done
 python3 -B rv32/reject.py
 lean -s 65536 --run rv32/Replay.lean >"$out/frames"
 if [[ $backend == glide ]]; then
-  for name in Equations Rules Wind Costs Point Files Blocks Termination Scan ScanProof LoopFile More QuantProof TileProof Choice Latches Filters Scaling; do
+  for name in Equations Rules Wind Costs Point Files Blocks Termination Scan ScanProof LoopFile More QuantProof Root Nearest TileProof Choice Latches Filters Scaling; do
     check "rv32/glide/$name"
   done
   check rv32/glide/Linked "$out/rv32/glide/Linked.lean"
   check rv32/glide/Traces
   for name in Range Energy Radial Paths; do check "Horizon/$name"; done
   check rv32/glide/Reference
-  for name in Chain Route Accuracy Flight Physical Coverage Selection Watch Dispatch Panel Envelope Sites Bridge NotifySpec Interpret; do
+  for name in Chain Route Accuracy Binary Flight Physical Coverage Selection Watch Dispatch Panel Envelope Sites Bridge NotifySpec FlightSpec Instrument Interpret; do
     check "rv32/glide/$name"
   done
   check rv32/glide/Calls "$out/rv32/glide/Calls.lean"
   check rv32/glide/Notify "$out/rv32/glide/Notify.lean"
+  check rv32/glide/FlightRun "$out/rv32/glide/FlightRun.lean"
+  check rv32/glide/Performance
   check rv32/glide/Delivery
   python3 -B rv32/glide/board.py
   check rv32/glide/Board "$out/rv32/glide/Board.lean"

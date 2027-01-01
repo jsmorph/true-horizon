@@ -7,6 +7,7 @@ namespace glideKernel {
 using U = uint32_t;
 using Pair = uint64_t;
 extern "C" {
+U glide_nearest(U,U);
 Pair glide_quant(U,U,U);
 Pair glide_cell(U,U,U,U,U);
 Pair glide_vertex(U,U,U,U);
@@ -16,19 +17,17 @@ U glide_horizonEnd(U,U);
 inline U lo(Pair x) { return U(x); }
 inline U hi(Pair x) { return U(x >> 32); }
 constexpr U gap = 20000001;
-inline Pair bounds(float f, U k, U bias = 0) {
+inline U binary32(float f) {
   static_assert(sizeof(f) == sizeof(U));
   U bits;
   memcpy(&bits,&f,sizeof(bits));
-  return glide_quant(bits,k,bias);
+  return bits;
 }
-// Tie away from zero. The multiplier and the magnitude have at most
-// 14 and 24 significant bits respectively. Both endpoints come from RV32.
+inline Pair bounds(float f, U k, U bias = 0) {
+  return glide_quant(binary32(f),k,bias);
+}
 inline U nearest(float f, U k) {
-  Pair b = bounds(f,k);
-  double v = double(f)*k;
-  double mid = double(int32_t(lo(b))) + .5;
-  return v < mid || (v == mid && f < 0) ? lo(b) : hi(b);
+  return glide_nearest(binary32(f),k);
 }
 
 // The four requested vertices come from an immutable view during this call.

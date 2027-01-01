@@ -14,9 +14,10 @@ step transitions and output consistency. [Alternate-field notices](SPEC.md#alter
 changes of candidate during dwell and repeated offers. The 27 files expose 137
 distinct flight operations through 140 bindings.
 
-The [P4 glide verification statements](rv32/glide/README.md) cover 26
+The [P4 glide verification statements](rv32/glide/README.md) cover 29
 linked native routines for wind, height loss, terrain, reach, field
-selection and alerts. The [controller proof](rv32/glide/CONTROLLER.md) runs
+selection and alerts. The [flight calculation](rv32/glide/PERFORMANCE.md)
+starts at binary32 inputs. The [controller proof](rv32/glide/CONTROLLER.md) runs
 from a prepared packet through the dispatch branch. The [upstream proof](rv32/glide/Panel.lean)
 requires the panel to supply the specified calls and arguments. The statements separate
 the executable proofs, reference comparisons and open assumptions. Use

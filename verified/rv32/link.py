@@ -8,7 +8,7 @@ glide = environ.get("GLIDE_P4") == "1"
 app = Path("build/core") / ("glide" if glide else "dwell") / "p4"
 leaves = ["project", "wind", "costs", "start", "point", "smooth", "eligible",
           "plan", "rayScan", "fieldScan", "quant", "horizonEnd", "cell", "vertex", "peak",
-          "priority", "bestScan", "settleChoice", "hold", "filterStep", "projection", "alert", "thresholds", "levels", "resolve", "pace"]
+          "priority", "bestScan", "settleChoice", "hold", "filterStep", "projection", "alert", "thresholds", "levels", "resolve", "pace", "forward", "nearest", "permit"]
 dest = Path("build/rv32/rv32/Linked.lean")
 dispatch = "_ZN5dwell8dispatchERN5glide5PanelEmtNS0_5EventE"
 names = ["begin", "end", "quiet", "shrinking", "short", "better"]
@@ -31,7 +31,7 @@ def image(collect=None, controllers=None):
     sizes = {}
     wanted = ["glide_"+n for n in leaves] if glide else []
     if glide:
-        wanted += ["horizon_notify"]
+        wanted += ["horizon_notify","horizon_flight"]
     for _, kind, _, _, off, size, link, _, _, stride in sections:
         if kind != 2:
             continue

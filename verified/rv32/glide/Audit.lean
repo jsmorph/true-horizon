@@ -1,3 +1,4 @@
+import rv32.glide.Performance
 import rv32.glide.Through
 import rv32.glide.Calls
 import rv32.glide.Envelope
@@ -16,13 +17,17 @@ run_cmd do
     ``cell_envelope,``interval_clearance,``minimum_bound,
     ``Bridge.identical,``Bridge.notify_image,``Bridge.Record.pace,``Bridge.Record.initial,
     ``Bridge.Record.interpret,``Bridge.next_ready,``Bridge.handoff_image,``Bridge.delivery_image,
-    ``Bridge.body_image,``Bridge.setup_image,``Bridge.dispatcher,``Bridge.through_image]
+    ``Bridge.body_image,``Bridge.setup_image,``Bridge.dispatcher,``Bridge.through_image,
+    ``Binary.near,``Binary.endpoints,``Bridge.Aircraft.identical,``Bridge.Aircraft.flight_image,
+    ``Bridge.Aircraft.conversions,``Bridge.Aircraft.proposal,``Bridge.Aircraft.components,
+    ``Bridge.Aircraft.performance,``Bridge.Aircraft.solution_image]
   for thm in names do
     for ax in ← collectAxioms thm do
       unless #[``propext,``Classical.choice,``Quot.sound].contains ax do
         throwError "Unexpected axiom {ax} in {thm}"
   logInfo m!"Checked dependencies of {names.length} glide theorems"
 
+#print axioms Bridge.Aircraft.solution_image
 #print axioms Bridge.through_image
 #print axioms panel_image
 #print axioms unopposed_image

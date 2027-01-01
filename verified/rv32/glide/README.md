@@ -1,8 +1,9 @@
 # Verification statements for the ESP32-P4 glide build
 
-**Claim.** For the [recorded application](evidence.json), 26 linked RV32
+**Claim.** For the [recorded application](evidence.json), 29 linked RV32
 routines implement the stated discrete equations and transitions.
-The [alert controller](CONTROLLER.md) has a single execution proof from
+The [wind and energy controller](PERFORMANCE.md) runs from binary32 words
+through return. The [alert controller](CONTROLLER.md) has a single execution proof from
 the prepared watch packet through the dispatch decision and history
 update. The upstream [field-to-packet composition](Panel.lean) still
 requires the stated calls and data connections. The experimental build
@@ -25,9 +26,9 @@ count, and the individual direct calls. A new link needs a fresh check.
 
 | Evidence | Checked result |
 | --- | --- |
-| Linked code | 26 native routines and the C++ controller through dispatcher branch selection. All 56 identified direct calls are checked in both images. |
-| Proof dependencies | [49 composition and supporting theorems](Audit.lean), the individual file proofs and the dispatcher use only the allowed Lean foundations. |
-| Synthetic replay | 7,604 isolated calls, 231 connected controller frames and 103 separate dispatcher frames. [The host harness](Compare.cpp) exercises the staged headers. |
+| Linked code | 29 native routines, the flight controller and the alert controller through dispatcher branch selection. All 66 identified direct calls are checked in both images. |
+| Proof dependencies | [58 composition and supporting theorems](Audit.lean), the individual file proofs and the dispatcher use only the allowed Lean foundations. |
+| Synthetic replay | 9,987 isolated calls, 108 complete flight packets, 231 connected controller frames and 103 separate dispatcher frames. [The host harness](Compare.cpp) exercises the staged headers. |
 | Desktop regression | The repository desktop suite covers the baseline firmware. The staged P4 tests above supply separate evidence for the experimental path. |
 
 ## Calculation requirements

@@ -12,7 +12,7 @@ link["require"](len(blocks) == len(link["leaves"]), "expected the glide build")
 with TemporaryDirectory(dir="build/rv32") as tmp:
     out = Path(tmp) / app
     out.mkdir(parents=True)
-    src = ["import rv32.glide.More", "import rv32.glide.TileProof","import rv32.glide.Scaling", "open GlideRV", "set_option maxRecDepth 50000",
+    src = ["import rv32.glide.More", "import rv32.glide.TileProof","import rv32.glide.Scaling","import rv32.glide.Root","import rv32.glide.Nearest", "open GlideRV", "set_option maxRecDepth 50000",
            "set_option maxHeartbeats 6000000"]
     # The first instruction is a real RV32 arithmetic instruction or LUI.
     # Toggle bit 7 (rd), keeping the opcode intact and the two files equal.
@@ -43,26 +43,30 @@ example : bad_{name} = glideElf% {addr} {len(code)} ∧
 # Change the actual load of Watch.margin to a valid load of Watch.now.
 # Regenerate the proposed script as well, so matching ELF and app, a legal
 # instruction and a consistent decoder cannot hide a wrong data dependency.
-with TemporaryDirectory(dir="build/rv32") as tmp:
-    out = Path(tmp) / app
-    out.mkdir(parents=True)
-    addr, code = controllers["notify"]
-    original = (0x0045a503).to_bytes(4, "little")
-    wrong = (0x0005a503).to_bytes(4, "little")
-    link["require"](code.count(original) == 1, "review changed Watch.margin load")
-    altered = code.replace(original, wrong)
-    for ext in ("elf", "bin"):
-        path = app / ("panel.ino." + ext)
-        buf = path.read_bytes()
-        link["require"](buf.count(code) == 1, "ambiguous controller")
-        (out / path.name).write_bytes(buf.replace(code, altered))
-    targets = {a: name for name, (a, _) in blocks.items()}
-    targets[layout[1]-52] = "dispatch"
-    sites = run_path("rv32/glide/calls.py")["locate"](out, targets)
-    script = Path(tmp) / "WrongLoad.lean"
-    run_path("rv32/glide/bridge.py")["generate"]({"notify": (addr, altered)}, sites, script)
-    result = run(["lean", "-j2", "-s", "65536", script.name], cwd=tmp, capture_output=True, text=True)
-    report = result.stdout + result.stderr
-    if not (result.returncode == 1 and "call0" in report and "type mismatch" in report):
-        raise RuntimeError("wrong-load test did not fail at the argument proof\n"+report[:1200])
-    print("Regenerated controller proof rejected the matching ELF/app clock-for-margin load")
+for symbol, op, mutant, expected in (
+        ("notify", 0x0045a503, 0x0005a503, "call0"),
+        # Shift the packed headwind by 15 instead of 16.
+        ("flight", 0x0104d693, 0x00f4d693, "call9")):
+    with TemporaryDirectory(dir="build/rv32") as tmp:
+        out = Path(tmp) / app
+        out.mkdir(parents=True)
+        addr, code = controllers[symbol]
+        original = op.to_bytes(4, "little")
+        wrong = mutant.to_bytes(4, "little")
+        link["require"](code.count(original) == 1, f"review changed {symbol} instruction")
+        altered = code.replace(original, wrong)
+        for ext in ("elf", "bin"):
+            path = app / ("panel.ino." + ext)
+            buf = path.read_bytes()
+            link["require"](buf.count(code) == 1, "ambiguous controller")
+            (out / path.name).write_bytes(buf.replace(code, altered))
+        targets = {a: name for name, (a, _) in blocks.items()}
+        targets[layout[1]-52] = "dispatch"
+        sites = run_path("rv32/glide/calls.py")["locate"](out, targets)
+        script = Path(tmp) / "WrongLoad.lean"
+        run_path("rv32/glide/bridge.py")["prove"](symbol, {symbol: (addr, altered)}, sites, script)
+        result = run(["lean", "-j2", "-s", "65536", script.name], cwd=tmp, capture_output=True, text=True)
+        report = result.stdout + result.stderr
+        if not (result.returncode == 1 and expected in report and "type mismatch" in report):
+            raise RuntimeError(f"{symbol} test did not fail at the argument proof\n"+report[:1200])
+        print(f"Regenerated {symbol} proof rejected the matching ELF/app mutation at {expected}")

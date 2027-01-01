@@ -115,9 +115,10 @@ The [binary32 theorem](Accuracy.lean) treats the received bits as a rational
 number, including signed zero and subnormals. A scale in 1–10,000, stored
 exponent at most 144 and a rebased value in 0–4,294,967,295 suffice for
 both endpoints to be adjacent or equal and enclose the input. Each endpoint
-is less than one tick away. The [nearest theorem](Physical.lean) gives half
-a tick when the host picks the endpoint on the correct side of the midpoint.
-The exact endpoints are proved in RV32. The host midpoint comparison is tested.
+is less than one tick away. The [native nearest routine](Nearest.lean) rounds ties
+away from zero with at most half a tick of error for stored exponent ≤143.
+[The flight controller](PERFORMANCE.md) connects these exact conversions
+to the linked wind and energy operations.
 
 The [flight bound](Flight.lean) compares the arrival margin to the exact
 rational evaluation with the **same discrete airspeeds, ratio, wind triangle,

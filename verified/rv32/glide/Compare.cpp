@@ -84,6 +84,52 @@ U glide_eligible(U id, U other, U current, U tight) {
 
 #include "StageTests.h"
 #include "TileTests.h"
+U glide_nearest(U bits,U scale) {
+  float x;
+  memcpy(&x,&bits,4);
+  assert(isfinite(x) && fabsf(x)<131072 && scale>0 && scale<=10000);
+  return record("nearest",{bits,scale},U(int64_t(std::round(double(x)*scale))));
+}
+U glide_forward(U v,U c) {
+  uint64_t y[1];
+  assert(wasm.call<Op::radial_windForward>({v,c},y));
+  assert(y[0] == (v<=c ? 0u : U(std::sqrt(double(v*v-c*c)))));
+  return record("forward",{v,c},U(y[0]));
+}
+U glide_permit(U a,U rate) {
+  return record("permit",{a,rate},a<=20000000 && rate>0 && rate<=50000);
+}
+
+void flightCases() {
+  for (U sign : {0u,0x80000000u}) {
+    for (U e=0;e<=143;++e)
+      glide_nearest(sign|(e<<23)|0x7fffff,10000);
+    for (float x : {0.f,0.5f,1.5f,150.f,300.f}) {
+      for (float y : {std::nextafter(x,-INFINITY),x,std::nextafter(x,INFINITY)})
+        glide_nearest(sign|binary32(y),1);
+    }
+  }
+  for (U speed : {0u,1u,2u,50u,880u,2048u,3000u})
+    for (U cross : {0u,speed/2,speed ? speed-1 : 0,speed,speed+1,10000u})
+      glide_forward(speed,cross);
+  for (U h : {0u,20000000u,20000001u,UINT32_MAX})
+    for (U v : {0u,1u,50000u,50001u,UINT32_MAX}) glide_permit(h,v);
+  for (float north : {-500.f,-100.f,0.f,25.f})
+    for (float east : {0.f,12.5f,500.f})
+      for (float altitude : {-65536.f,4123.375f,134464.f})
+        for (float v : {1.f,88.5f,300.f}) {
+          U words[15] = {binary32(north),binary32(east),binary32(1),binary32(0),
+            binary32(v),binary32(9.7f),binary32(altitude),binary32(500.5f),binary32(90.5f),
+            binary32(fminf(v,70.75f)),U(v<=70.75f)};
+          horizon_flight(words);
+          std::printf("flight");
+          for (U x : words) std::printf(" %u",x);
+          std::puts("");
+          if (v<=fabsf(east) || v+north<=0 || altitude==-65536)
+            assert(!words[11] && !words[12] && !words[13] && !words[14]);
+          if (words[12]) assert(words[11]<=20000000 && words[12]<=50000 && words[14]==501);
+        }
+}
 #include "DecisionTests.h"
 
 struct Terrain {
@@ -238,6 +284,7 @@ int main() {
   assert(wasm.begin());
   scenarios();
   sampleCases();
+  flightCases();
   decisionCases();
   boundaries();
   wasm.end();

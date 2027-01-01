@@ -8,11 +8,22 @@ ARITY = dict(levels=2, pace=4, filterStep=5, thresholds=2, hold=7,
 
 
 def generate(controllers, sites, output=Path("build/rv32/rv32/glide/Notify.lean")):
-    base, data = controllers["notify"]
-    lines = [f"""import rv32.glide.NotifySpec
+    prove("notify", controllers, sites, output)
+    if "flight" in controllers:
+        prove("flight", controllers, sites, output.with_name("FlightRun.lean"))
+
+
+def prove(symbol, controllers, sites, output):
+    flight = symbol == "flight"
+    size, base_reg = (15, 10) if flight else (13, 11)
+    arities = (dict(nearest=2, project=4, resolve=2, forward=2, wind=6,
+                    quant=3, costs=4, start=3, permit=2) if flight else ARITY)
+    namespace = "GlideRV.Bridge" + (".Aircraft" if flight else "")
+    base, data = controllers[symbol]
+    lines = [f"""import rv32.glide.{"FlightSpec" if flight else "NotifySpec"}
 import rv32.glide.Calls
 open P4
-namespace GlideRV.Bridge
+namespace {namespace}
 set_option Elab.async false
 set_option maxRecDepth 60000
 set_option maxHeartbeats 24000000
@@ -22,12 +33,12 @@ def elf : List UInt8 := glideElf% {base} {len(data)}
 theorem identical : image = elf ∧ image.length = {len(data)} := by decide +kernel
 structure Installed (code : Code) : Prop where
   controller : Includes (fetch address image) code"""]
-    for name in ARITY:
+    for name in arities:
         lines.append(f"  {name} : Includes (fetch pc_{name} app_{name}) code")
     proof = ["  have h0 := start (c := context p σ code s) (pc := address) entry"]
     registers = {k: f"(regs s {k})" for k in range(32)}
     registers[0] = "0"
-    slots = {k: f"((context p σ code s).input {k})" for k in range(21)}
+    slots = {k: f"((context p σ code s).input {k})" for k in range(size+8)}
     outputs, calls, costs = [], [], []
     for j, (word,) in enumerate(iter_unpack("<I", data)):
         pc = base+4*j
@@ -37,9 +48,16 @@ structure Installed (code : Code) : Prop where
         new = f"h{j+1}"
         found = f"(w{j} inc.controller)"
         decl = f"private theorem w{j} {{code}} (inc : Includes (fetch address image) code) : "
+        if op == 103 and flight:
+            assert pc+4 == base+len(data)
+            lines.append(decl + f"""
+    (code {pc}).bind decode = some ret :=
+  decodeAt (pc := {pc}) (w := {word}) inc (by decide +kernel) (by decide +kernel)""")
+            proof.append(f"  obtain ⟨t,ran,pos,f,z⟩ := {prev}.finish aligned {found} rfl")
+            break
         if op == 111:
             name, caller, _ = sites[pc]
-            assert caller == "horizon_notify"
+            assert caller == "horizon_"+symbol
             site = f"site_{pc}"
             lines.append(decl + f"""code {site}.pc = (Dwell.unpack {site}.app).head? :=
   (inc {pc} {word} (by decide +kernel)).trans (by decide +kernel)""")
@@ -47,12 +65,12 @@ structure Installed (code : Code) : Prop where
             if name == "dispatch":
                 proof.append(f"  obtain ⟨t,ran,pos,f,z⟩ := {prev}.jump {common}")
                 break
-            arity = ARITY[name]
+            arity = arities[name]
             args = [registers[i] for i in range(10, 10+arity)]
             out, call = f"y{len(outputs)}", f"call{len(outputs)}"
             outputs.append(out)
             calls.append(call)
-            costs.append(name+".length+1")
+            costs.append("GlideRV."+name+".length+1")
             proof.append(f"""  obtain ⟨{out},{call},{new}⟩ := {prev}.call {common}
     {name}_file.2.2 inc.{name} [{','.join(args)}] (by
       intro t f
@@ -66,8 +84,8 @@ structure Installed (code : Code) : Prop where
             if op == 35:
                 k = k // 32 * 32 + d
             assert mode == 2 and k % 4 == 0
-            assert a == 2 or registers[a] == "(regs s 11)"
-            index = k//4 + (13 if a == 2 else 0)
+            assert a == 2 or registers[a] == f"(regs s {base_reg})"
+            index = k//4 + (size if a == 2 else 0)
             if op == 3:
                 inst = f".lw (reg {d}) (reg {a}) (field 4096 {k})"
                 expr = f"read layout {d} {a} {k} {index} {registers[a]} {found} (by exact of_decide_eq_true rfl) rfl rfl"
@@ -81,8 +99,9 @@ structure Installed (code : Code) : Prop where
                 a, b, k, tag = 0, 0, word >> 12, "lui"
                 val = str(k*4096)
             elif op == 51:
-                tag, k = "sub", 0
-                val = f"({registers[a]} - {registers[b]})"
+                tag, sym = {0: ("add", "+"), 1: ("mul", "*"), 32: ("sub", "-")}[word >> 25]
+                k = 0
+                val = f"({registers[a]} {sym} {registers[b]})"
             else:
                 assert op == 19
                 tag, sym = {0: ("addi", "+"), 1: ("slli", "<<<"),
@@ -105,21 +124,37 @@ structure Installed (code : Code) : Prop where
         proof.append(f"  have {new} := {prev}.{expr}")
     else:
         raise ValueError("no dispatch")
-    saved = ",".join(f"z.slots {i} (by exact of_decide_eq_true rfl)" for i in range(13))
-    proof.append(f"""  let record : Record (context p σ code s).input := ⟨{','.join(outputs+calls)}⟩
+    saved = ",".join(f"z.slots {i} (by exact of_decide_eq_true rfl)" for i in range(size))
+    if flight:
+        keep = [0,1,3,4,8,9,*range(18,28),2]
+        cases = " ∨ ".join(f"j = {i}" for i in keep)
+        names = "|".join("rfl" for _ in keep)
+        proof.append(f"""  have sp : regs t 2 = regs s 2 := by
+    have eq := f 2 (by decide) (regs s 2 + 4294967264 + 32) rfl
+    rw [eq,UInt32.add_assoc,show (4294967264 : W)+32 = 0 from rfl,UInt32.add_zero]
+  let record : Record (context p σ code s).input := ⟨{','.join(outputs+calls)}⟩
+  refine ⟨record,t,ran,pos,sp,?_,?_,z.outside,z.trace,z.reads⟩
+  · intro j hj hc
+    have cases : {cases} := by simp [caller] at hc;omega
+    rcases cases with {names} <;> first | exact sp | exact f _ (by decide) _ rfl
+  · change [{','.join(f'load32 t.mem ((context p σ code s).slot {i})' for i in range(size))}] = _
+    rw [{saved}]
+    rfl""")
+    else:
+        proof.append(f"""  let record : Record (context p σ code s).input := ⟨{','.join(outputs+calls)}⟩
   refine ⟨record,t,ran,pos,f 2 (by decide) _ rfl,f 10 (by exact of_decide_eq_true rfl) _ rfl,f 11 (by exact of_decide_eq_true rfl) _ rfl,
     f 12 (by exact of_decide_eq_true rfl) _ rfl,f 13 (by exact of_decide_eq_true rfl) _ rfl,?_,z.outside,z.trace,z.reads⟩
-  change [{','.join(f'load32 t.mem ((context p σ code s).slot {i})' for i in range(13))}] = _
+  change [{','.join(f'load32 t.mem ((context p σ code s).slot {i})' for i in range(size))}] = _
   rw [{saved}]
   rfl""")
     lines.append(f"""
 def steps : Nat := {j+1}+{'+'.join(costs)}
 
-theorem notify_image (p : Platform) (σ : Nat → W) (code : Code) (s : State)
-    (inc : Installed code) (entry : s.pc = address)
+theorem {symbol}_image (p : Platform) (σ : Nat → W) (code : Code) (s : State)
+    (inc : Installed code) (entry : s.pc = address){" (aligned : Address s)" if flight else ""}
     (layout : Layout (context p σ code s)) :
     ∃ (a : Record (context p σ code s).input) (t : State),
-      Reached (context p σ code s) steps a t := by""")
+      {"Returned" if flight else "Reached"} (context p σ code s) steps a t := by""")
     lines.extend(proof)
-    lines.extend(["end GlideRV.Bridge", ""])
+    lines.extend(["end "+namespace, ""])
     output.write_text("\n".join(lines))

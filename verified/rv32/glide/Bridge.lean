@@ -83,11 +83,13 @@ theorem At.assign (h : At c pc n r m) {i : Instr} (d : Nat) (v : W)
   exact ⟨z.slots,z.outside,z.trace,z.reads⟩
 
 inductive ALU where
-  | addi | lui | sub | andi | slli | srli
+  | addi | lui | add | mul | sub | andi | slli | srli
 def ALU.inst (op : ALU) (d a b k : Nat) : Instr :=
   match op with
   | .addi => .addi (reg d) (reg a) (field 4096 k)
   | .lui => .lui (reg d) (field 1048576 k)
+  | .add => .add (reg d) (reg a) (reg b)
+  | .mul => .mul (reg d) (reg a) (reg b)
   | .sub => .sub (reg d) (reg a) (reg b)
   | .andi => .andi (reg d) (reg a) (field 4096 k)
   | .slli => .slli (reg d) (reg a) (reg k)
@@ -97,6 +99,8 @@ def ALU.value (op : ALU) (x y : W) (k : Nat) : W :=
   match op with
   | .addi => if k = 0 then x else x + sext 12 (k%4096)
   | .lui => UInt32.ofNat (k%1048576*4096)
+  | .add => x+y
+  | .mul => x*y
   | .sub => x-y
   | .andi => x &&& sext 12 (k%4096)
   | .slli => x <<< UInt32.ofNat (k%32)
@@ -206,5 +210,17 @@ private theorem bind_eq {w : W} {y : Option W} (f : W → Option Instr) {i} (e :
 theorem decodeAt {base bytes code pc w i} (inc : Includes (fetch base bytes) code)
     (word : fetch base bytes pc = some w) (ok : decode w = some i) :
     (code pc).bind decode = some i := bind_eq decode (inc _ _ word) ok
+
+theorem At.finish (h : At c pc n r m) (addr : Address c.entry)
+    (found : (c.code pc).bind decode = some ret) (ra : r 1 = some (regs c.entry 1)) :
+    At c (c.entry.x 1) (n+1) r m := by
+  obtain ⟨s,ran,rfl,f,z⟩ := h
+  have retaddr : s.x 1 = c.entry.x 1 := f 1 (by decide) _ ra
+  have st : step c.p c.σ c.code s = some {s with pc := c.entry.x 1} := by
+    rw [one found]
+    simp only [ret,exec,P4.jump,show sext 12 (0 : Fin 4096).val = 0 from rfl,UInt32.add_zero,
+      retaddr,addr.1,addr.2,↓reduceIte]
+    rfl
+  exact ⟨_,advance ran st,rfl,f,z.slots,z.outside,z.trace,z.reads⟩
 
 end GlideRV.Bridge
