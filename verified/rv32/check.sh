@@ -72,8 +72,15 @@ if [[ $backend == glide ]]; then
   check rv32/glide/Capture
   check rv32/glide/Score
   check rv32/glide/RelayReplay
+  check rv32/glide/Flow
+  python3 -B rv32/glide/continuity.py
+  check rv32/glide/Regions "$out/rv32/glide/Regions.lean"
+  for name in Epilogue Stack Frame ThroughCopy Append ReturnReplay Timer Remember Corridor Barrier Seconds Arrival Transit Connected Reload Cycle Linkage Lookup SearchRun Display Ingress Issued History Sampled FullUpdate PanelReplay SweepReplay; do
+    check "rv32/glide/$name"
+  done
   check rv32/glide/Audit
   python3 -B rv32/glide/reject.py
   python3 -B rv32/glide/faults.py
   python3 -B rv32/glide/score_faults.py
+  python3 -B rv32/glide/continuity_faults.py
 fi

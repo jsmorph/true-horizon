@@ -1,0 +1,17 @@
+{
+  "format": "3.1.0",
+  "roots": {
+    "theorem": 249,
+    "definition": 1
+  },
+  "sha256": "3df57050119d94aab26c6ae569391cdb338c8f6c75f3a50dc0263171c2a79583",
+  "evidence_sha256": "76c2476c640f23ee353a52d6054142b205e98c4f05fe55d77ef5d2264f6badd1",
+  "checker": "leanchecker-paranoid",
+  "permitted_axioms": [
+    "Classical.choice",
+    "Quot.sound",
+    "propext"
+  ],
+  "scope": "lean",
+  "selected": "all audited declarations"
+}

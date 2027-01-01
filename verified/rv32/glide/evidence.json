@@ -5,8 +5,31 @@
   "wamr": "47c7c85ac21f240a878026af603e032065d183fb",
   "elf_sha256": "449de90a954143279627139adc83014258d9eac3d8777a33988b05c4ad949e6d",
   "app_sha256": "c91c09d9b2e1836ece77272aa5cc12ade3c737a150cb5ac60ed6b22876e2660c",
+  "checker_sha256": {
+    "rv32/check.sh": "39ea40a2647eef9995a1a24fe7723faf0285a77b0d6bf5f17835e72064fb554a",
+    "rv32/link.py": "60c2828ff5ebe9239f9795b17f33ee65f7a2030b73b0830187e74ab431a3bd08",
+    "rv32/glide/model.py": "67ef3c04fa22ae539b57ec8dbfd80417f6f36297082cc8f6719425669db5ebfd",
+    "rv32/glide/continuity.py": "548557cc0b6caf411a4955cd47f5a381b7361791389ff8a55057a3aea53ada74",
+    "rv32/glide/continuity_faults.py": "a84931c8fc3ce90f4cba89dcf77ee79c403112644d9b6563a09e40fb0c2e1b33",
+    "rv32/glide/score_faults.py": "26a2a8e75ee0d7ac8d68a1104dafb9bcb983bc1026cde3b69bf3fce91458174b",
+    "rv32/glide/faults.py": "dc7790f399c022fdef2a205570a81418d1db362cbcd28aab7edcf583c3632953",
+    "rv32/glide/reject.py": "4d80a8b3f233c07ba9b3d4171a43aebb24ff18e39cd5dcb7d57b9b3b48aa8807",
+    "rv32/glide/transport.py": "5861682b6902350ca7b552a641fe2b92a16daf0f35ead10039abcb10b74f20c5",
+    "rv32/glide/evidence.py": "bb41f1a222991d44cf7ca641e2928d54eadacc4eed2c66a7824e14a48f26406c"
+  },
   "model_sha256": "9d8a2a9ac7955ab3af67288529383f25f7d92641f8ac5a9197d6cf6bddc4fd13",
   "wasm_catalog_sha256": "796615dd27a436b1a2b09753c45ff4b703159c2b6be2f129ea3fd542d6a12023",
+  "flow_windows_sha256": "4e1c26c11c5ea076b8b14070868903f583b6a8bfef23a2f9b8cb3708506a744b",
+  "screen_threshold": {
+    "address": "0x401e0d0c",
+    "little_endian": "00c8afc7",
+    "theorem": "GlideRV.Bridge.Glue.Flow.guard_code"
+  },
+  "seconds_cap": {
+    "address": "0x401e1120",
+    "little_endian": "00007043",
+    "theorem": "GlideRV.Bridge.Glue.Flow.seconds_code"
+  },
   "copy_windows_sha256": "cc3a76ebeace80d78e48841717ad3a1e51a6f5e70173b21d070b64bf007cab68",
   "owner_windows_sha256": "adf354e65e5254947d7cbb2ece73e9651a7dee09b4ce4a916848d2ebae8e392e",
   "caller_windows_sha256": "6dcdaf053ce3532fcbf3c670c1eddd963f2379746239e4d6c0085c85b3947f06",
@@ -19,7 +42,7 @@
     "Batch": "895f58b4e9139b684bb1a8a0635b0484f29ed26f6e0a183f20331c138a4857b0",
     "Observation": "f6ee542ad185cfa276d46a39d68b02fb5e9f9b17de04b44a7510dfa7a5ed097e",
     "Series": "ec56bb161fc6cd5acbfc751e98b2f12962ea988d19a87a896790aa6f0903ff3d",
-    "Audit": "91926fbca429be5a2b9034dfaeef356dd9b6b6d693f62b1395c603c719bba0ad",
+    "Audit": "d2b32879af2e57bd4b33822ce70d5f1ac0c442517953c2628c3d3e65954aa31a",
     "Wire": "7ed414684d76d28b3034aa6b7d211502d3d8edb26e2afc12a22ef8cbf7cda51d",
     "Channel": "1a67f9f5d25985e6adf73f9671af7bbcfec88fd1a06006d32a08059c7e817fbc",
     "Atomic": "59d5ece929e757af76767868a809008301c80cbfb200f62f1b76dfaba92e08a3",
@@ -34,7 +57,7 @@
     "Origin": "5fad858ebd0ef3fb92445e06e277c9eab5e8a542a0cecf0ba618eb631906551a",
     "Supply": "1e4fea2fd9a8fe65251915e6985941e3823776582b874d4c511fbc4ec537e099",
     "Mixed": "6e2fa7a85d7391f87849b7969cc08d3701983cd25a1bc58c8b06334f65fb64f3",
-    "BallotGate": "3833222c90ad80ad551e179622ad2b281f81cdc5de571cacb69cdc8dfd1fbd87",
+    "BallotGate": "64e78623d42f679a9d864f9e8dcf7ec7037071729bd720e287d272a30a7329e8",
     "TargetGate": "9ce4065dd8f3c0ec0df11697acd148801383028165383c5f52a87b0134c22dc4",
     "Octets": "e313daa171d7b1c363b3c06ce49d2d32bb8ee2ace79d6962f29bee5660ccba99",
     "Joined": "25dd44f8a545a0e01de208cb8a269a6064ff07b485627387a0c476c824bc8315",
@@ -44,14 +67,43 @@
     "Receive": "cc2423267ac1b8e795749be12473c135385e574141c2400abd4191c6b547040f",
     "Payload": "fe42ef29e2eb16c2967bb61311659f79b591219876fd564f04e0d4809c239fe0",
     "Exchange": "fb3d472808b0a3934e6ed0acb2a0d4fa73a5406da8fc5a645ddf6b9c0082459c",
-    "Prepare": "88ab3c52ecc5557c43089e5c69d70f2faab00b24723d9953c745fb8d93bbbce2",
+    "Prepare": "83df48914e96d6a72fd5b6788b38e01af28066bdb67827a4dde519107302a81f",
     "Held": "1b0f331abad0e52169a1e62b31f4ee4cadf4d25625433203b9d9c5620d4e87f2",
     "Update": "927cd5bb98581c35cdf655189625899877abfeea09d59d1ae63706281dd4fdef",
     "Relay": "21f823769de24701f134b51630b39b3a1a1b8939a2533fe66658e7f6898c1841",
     "Copy": "1d5c5daf2a2091aeddc2e450998ef12996f0d237952b571542d922d85f5a3864",
     "Capture": "af94feaca4e9ff57fea1c27525ebc119d9994deb16d5387b92b1a5fb895e9286",
     "Score": "ae098b48ef5449a06f15e3b0bb060c24be56eacf68b35dffaa54f08c1d8c5c16",
-    "RelayReplay": "7e9f009ce8493d2ff6dd401eee81accde421c67baa6259d7f21880db2e3a7360"
+    "RelayReplay": "7e9f009ce8493d2ff6dd401eee81accde421c67baa6259d7f21880db2e3a7360",
+    "Flow": "a5ba2629349d2e8524057e09051c95b81617bd73b677db9797421e13230fb2a8",
+    "Epilogue": "adb475484c21ac430dd6ba50797ba3c3d0cad730443daad71f51f3326911fb05",
+    "Stack": "a85bae9f3a21aab46b2470e3cb82e499f23367640680e18d7eb890d772ab76cb",
+    "Frame": "91bcd1a9641fa05936f269b53601a1cba5d7fdb6eb506d2f00be876738b927b2",
+    "ThroughCopy": "902da2ee9a8aa1de5ab784050083562950ede57fbcb2ef8719a321b0f4a1c99a",
+    "Append": "b5889a2bafb4f1137fe077b5ba23be8094ab856eb5e41b8a6e652042409af1f7",
+    "Linkage": "210e5be08e81b10c758d8180d343e36208b19c97e7e2df6cd7067cb542f06b20",
+    "Lookup": "91481019df7ee7ce90f2f4d299ea7b1b96baa0ddebfac882b22adc816dbafc18",
+    "SearchRun": "9f1f0878b402c5d37806433c0c2b08b80dab400f15593f3defe7a216b726edf4",
+    "Display": "98aad78d50d467b2f2df07d658d77913709d3a07d41cb2913ab954659a521ffd",
+    "Ingress": "bf49f9848f23b29a18d1559263b70bc016a6abc9a4fbbefebf2589e5ba37777a",
+    "ReturnReplay": "bae4d543d2fbeed00c0c43eddb78e196bd0539a125cf91ef579868b8a5c553e7",
+    "Timer": "6651b410d6082c3246e61946cd389ca413a8db08f2f2c6120d1e1a39759d6f24",
+    "Remember": "929fed05113b6b4735c0608b4a1437954d3be730c2c09a9b9d6cbdc1eb681d49",
+    "Corridor": "07cc181fc0a855e897c25a9834e43dd22d3680ed4c4d332a60909fc82767d323",
+    "Barrier": "45ac9d0039d8649fe87961d9e8f105445307ec5c7c33c7698228f958c7fc62a1",
+    "Seconds": "39cf47f8180b11e928f63aa7b495ef5acbc1787b46fa2ff025cb2f42748b8f9b",
+    "Arrival": "3c554ebd546213f1efece443b1713cfc5c5c0b1ba121020b7b289881714f20c1",
+    "Transit": "912b2bfbbb5237bc05489624fdf46d198670aa9dacf49f3358f96328ff84b0f2",
+    "Connected": "327649e72c876c6c497c165c6286b81db283ddb9734492dd4e1eee7e28bf4bd6",
+    "Reload": "8ba8550026f362b738da8c6375add94ca0c59fd8d8b2e1b31f428c775946375d",
+    "Cycle": "eadf239bdf603c79445cfac21fcc975df3634b7a28ae1ba07d82a1a1f58d52c6",
+    "Issued": "f6d124ce6fbacc5afe3111d62185ff31d0fec72a7041adaef57ba4a517d25bac",
+    "History": "c06d00e1b7b26198db85c0c5efcf4fd1ade7fbf52a692ceda8407999a8aa11d2",
+    "Sampled": "f244ae254963b342cc2e00e8e66b0e4ab6bd00fe3a79cfa6a2f7c6d4683923ac",
+    "FullUpdate": "27d3f97c93f07ca51725dd847e3a4d3d77fc3e10b62a7defc9701caf4d8154ec",
+    "PanelReplay": "8ab8b36c0ffc1675d752487835372bebe3d881dac9894d08358d0be5a391efff",
+    "SweepReplay": "14ca9adde7a67d0362c8826705fbe64253779c50457d7d9a71ad565a9f8170fc",
+    "Replay": "56d6882378007d35488d8921993958b1d8692675f47857f2594e26ba97a1d2a8"
   },
   "calls_sha256": "ccc8b6f732caf94bc57c3092156134d83a67f6c7befa659dbc091d2da31a2bc0",
   "frames_sha256": "ca52a34a5c2393b968c6faa9ad2cb18ef1cc3ce8da5f371b2c31b463d876fd3f",
@@ -793,9 +845,322 @@
         "GlideRV.Bridge.Glue.Score.control",
         "GlideRV.Bridge.Glue.Score.trip_store"
       ]
+    },
+    "flow_leaveSpare": {
+      "address": "0x40104bce",
+      "bytes": 28,
+      "little_endian": "fa406a4488e0dce02384f400ba497674e67456792685da440d618280",
+      "sha256": "118a0f610bbc19574dfe03154e76a89526b6bc9f3ad0c28295f259d9184d928b",
+      "theorems": [
+        "GlideRV.Bridge.Glue.Flow.return_code",
+        "GlideRV.Bridge.Glue.Flow.through_copy"
+      ]
+    },
+    "flow_backToJudge": {
+      "address": "0x40105084",
+      "bytes": 2,
+      "little_endian": "81bf",
+      "sha256": "a6e6c20d0e16bdcb821344ba67c93f9d5b9fa2f2a4269543d0995a29df3451da",
+      "theorems": [
+        "GlideRV.Bridge.Glue.Flow.return_code",
+        "GlideRV.Bridge.Glue.Flow.through_copy"
+      ]
+    },
+    "flow_speed": {
+      "address": "0x40104fd4",
+      "bytes": 44,
+      "little_endian": "53052921a6856808ef9021b7a64737171e40872647aed3f717d0b7171e4007a7878cd3f7d718d317f7a0a1cb",
+      "sha256": "04a85a9165b7eb263c5b42f4041f8372af20e8a5d1e84d8c4d1696a30d6556d5",
+      "theorems": [
+        "GlideRV.Bridge.Glue.Flow.return_code",
+        "GlideRV.Bridge.Glue.Flow.through_copy"
+      ]
+    },
+    "flow_finiteTime": {
+      "address": "0x40105000",
+      "bytes": 16,
+      "little_endian": "d377f418b7171e4007a747cdd3f7e710",
+      "sha256": "9d42fc339c46284f1d2f95bb222266a62d8a626fb7193fa4c1248aed3c602809",
+      "theorems": [
+        "GlideRV.Bridge.Glue.Flow.return_code",
+        "GlideRV.Bridge.Glue.Flow.through_copy"
+      ]
+    },
+    "flow_infiniteTime": {
+      "address": "0x4010504e",
+      "bytes": 10,
+      "little_endian": "b7171e4087a787926dbf",
+      "sha256": "f98dfef9ae7eae8ee0dde9f68cac9db73d20de20b191d438ef2ec9953826e8b0",
+      "theorems": [
+        "GlideRV.Bridge.Glue.Flow.return_code",
+        "GlideRV.Bridge.Glue.Flow.through_copy"
+      ]
+    },
+    "flow_leaveJudge": {
+      "address": "0x40105010",
+      "bytes": 44,
+      "little_endian": "be405cec22852e449e440e49fa596a5ada5a4a5bba5b2a5c9a5c0a5dfa4d3a64aa641a698a69767a69618280",
+      "sha256": "f87ad8ca1cc8345dab381cc584e79327f8aad4f79076b69c02ea5468e4b4a2cf",
+      "theorems": [
+        "GlideRV.Bridge.Glue.Flow.return_code",
+        "GlideRV.Bridge.Glue.Flow.through_copy"
+      ]
+    },
+    "flow_primaryRead": {
+      "address": "0x40103712",
+      "bytes": 12,
+      "little_endian": "83a78d1503d76d1583d64d15",
+      "sha256": "7f4c9818843a71f9e32f641082d45043a3ff6f9e0e9b2bc55e4cf9196b962a02",
+      "theorems": [
+        "GlideRV.Bridge.Glue.Flow.read_code",
+        "GlideRV.Bridge.Glue.Flow.reload_image",
+        "GlideRV.Bridge.Glue.Flow.initial_image"
+      ]
+    },
+    "flow_alternateRead": {
+      "address": "0x4010412c",
+      "bytes": 28,
+      "little_endian": "83a70d4e23a2ed3823a4dd3803d7ed4d83d6cd4d23a6cd3803d60d38",
+      "sha256": "6e4a511c9fe15b42919e6abce5b20cc587aa0cde80a4e6c2b19aeb877505d648",
+      "theorems": [
+        "GlideRV.Bridge.Glue.Flow.read_code",
+        "GlideRV.Bridge.Glue.Flow.reload_image",
+        "GlideRV.Bridge.Glue.Flow.initial_image"
+      ]
+    },
+    "flow_primarySave": {
+      "address": "0x40103742",
+      "bytes": 22,
+      "little_endian": "03a74d0b83a70d0b239aed14e394075cfd57239bfd14",
+      "sha256": "9f280e10df0b5a60e44d9f4244cc89b5a7f76310831e29008fe6643d1ec224a2",
+      "theorems": [
+        "GlideRV.Bridge.Glue.Flow.timer_code",
+        "GlideRV.Bridge.Glue.Flow.remember_image"
+      ]
+    },
+    "flow_primaryTimer": {
+      "address": "0x40104516",
+      "bytes": 22,
+      "little_endian": "83a68d0b0947239bdd14639ce7a223ac9d146ff00fa3",
+      "sha256": "ff2206c5c5a6e32449b7a9e941e88f532320a960146e4683def570a2cb47e7b8",
+      "theorems": [
+        "GlideRV.Bridge.Glue.Flow.timer_code",
+        "GlideRV.Bridge.Glue.Flow.remember_image"
+      ]
+    },
+    "flow_alternateSave": {
+      "address": "0x4010417c",
+      "bytes": 22,
+      "little_endian": "03a7cd4383a78d43239eed4c6391076afd57239ffd4c",
+      "sha256": "2d203e12924e8addcc66468afb1f4dea754af9bbce0e75e4624b11bff5019556",
+      "theorems": [
+        "GlideRV.Bridge.Glue.Flow.timer_code",
+        "GlideRV.Bridge.Glue.Flow.remember_image"
+      ]
+    },
+    "flow_alternateTimer": {
+      "address": "0x4010482a",
+      "bytes": 20,
+      "little_endian": "83a60d440947239fdd4ce39fe79423a09d4e99ba",
+      "sha256": "a1bd02e935b1d4e47508c79d6bf38a3a96c2fe967e2f195afb9899cc7780bcf1",
+      "theorems": [
+        "GlideRV.Bridge.Glue.Flow.timer_code",
+        "GlideRV.Bridge.Glue.Flow.remember_image"
+      ]
+    },
+    "flow_shadow": {
+      "address": "0x40104192",
+      "bytes": 70,
+      "little_endian": "13868d1803ac4d4332c883d90d38efe0717e83ccad1a42467d1caa8a638b0c0083ac0d1a856793877738b38c9441b3bc9701ce872687ca869385cbcc5a85efe0bfbaefe0317b",
+      "sha256": "a0c5c47f223a9ff492aee65bb89095a632d2f0d2e6029e73ae42153a573a1a9a",
+      "theorems": [
+        "GlideRV.Bridge.Glue.Flow.graph_image",
+        "GlideRV.Bridge.Glue.Flow.corridor_image",
+        "GlideRV.Bridge.Glue.Flow.transit_image"
+      ]
+    },
+    "flow_statistics": {
+      "address": "0x401041d8",
+      "bytes": 80,
+      "little_endian": "b777f24f938787aed4533307554163f3e600d8d3032781128326c11223ae870198d794d3631a07548c47d0433387864194433337e000b37c9701034501133a96e695138716008cc7d0c398c36301055e",
+      "sha256": "24d739968648595bed0e1abc07d13442cd800d9ee7dfadaeea9bd4d5eecf21d4",
+      "theorems": [
+        "GlideRV.Bridge.Glue.Flow.graph_image",
+        "GlideRV.Bridge.Glue.Flow.corridor_image",
+        "GlideRV.Bridge.Glue.Flow.transit_image"
+      ]
+    },
+    "flow_compareField": {
+      "address": "0x40104228",
+      "bytes": 38,
+      "little_endian": "63400c720327c9196357ec72130780023307ec02d30700f04a970727c71a5387e7a0630f076e",
+      "sha256": "bad604b1104759b17823f4d042d60aa1ade739eb0c0e91ac24aa42a3a76421e3",
+      "theorems": [
+        "GlideRV.Bridge.Glue.Flow.graph_image",
+        "GlideRV.Bridge.Glue.Flow.corridor_image",
+        "GlideRV.Bridge.Glue.Flow.transit_image"
+      ]
+    },
+    "flow_showField": {
+      "address": "0x4010424e",
+      "bytes": 96,
+      "little_endian": "93078002b307fc0205472382ed4eca9783ae071a03ae471a83a8871a03a8c71a03a5071b83a5471b03a6871b83a6c71b03a7071c83a7471c23a4dd4f23a6cd4f23a81d4f23aa0d4f23acad4e23aebd4e23a0cd5023a2dd5023a4ed5023a6fd50",
+      "sha256": "814aab809e7acf0a6382a8c271214d5d82f08aba89d4a060ded947bb4df24c45",
+      "theorems": [
+        "GlideRV.Bridge.Glue.Flow.graph_image",
+        "GlideRV.Bridge.Glue.Flow.corridor_image",
+        "GlideRV.Bridge.Glue.Flow.transit_image"
+      ]
+    },
+    "flow_seconds": {
+      "address": "0x401042ae",
+      "bytes": 40,
+      "little_endian": "b7171e4087a607128727ca01530700f00146d387d7288545938a8d47d397e728538507e0ef00f0cc",
+      "sha256": "a75451149b6b4104bb8e8188e0514fb158e48c53f722a97d840b5b9b70ffd0eb",
+      "theorems": [
+        "GlideRV.Bridge.Glue.Flow.seconds_code",
+        "GlideRV.Bridge.Glue.Flow.time_rule",
+        "GlideRV.Bridge.Glue.Flow.arrival_image",
+        "GlideRV.Bridge.Glue.Flow.transit_image"
+      ]
+    },
+    "flow_resetShadow": {
+      "address": "0x40104750",
+      "bytes": 182,
+      "little_endian": "8c4b1305f7ffd04b944f13351500aa951305e7ff751713351500133717002a9636978ccbd0cb98cf23840d18fd57a3840d1823850d18a3850d1823860d18a3860d1823870d18a3870d1823880d18a3880d1823890d18a3890d18238a0d18a38a0d18238b0d18a38b0d18238c0d18a38c0d18238d0d18a38d0d18238e0d18a38e0d18238f0d18a38f0d1823800d1aa3800d1a23810d1aa3810d1a23820d1aa3820d1a23830d1aa3830d1a23850d1a2384fd1aa384fd1a",
+      "sha256": "dd491241fdea9433991e7d3d79ad857d973e9f0ca4076a8def7f016802f34037",
+      "theorems": [
+        "GlideRV.Bridge.Glue.Flow.graph_image",
+        "GlideRV.Bridge.Glue.Flow.corridor_image",
+        "GlideRV.Bridge.Glue.Flow.transit_image"
+      ]
+    },
+    "flow_hasField": {
+      "address": "0x40104806",
+      "bytes": 36,
+      "little_endian": "634f0c0093078002b307fc02d30700f0ca9707a7c71ad387e7a0e39707a223820d4e59b4",
+      "sha256": "2c14d7ed4f2f7921c101c4f089002f7b8c7e53c54f0a85c0c7ccbcd13d654ce7",
+      "theorems": [
+        "GlideRV.Bridge.Glue.Flow.graph_image",
+        "GlideRV.Bridge.Glue.Flow.corridor_image",
+        "GlideRV.Bridge.Glue.Flow.transit_image"
+      ]
+    },
+    "flow_missing": {
+      "address": "0x40104948",
+      "bytes": 12,
+      "little_endian": "d84723820d4e0507d8c7b1ba",
+      "sha256": "e5fa8506142213a07b13d2707c8972fe2b44152c7b3493da9a4ab61ed38fbf75",
+      "theorems": [
+        "GlideRV.Bridge.Glue.Flow.graph_image",
+        "GlideRV.Bridge.Glue.Flow.corridor_image",
+        "GlideRV.Bridge.Glue.Flow.transit_image"
+      ]
+    },
+    "flow_mismatch": {
+      "address": "0x4010495e",
+      "bytes": 8,
+      "little_endian": "d8470507d8c75db5",
+      "sha256": "c33eb1b440c8b5af4280956994e2144ded0b3a728fb684d76bc5505f55d506f5",
+      "theorems": [
+        "GlideRV.Bridge.Glue.Flow.graph_image",
+        "GlideRV.Bridge.Glue.Flow.corridor_image",
+        "GlideRV.Bridge.Glue.Flow.transit_image"
+      ]
+    },
+    "target_presence": {
+      "address": "0x40104064",
+      "bytes": 8,
+      "little_endian": "834709386383072c",
+      "sha256": "c57d7b2d1940b2b5f09f6feae75b59ecf80d710d1c8e5fabdde5bcc59aa76388",
+      "theorems": [
+        "GlideRV.Bridge.Glue.Flow.shortcuts_code",
+        "GlideRV.Bridge.Glue.Flow.absent_image"
+      ]
+    },
+    "target_latitude": {
+      "address": "0x401040ae",
+      "bytes": 4,
+      "little_endian": "63500528",
+      "sha256": "c3840d55f1aff447a09c6645ed8d77686f9d0516221b7a4fa92ca9621a51d18f",
+      "theorems": [
+        "GlideRV.Bridge.Glue.Flow.shortcuts_code",
+        "GlideRV.Bridge.Glue.Flow.latitude_image"
+      ]
+    },
+    "target_fork": {
+      "address": "0x401040e2",
+      "bytes": 8,
+      "little_endian": "63560524130a8939",
+      "sha256": "b4e5911c57da6b6b70c045c0e8cc5a5fd2a4d34afcfa15f24e59b8887401be9a",
+      "theorems": [
+        "GlideRV.Bridge.Glue.Flow.lookup_code"
+      ]
+    },
+    "target_search": {
+      "address": "0x4010432e",
+      "bytes": 60,
+      "little_endian": "03d60d38c167fd176301f60a8325c919635db0081307091a814731a08507130787026384b7081443e39ac6fe13078002338ae702130a0a1a4a9a49b3",
+      "sha256": "4444f471fa608aabd4141570433c2f65a080a3a9ee3eb6c56aad60a8c03f68d2",
+      "theorems": [
+        "GlideRV.Bridge.Glue.Flow.lookup_code",
+        "GlideRV.Bridge.Glue.Flow.search_image",
+        "GlideRV.Bridge.Glue.Flow.thirteenth"
+      ]
+    },
+    "target_display": {
+      "address": "0x401040ea",
+      "bytes": 66,
+      "little_endian": "b7171e4087a7c7d00727ca00d397e7a0638f072c85472381fd3803270a0083264a0003268a00832fca00032f0a01832e4a01032e8a018328ca0103280a0203254a02",
+      "sha256": "eff36decf35306db6fd2fdcb8762eff1b8a6f0383d6c04e178481fd8213c740e",
+      "theorems": [
+        "GlideRV.Bridge.Glue.Flow.guard_code",
+        "GlideRV.Bridge.Glue.Flow.linked_limit",
+        "GlideRV.Bridge.Glue.Flow.entry_image"
+      ]
+    },
+    "target_absent": {
+      "address": "0x401043d8",
+      "bytes": 8,
+      "little_endian": "23810d386ff02fde",
+      "sha256": "a83f2b86bf3bb891ac28c79c1431531351adb5513bb902cd9104605b4b55546a",
+      "theorems": [
+        "GlideRV.Bridge.Glue.Flow.lookup_code"
+      ]
     }
   },
   "traces": [
+    "GlideRV.Bridge.Glue.Flow.sampled_update",
+    "GlideRV.Bridge.Glue.Flow.decision_image",
+    "GlideRV.Bridge.Glue.Flow.Scanned.rows",
+    "GlideRV.Bridge.Glue.Flow.History.sources",
+    "GlideRV.Bridge.Glue.Flow.guard_image",
+    "GlideRV.Bridge.Glue.Flow.Guarded.preserve",
+    "GlideRV.Bridge.Glue.Flow.issue",
+    "GlideRV.Bridge.Glue.Flow.Issued.result",
+    "GlideRV.Bridge.Glue.Flow.primary_image",
+    "GlideRV.Bridge.Glue.Flow.ui_image",
+    "GlideRV.Bridge.Glue.Flow.entry_image",
+    "GlideRV.Bridge.Glue.Flow.enter_image",
+    "GlideRV.Bridge.Glue.Flow.absent_image",
+    "GlideRV.Bridge.Glue.Flow.latitude_image",
+    "GlideRV.Bridge.Glue.Flow.search_image",
+    "GlideRV.Bridge.Glue.Flow.thirteenth",
+    "GlideRV.Bridge.Glue.Flow.linked_limit",
+    "GlideRV.Bridge.Glue.Flow.produced",
+    "GlideRV.Bridge.Glue.Flow.Origin.watch",
+    "GlideRV.Bridge.Glue.Work.posted",
+    "GlideRV.Bridge.Glue.Flow.field_frame",
+    "GlideRV.Bridge.Glue.Flow.through_copy",
+    "GlideRV.Bridge.Glue.Flow.remember_image",
+    "GlideRV.Bridge.Glue.Flow.reload_image",
+    "GlideRV.Bridge.Glue.Flow.initial_image",
+    "GlideRV.Bridge.Glue.Flow.Transit.cycle",
+    "GlideRV.Bridge.Glue.Flow.corridor_image",
+    "GlideRV.Bridge.Glue.Flow.arrival_image",
+    "GlideRV.Bridge.Glue.Flow.transit_image",
+    "GlideRV.Bridge.Glue.Flow.Transit.reject",
+    "GlideRV.Bridge.Glue.Flow.Transit.judged",
     "GlideRV.Bridge.Glue.Score.listed_score",
     "GlideRV.Bridge.Glue.Score.destination_score",
     "GlideRV.Bridge.Glue.Score.trip_store",
@@ -1262,5 +1627,303 @@
       "end": "return to saved address",
       "controller_proof_sha256": "9887cb44d71ae709ec3fbee72ddd6125cc6948d82962c7f756a25368d486788e"
     }
+  },
+  "composition_audit": {
+    "count": 250,
+    "groups": [
+      {
+        "kind": "definition",
+        "axioms": [
+          "Classical.choice",
+          "Quot.sound",
+          "propext"
+        ],
+        "names": [
+          "GlideRV.Bridge.Record.interpret"
+        ]
+      },
+      {
+        "kind": "theorem",
+        "axioms": [],
+        "names": [
+          "GlideRV.Bridge.Aircraft.identical",
+          "GlideRV.Bridge.Choose.identical",
+          "GlideRV.Bridge.Field.identical",
+          "GlideRV.Bridge.Grid.identical",
+          "GlideRV.Bridge.Rank.identical",
+          "GlideRV.Bridge.Ray.identical",
+          "GlideRV.Bridge.identical"
+        ]
+      },
+      {
+        "kind": "theorem",
+        "axioms": [
+          "Classical.choice",
+          "Quot.sound",
+          "propext"
+        ],
+        "names": [
+          "GlideRV.Binary.endpoints",
+          "GlideRV.Bridge.Aircraft.components",
+          "GlideRV.Bridge.Aircraft.conversions",
+          "GlideRV.Bridge.Aircraft.flight_image",
+          "GlideRV.Bridge.Aircraft.performance",
+          "GlideRV.Bridge.Aircraft.proposal",
+          "GlideRV.Bridge.Aircraft.solution_image",
+          "GlideRV.Bridge.Choose.gate_image",
+          "GlideRV.Bridge.Fill.fav_rule",
+          "GlideRV.Bridge.Fill.fill_image",
+          "GlideRV.Bridge.Fill.finish",
+          "GlideRV.Bridge.Fill.gate_rule",
+          "GlideRV.Bridge.Fill.index_rule",
+          "GlideRV.Bridge.Fill.loop_image",
+          "GlideRV.Bridge.Fill.offers",
+          "GlideRV.Bridge.Fill.rank_call",
+          "GlideRV.Bridge.Fill.relocation",
+          "GlideRV.Bridge.Fill.row_image",
+          "GlideRV.Bridge.Fill.supply_image",
+          "GlideRV.Bridge.Glue.Ballot.decision",
+          "GlideRV.Bridge.Glue.Flow.Guarded.issued",
+          "GlideRV.Bridge.Glue.Flow.Guarded.preserve",
+          "GlideRV.Bridge.Glue.Flow.History.copies",
+          "GlideRV.Bridge.Glue.Flow.History.sources",
+          "GlideRV.Bridge.Glue.Flow.Issued.result",
+          "GlideRV.Bridge.Glue.Flow.Origin.watch",
+          "GlideRV.Bridge.Glue.Flow.Reloaded.kept",
+          "GlideRV.Bridge.Glue.Flow.Reloaded.outside",
+          "GlideRV.Bridge.Glue.Flow.Scanned.rows",
+          "GlideRV.Bridge.Glue.Flow.Source.origin",
+          "GlideRV.Bridge.Glue.Flow.Transit.cycle",
+          "GlideRV.Bridge.Glue.Flow.Transit.interval",
+          "GlideRV.Bridge.Glue.Flow.Transit.judged",
+          "GlideRV.Bridge.Glue.Flow.Transit.reject",
+          "GlideRV.Bridge.Glue.Flow.Transit.saved",
+          "GlideRV.Bridge.Glue.Flow.absent_image",
+          "GlideRV.Bridge.Glue.Flow.arrival_image",
+          "GlideRV.Bridge.Glue.Flow.at_offset",
+          "GlideRV.Bridge.Glue.Flow.change_keep",
+          "GlideRV.Bridge.Glue.Flow.checked",
+          "GlideRV.Bridge.Glue.Flow.choice_image",
+          "GlideRV.Bridge.Glue.Flow.corridor_image",
+          "GlideRV.Bridge.Glue.Flow.decision_image",
+          "GlideRV.Bridge.Glue.Flow.display_image",
+          "GlideRV.Bridge.Glue.Flow.enter_image",
+          "GlideRV.Bridge.Glue.Flow.entry_image",
+          "GlideRV.Bridge.Glue.Flow.field_frame",
+          "GlideRV.Bridge.Glue.Flow.graph_image",
+          "GlideRV.Bridge.Glue.Flow.guard_code",
+          "GlideRV.Bridge.Glue.Flow.guard_image",
+          "GlideRV.Bridge.Glue.Flow.handoff",
+          "GlideRV.Bridge.Glue.Flow.initial_count",
+          "GlideRV.Bridge.Glue.Flow.initial_image",
+          "GlideRV.Bridge.Glue.Flow.issue",
+          "GlideRV.Bridge.Glue.Flow.latitude_image",
+          "GlideRV.Bridge.Glue.Flow.linked_limit",
+          "GlideRV.Bridge.Glue.Flow.lookup_code",
+          "GlideRV.Bridge.Glue.Flow.not_judged",
+          "GlideRV.Bridge.Glue.Flow.one_round",
+          "GlideRV.Bridge.Glue.Flow.origin_image",
+          "GlideRV.Bridge.Glue.Flow.persist_image",
+          "GlideRV.Bridge.Glue.Flow.picked_image",
+          "GlideRV.Bridge.Glue.Flow.primary_image",
+          "GlideRV.Bridge.Glue.Flow.prior_time",
+          "GlideRV.Bridge.Glue.Flow.produced",
+          "GlideRV.Bridge.Glue.Flow.read_code",
+          "GlideRV.Bridge.Glue.Flow.reload_image",
+          "GlideRV.Bridge.Glue.Flow.remember_image",
+          "GlideRV.Bridge.Glue.Flow.return_code",
+          "GlideRV.Bridge.Glue.Flow.returned",
+          "GlideRV.Bridge.Glue.Flow.sampled_update",
+          "GlideRV.Bridge.Glue.Flow.scan_match",
+          "GlideRV.Bridge.Glue.Flow.search_image",
+          "GlideRV.Bridge.Glue.Flow.seconds_code",
+          "GlideRV.Bridge.Glue.Flow.shortcuts_code",
+          "GlideRV.Bridge.Glue.Flow.thirteenth",
+          "GlideRV.Bridge.Glue.Flow.through_copy",
+          "GlideRV.Bridge.Glue.Flow.time_rule",
+          "GlideRV.Bridge.Glue.Flow.timer_code",
+          "GlideRV.Bridge.Glue.Flow.timer_image",
+          "GlideRV.Bridge.Glue.Flow.transit_image",
+          "GlideRV.Bridge.Glue.Flow.ui_image",
+          "GlideRV.Bridge.Glue.Flow.walk_keep",
+          "GlideRV.Bridge.Glue.Score.control",
+          "GlideRV.Bridge.Glue.Score.destination_score",
+          "GlideRV.Bridge.Glue.Score.frame_score",
+          "GlideRV.Bridge.Glue.Score.images",
+          "GlideRV.Bridge.Glue.Score.listed_score",
+          "GlideRV.Bridge.Glue.Score.store_image",
+          "GlideRV.Bridge.Glue.Score.trip_store",
+          "GlideRV.Bridge.Glue.Snapshot.watched",
+          "GlideRV.Bridge.Glue.Work.Destination.copy_image",
+          "GlideRV.Bridge.Glue.Work.Later.retain",
+          "GlideRV.Bridge.Glue.Work.Listed.copy_image",
+          "GlideRV.Bridge.Glue.Work.Stored.result",
+          "GlideRV.Bridge.Glue.Work.at_post",
+          "GlideRV.Bridge.Glue.Work.bounds",
+          "GlideRV.Bridge.Glue.Work.copy_prior",
+          "GlideRV.Bridge.Glue.Work.destination",
+          "GlideRV.Bridge.Glue.Work.listed",
+          "GlideRV.Bridge.Glue.Work.listed_member",
+          "GlideRV.Bridge.Glue.Work.posted",
+          "GlideRV.Bridge.Glue.Work.read_copy",
+          "GlideRV.Bridge.Glue.Work.read_count",
+          "GlideRV.Bridge.Glue.adopt",
+          "GlideRV.Bridge.Glue.ballot_image",
+          "GlideRV.Bridge.Glue.both",
+          "GlideRV.Bridge.Glue.branch",
+          "GlideRV.Bridge.Glue.consumer_args",
+          "GlideRV.Bridge.Glue.empty_image",
+          "GlideRV.Bridge.Glue.exchange_image",
+          "GlideRV.Bridge.Glue.failed",
+          "GlideRV.Bridge.Glue.forward_checked",
+          "GlideRV.Bridge.Glue.held_ballot",
+          "GlideRV.Bridge.Glue.held_target",
+          "GlideRV.Bridge.Glue.joined_image",
+          "GlideRV.Bridge.Glue.overwrite_image",
+          "GlideRV.Bridge.Glue.payload_image",
+          "GlideRV.Bridge.Glue.post_link",
+          "GlideRV.Bridge.Glue.post_payload",
+          "GlideRV.Bridge.Glue.prepare_image",
+          "GlideRV.Bridge.Glue.producer_image",
+          "GlideRV.Bridge.Glue.producer_step",
+          "GlideRV.Bridge.Glue.receive_image",
+          "GlideRV.Bridge.Glue.relay_image",
+          "GlideRV.Bridge.Glue.retain_image",
+          "GlideRV.Bridge.Glue.take_link",
+          "GlideRV.Bridge.Glue.target_gate",
+          "GlideRV.Bridge.Glue.update_image",
+          "GlideRV.Bridge.Glue.watch_args",
+          "GlideRV.Bridge.PathMemory.accepted",
+          "GlideRV.Bridge.Ray.Extent.computed",
+          "GlideRV.Bridge.Ray.Extent.planned",
+          "GlideRV.Bridge.Record.initial",
+          "GlideRV.Bridge.Record.pace",
+          "GlideRV.Bridge.Target.target_image",
+          "GlideRV.Bridge.admission_image",
+          "GlideRV.Bridge.all_errors",
+          "GlideRV.Bridge.batch_image",
+          "GlideRV.Bridge.carry_image",
+          "GlideRV.Bridge.clearance_image",
+          "GlideRV.Bridge.cold_series",
+          "GlideRV.Bridge.delivery_image",
+          "GlideRV.Bridge.dispatcher",
+          "GlideRV.Bridge.fresh_image",
+          "GlideRV.Bridge.grid_image",
+          "GlideRV.Bridge.handoff_image",
+          "GlideRV.Bridge.interval_image",
+          "GlideRV.Bridge.next_ready",
+          "GlideRV.Bridge.notify_image",
+          "GlideRV.Bridge.observation_image",
+          "GlideRV.Bridge.path_reach",
+          "GlideRV.Bridge.picked_image",
+          "GlideRV.Bridge.ranking_image",
+          "GlideRV.Bridge.reach_image",
+          "GlideRV.Bridge.reachable_tiles",
+          "GlideRV.Bridge.route_error",
+          "GlideRV.Bridge.screen_edge",
+          "GlideRV.Bridge.selection_image",
+          "GlideRV.Bridge.series_image",
+          "GlideRV.Bridge.take_image",
+          "GlideRV.Bridge.through_image",
+          "GlideRV.Bridge.tile_image",
+          "GlideRV.Bridge.trip_image",
+          "GlideRV.best_image",
+          "GlideRV.cell_envelope",
+          "GlideRV.clearance_image",
+          "GlideRV.components_image",
+          "GlideRV.corner_image",
+          "GlideRV.dispatch_image",
+          "GlideRV.election_image",
+          "GlideRV.field_image",
+          "GlideRV.flight_bound",
+          "GlideRV.gap_image",
+          "GlideRV.grid_image",
+          "GlideRV.latch_image",
+          "GlideRV.levels_image",
+          "GlideRV.longTransfer",
+          "GlideRV.loop_return_image",
+          "GlideRV.minimum_bound",
+          "GlideRV.minimum_image",
+          "GlideRV.nearest_bound",
+          "GlideRV.no_short_winner",
+          "GlideRV.panel_image",
+          "GlideRV.peak_image",
+          "GlideRV.planned_image",
+          "GlideRV.profile_image",
+          "GlideRV.progress",
+          "GlideRV.quant_image",
+          "GlideRV.radial_image",
+          "GlideRV.ray_image",
+          "GlideRV.ray_reference",
+          "GlideRV.return_image",
+          "GlideRV.solve_image",
+          "GlideRV.transfer",
+          "GlideRV.unopposed_image",
+          "GlideRV.update_image",
+          "GlideRV.watch_image"
+        ]
+      },
+      {
+        "kind": "theorem",
+        "axioms": [
+          "Quot.sound",
+          "propext"
+        ],
+        "names": [
+          "GlideRV.Binary.near",
+          "GlideRV.Bridge.At.indexed",
+          "GlideRV.Bridge.Fill.Represents.batch",
+          "GlideRV.Bridge.Fill.count_rule",
+          "GlideRV.Bridge.Fill.setup",
+          "GlideRV.Bridge.Glue.Delivered.shared",
+          "GlideRV.Bridge.Glue.Flow.IsolatedRow.stores",
+          "GlideRV.Bridge.Glue.Flow.capped",
+          "GlideRV.Bridge.Glue.Flow.field_apart",
+          "GlideRV.Bridge.Glue.Flow.first_match",
+          "GlideRV.Bridge.Glue.Flow.located",
+          "GlideRV.Bridge.Glue.Flow.overread",
+          "GlideRV.Bridge.Glue.Flow.raw_seconds",
+          "GlideRV.Bridge.Glue.Flow.row_separation",
+          "GlideRV.Bridge.Glue.Flow.unchanged",
+          "GlideRV.Bridge.Glue.Held.packet",
+          "GlideRV.Bridge.Glue.Held.snapshot",
+          "GlideRV.Bridge.Glue.Snapshot.published",
+          "GlideRV.Bridge.Glue.Work.Prefix.word",
+          "GlideRV.Bridge.Glue.Work.captured",
+          "GlideRV.Bridge.Glue.Work.outside",
+          "GlideRV.Bridge.Glue.Work.position",
+          "GlideRV.Bridge.Glue.Work.unchanged",
+          "GlideRV.Bridge.Glue.low_region",
+          "GlideRV.Bridge.Glue.octets",
+          "GlideRV.Bridge.Glue.replace_image",
+          "GlideRV.Bridge.PathMemory.load",
+          "GlideRV.Bridge.Retained.state",
+          "GlideRV.Bridge.Shared.load",
+          "GlideRV.Bridge.elevation_boundary",
+          "GlideRV.Bridge.poll_image",
+          "GlideRV.Bridge.publish_image",
+          "GlideRV.Bridge.setup_image",
+          "GlideRV.Channel.initial",
+          "GlideRV.Channel.progress",
+          "GlideRV.Channel.publish_rule",
+          "GlideRV.Channel.schedule",
+          "GlideRV.Channel.take_rule",
+          "GlideRV.interval_clearance",
+          "GlideRV.product_error",
+          "GlideRV.reachable_first",
+          "GlideRV.same_cell"
+        ]
+      },
+      {
+        "kind": "theorem",
+        "axioms": [
+          "propext"
+        ],
+        "names": [
+          "GlideRV.Bridge.Glue.Flow.under_limit",
+          "GlideRV.Bridge.body_image"
+        ]
+      }
+    ]
   }
 }

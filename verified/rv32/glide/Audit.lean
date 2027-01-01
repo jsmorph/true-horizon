@@ -1,3 +1,8 @@
+import rv32.glide.FullUpdate
+import rv32.glide.Ingress
+import rv32.glide.Display
+import rv32.glide.Linkage
+import rv32.glide.Cycle
 import rv32.glide.Score
 import rv32.glide.Capture
 import rv32.glide.Relay
@@ -19,7 +24,7 @@ import rv32.glide.Calls
 import rv32.glide.Envelope
 namespace GlideRV
 
--- Every public composition theorem must pass the same dependency
+-- Every public composition declaration must pass the same dependency
 -- policy as the per-symbol proof, even when imported from another file.
 open Lean in
 run_cmd do
@@ -57,6 +62,39 @@ run_cmd do
     ``Bridge.Glue.post_link,``Bridge.Glue.producer_image,``Bridge.Glue.post_payload,
     ``Bridge.Glue.take_link,``Bridge.Glue.consumer_args,``Bridge.Glue.branch,``Bridge.Glue.adopt,
     ``Bridge.Glue.empty_image,``Bridge.Glue.receive_image,``Bridge.Glue.exchange_image,
+    ``Bridge.Glue.Flow.guard_image,``Bridge.Glue.Flow.Guarded.issued,``Bridge.Glue.Flow.Guarded.preserve,
+    ``Bridge.Glue.Flow.row_separation,``Bridge.Glue.Flow.IsolatedRow.stores,
+    ``Bridge.Glue.Flow.origin_image,``Bridge.Glue.Flow.issue,``Bridge.Glue.Flow.Issued.result,
+    ``Bridge.Glue.Flow.History.copies,``Bridge.Glue.Flow.Source.origin,``Bridge.Glue.Flow.History.sources,
+    ``Bridge.Glue.Flow.Scanned.rows,``Bridge.Glue.Flow.decision_image,``Bridge.Glue.Flow.sampled_update,
+    ``Bridge.Glue.Flow.primary_image,``Bridge.Glue.Flow.ui_image,``Bridge.Glue.Flow.picked_image,``Bridge.Glue.Flow.choice_image,
+    ``Bridge.Glue.Flow.display_image,``Bridge.Glue.Flow.not_judged,``Bridge.Glue.Flow.entry_image,
+    ``Bridge.Glue.Flow.shortcuts_code,``Bridge.Glue.Flow.enter_image,
+    ``Bridge.Glue.Flow.absent_image,``Bridge.Glue.Flow.latitude_image,
+    ``Bridge.Glue.Flow.lookup_code,``Bridge.Glue.Flow.guard_code,
+    ``Bridge.Glue.Flow.first_match,``Bridge.Glue.Flow.located,``Bridge.Glue.Flow.overread,
+    ``Bridge.Glue.Flow.thirteenth,``Bridge.Glue.Flow.one_round,``Bridge.Glue.Flow.scan_match,
+    ``Bridge.Glue.Flow.initial_count,``Bridge.Glue.Flow.search_image,``Bridge.Glue.Flow.linked_limit,
+    ``Bridge.Glue.Work.Prefix.word,``Bridge.Glue.Work.copy_prior,
+    ``Bridge.Glue.Work.Later.retain,``Bridge.Glue.Work.posted,
+    ``Bridge.Glue.Flow.at_offset,``Bridge.Glue.Flow.produced,``Bridge.Glue.Flow.Origin.watch,
+    ``Bridge.Glue.Flow.field_apart,``Bridge.Glue.Flow.field_frame,
+    ``Bridge.Glue.Flow.return_code,``Bridge.Glue.Flow.unchanged,
+    ``Bridge.Glue.Flow.returned,``Bridge.Glue.Flow.through_copy,
+    ``Bridge.Glue.Flow.read_code,``Bridge.Glue.Flow.reload_image,
+    ``Bridge.Glue.Flow.Reloaded.outside,``Bridge.Glue.Flow.Reloaded.kept,
+    ``Bridge.Glue.Flow.timer_code,``Bridge.Glue.Flow.timer_image,
+    ``Bridge.Glue.Flow.persist_image,``Bridge.Glue.Flow.remember_image,
+    ``Bridge.Glue.Flow.graph_image,``Bridge.Glue.Flow.checked,
+    ``Bridge.Glue.Flow.change_keep,``Bridge.Glue.Flow.walk_keep,
+    ``Bridge.Glue.Flow.corridor_image,``Bridge.Glue.Flow.seconds_code,
+    ``Bridge.Glue.Flow.under_limit,``Bridge.Glue.Flow.capped,
+    ``Bridge.Glue.Flow.time_rule,``Bridge.Glue.Flow.arrival_image,
+    ``Bridge.Glue.Flow.handoff,``Bridge.Glue.Flow.raw_seconds,
+    ``Bridge.Glue.Flow.transit_image,``Bridge.Glue.Flow.Transit.interval,
+    ``Bridge.Glue.Flow.Transit.saved,``Bridge.Glue.Flow.Transit.reject,
+    ``Bridge.Glue.Flow.Transit.judged,``Bridge.Glue.Flow.initial_image,
+    ``Bridge.Glue.Flow.prior_time,``Bridge.Glue.Flow.Transit.cycle,
     ``Bridge.Glue.Score.images,``Bridge.Glue.Score.control,``Bridge.Glue.Score.store_image,
     ``Bridge.Glue.Score.trip_store,``Bridge.Glue.Score.frame_score,
     ``Bridge.Glue.Score.listed_score,``Bridge.Glue.Score.destination_score,
@@ -70,12 +108,37 @@ run_cmd do
     ``Bridge.Glue.Held.snapshot,``Bridge.Glue.Held.packet,``Bridge.Glue.Snapshot.published,
     ``Bridge.Glue.Snapshot.watched,``Bridge.Glue.payload_image,
     ``Bridge.Choose.gate_image,``Bridge.Shared.load,``Bridge.observation_image]
+  let mut report := ""
   for thm in names do
-    for ax in ← collectAxioms thm do
+    let kind ← match (← getEnv).find? thm with
+      | some (.thmInfo _) => pure "theorem"
+      | some (.defnInfo _) => pure "definition"
+      | _ => throwError "Unexpected declaration kind {thm}"
+    let deps ← collectAxioms thm
+    for ax in deps do
       unless #[``propext,``Classical.choice,``Quot.sound].contains ax do
         throwError "Unexpected axiom {ax} in {thm}"
-  logInfo m!"Checked dependencies of {names.length} glide theorems"
+    report := report ++ thm.toString ++ "\t" ++ kind ++ "\t" ++ String.intercalate "," (deps.toList.map Name.toString) ++ "\n"
+  IO.FS.writeFile "build/rv32/glide-axioms.tsv" report
+  logInfo m!"Checked dependencies of {names.length} glide declarations"
 
+#print axioms Bridge.Glue.Flow.guard_image
+#print axioms Bridge.Glue.Flow.sampled_update
+#print axioms Bridge.Glue.Flow.decision_image
+#print axioms Bridge.Glue.Flow.primary_image
+#print axioms Bridge.Glue.Flow.ui_image
+#print axioms Bridge.Glue.Flow.entry_image
+#print axioms Bridge.Glue.Flow.search_image
+#print axioms Bridge.Glue.Flow.thirteenth
+#print axioms Bridge.Glue.Flow.produced
+#print axioms Bridge.Glue.Flow.Origin.watch
+#print axioms Bridge.Glue.Flow.through_copy
+#print axioms Bridge.Glue.Flow.reload_image
+#print axioms Bridge.Glue.Flow.Transit.cycle
+#print axioms Bridge.Glue.Flow.corridor_image
+#print axioms Bridge.Glue.Flow.transit_image
+#print axioms Bridge.Glue.Flow.Transit.judged
+#print axioms Bridge.Glue.Flow.Transit.reject
 #print axioms Bridge.screen_edge
 #print axioms Bridge.Glue.update_image
 #print axioms Bridge.Glue.held_ballot

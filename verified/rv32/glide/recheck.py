@@ -1,0 +1,128 @@
+"""Replay all glide audit roots with Lean and a declared subset with Nanoda."""
+from argparse import ArgumentParser
+from collections import Counter
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import resource
+from subprocess import run
+from tempfile import TemporaryDirectory
+
+OUT = Path("build/rv32")
+PERMITTED = {"propext", "Classical.choice", "Quot.sound"}
+
+
+# These are explicit targets. A failed run never retries a smaller set.
+FOCUS = ["GlideRV.Bridge.Glue.Flow."+name for name in (
+    "search_image", "thirteenth", "linked_limit", "enter_image", "absent_image",
+    "latitude_image", "guard_code", "shortcuts_code", "lookup_code")]
+
+
+def digest(path):
+    return sha256(Path(path).read_bytes()).hexdigest()
+
+
+def roots(record):
+    expected = {}
+    for group in record["composition_audit"]["groups"]:
+        if not set(group["axioms"]) <= PERMITTED:
+            raise ValueError("unexpected axiom in audit record")
+        for name in group["names"]:
+            if name in expected or group["kind"] not in ("definition", "theorem"):
+                raise ValueError(f"invalid audit entry {name}")
+            expected[name] = (group["kind"], sorted(group["axioms"]))
+    order = []
+    for line in (OUT / "glide-axioms.tsv").read_text().splitlines():
+        name, kind, deps = line.split("\t")
+        if expected.pop(name) != (kind, sorted(deps.split(",") if deps else [])):
+            raise ValueError(f"stale dependency audit for {name}")
+        order.append(name)
+    if expected or not order or len(order) != record["composition_audit"]["count"]:
+        raise ValueError("incomplete audit")
+    return order
+
+
+def check_export(path, record, wanted):
+    # Name references are relative to an earlier entry in the name table.
+    # A name appearing as a reference alone is not a checked declaration.
+    names, targets = {0: ""}, {}
+    for group in record["composition_audit"]["groups"]:
+        targets.update(dict.fromkeys(group["names"], group["kind"]))
+    targets = {name: targets[name] for name in wanted}
+    totals = Counter()
+    with path.open("rb") as f:
+        metadata = json.loads(next(f))["meta"]
+        if metadata["lean"]["version"] != record["lean"]:
+            raise ValueError("different Lean version in export")
+        for line in f:
+            if b'"in":' not in line and not line.startswith((b'{"thm":', b'{"def":', b'{"axiom":')):
+                continue
+            entry = json.loads(line)
+            if "in" in entry:
+                part = entry.get("str") or entry["num"]
+                item = part["str"] if "str" in part else str(part["i"])
+                names[entry["in"]] = (names[part["pre"]]+"."+item).lstrip(".")
+                continue
+            for tag, kind in (("thm", "theorem"), ("def", "definition"), ("axiom", "axiom")):
+                if tag not in entry:
+                    continue
+                name = names[entry[tag]["name"]]
+                if tag == "axiom" and name not in PERMITTED:
+                    raise ValueError(f"unexpected exported axiom {name}")
+                if name in targets:
+                    if targets.pop(name) != kind:
+                        raise ValueError(f"wrong declaration kind for {name}")
+                    totals[kind] += 1
+    if targets:
+        raise ValueError(f"missing declarations in export {sorted(targets)}")
+    return dict(format=metadata["format"]["version"], roots=dict(totals), sha256=digest(path))
+
+
+def main():
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument("checker", choices=["lean", "nanoda", "nanoda-all"])
+    mode = parser.parse_args().checker
+    summary = OUT / f"glide-recheck-{mode}.json"
+    summary.unlink(missing_ok=True)
+    report = OUT / "glide-evidence.json"
+    record = json.loads(report.read_text())
+    inputs = {f"rv32/glide/{name}.lean": value for name, value in record["composition_sha256"].items()}
+    inputs.update(record["checker_sha256"])
+    for ext, key in (("elf", "elf_sha256"), ("bin", "app_sha256")):
+        inputs[f"build/core/glide/p4/panel.ino.{ext}"] = record[key]
+    for path, expected in inputs.items():
+        if digest(path) != expected:
+            raise ValueError(f"input changed after evidence generation: {path}")
+    order = roots(record)
+    if mode == "nanoda":
+        order = FOCUS
+    env = dict(os.environ, LEAN_PATH=str(OUT.resolve()), RUST_MIN_STACK=str(512*1024*1024))
+    # Deep generated terms exceed the usual process stack on Linux.
+    soft, hard = resource.getrlimit(resource.RLIMIT_STACK)
+    if soft != resource.RLIM_INFINITY and soft < 512*1024*1024:
+        resource.setrlimit(resource.RLIMIT_STACK, (512*1024*1024, hard))
+    with TemporaryDirectory(dir=OUT) as tmp:
+        path = Path(tmp) / "proofs.ndjson"
+        with path.open("wb") as out:
+            run(["leanexport", "rv32.glide.Audit", "--", *order], env=env, stdout=out, check=True)
+        result = check_export(path, record, order)
+        if mode == "lean":
+            checker = "leanchecker-paranoid"
+            run([checker, "--from-export", str(path)], env=env, check=True)
+        else:
+            checker = "nanoda_bin"
+            cfg = Path(tmp) / "config.json"
+            cfg.write_text(json.dumps(dict(export_file_path=str(path.resolve()),
+                                         permitted_axioms=sorted(PERMITTED), unpermitted_axiom_hard_error=True,
+                                         nat_extension=True, string_extension=True, print_success_message=True,
+                                         pp_to_stdout=True, pp_declars=[])))
+            run([checker, str(cfg)], env=env, check=True)
+        result.update(evidence_sha256=digest(report), checker=checker, permitted_axioms=sorted(PERMITTED),
+                      scope=mode, selected=FOCUS if mode == "nanoda" else "all audited declarations")
+        summary.write_text(json.dumps(result, indent=2)+"\n")
+        print(summary.read_text(), end="")
+
+
+if __name__ == "__main__":
+    main()

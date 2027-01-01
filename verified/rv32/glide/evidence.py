@@ -3,12 +3,38 @@ from collections import Counter
 from hashlib import sha256
 import json
 from pathlib import Path
+import re
 from runpy import run_path
 from struct import pack
 
 
 def digest(path):
     return sha256(Path(path).read_bytes()).hexdigest()
+
+
+def audit_report(out, required):
+    # Consume the names and actual dependencies emitted by Lean. The
+    # independent declaration list also rejects stale or partial reports.
+    source = Path("rv32/glide/Audit.lean").read_text()
+    roots = source.split("let names :=", 1)[1].split("let mut report", 1)[0]
+    expected = ["GlideRV."+name for name in re.findall(r"``([A-Za-z0-9_.]+)", roots)]
+    grouped, seen = {}, []
+    for line in (out / "glide-axioms.tsv").read_text().splitlines():
+        thm, kind, values = line.split("\t")
+        if kind not in ("theorem", "definition"):
+            raise ValueError(f"unexpected declaration type for {thm}")
+        deps = tuple(sorted(values.split(","))) if values else ()
+        if set(deps) - {"propext", "Classical.choice", "Quot.sound"}:
+            raise ValueError(f"unexpected axiom under {thm}")
+        grouped.setdefault((kind, deps), []).append(thm)
+        seen.append(thm)
+    if not seen or seen != expected or len(set(seen)) != len(seen):
+        raise ValueError("missing, repeated or stale audit roots")
+    missing = sorted(required-set(seen))
+    if missing:
+        raise ValueError(f"unaudited caller or trace claims {missing}")
+    return dict(count=len(seen), groups=[dict(kind=kind, axioms=list(deps), names=sorted(names))
+                                        for (kind, deps), names in sorted(grouped.items())])
 
 
 def record(addr, code, theorem, count):
@@ -88,19 +114,60 @@ for name, a, size in run_path("rv32/glide/scatter.py")["WINDOWS"]:
     ranges.append(("copy_"+name.lower(), a, size, ["Work."+name+".copy_image", "Work.Stored.result"]))
 for name, a, size in run_path("rv32/glide/score_faults.py")["WINDOWS"]:
     ranges.append((name, a, size, ["Score.images", "Score.control", "Score.trip_store"]))
+for name, a, end in run_path("rv32/glide/continuity.py")["RANGES"]:
+    if name in {"leaveSpare", "backToJudge", "speed", "finiteTime", "infiniteTime", "leaveJudge"}:
+        claims = ["return_code", "through_copy"]
+    elif name.endswith("Read"):
+        claims = ["read_code", "reload_image", "initial_image"]
+    elif name.endswith(("Save", "Timer")):
+        claims = ["timer_code", "remember_image"]
+    elif name == "seconds":
+        claims = ["seconds_code", "time_rule", "arrival_image", "transit_image"]
+    else:
+        claims = ["graph_image", "corridor_image", "transit_image"]
+    ranges.append(("flow_"+name, a, end-a, ["Flow."+x for x in claims]))
+ranges.extend([
+    ("target_presence", 0x40104064, 8, ["Flow.shortcuts_code", "Flow.absent_image"]),
+    ("target_latitude", 0x401040ae, 4, ["Flow.shortcuts_code", "Flow.latitude_image"]),
+    ("target_fork", 0x401040e2, 8, ["Flow.lookup_code"]),
+    ("target_search", 0x4010432e, 60, ["Flow.lookup_code", "Flow.search_image", "Flow.thirteenth"]),
+    ("target_display", 0x401040ea, 66, ["Flow.guard_code", "Flow.linked_limit", "Flow.entry_image"]),
+    ("target_absent", 0x401043d8, 8, ["Flow.lookup_code"]),
+])
 views = {(a, n): None for _, a, n, _ in ranges}
 link["image"](windows=views)
 windows = {name: dict(address=hex(a), bytes=n, little_endian=views[a, n].hex(),
                       sha256=sha256(views[a, n]).hexdigest(),
                       theorems=["GlideRV.Bridge.Glue."+thm for thm in proofs])
            for name, a, n, proofs in ranges}
+# The seconds constant lives in the non-executable segment. Keep the
+# code extractor strict, and independently check both data views here.
+faults = run_path("rv32/glide/continuity_faults.py")
+cap_address = 0x401e1120
+for ext in ("bin", "elf"):
+    blob = (app / ("panel.ino."+ext)).read_bytes()
+    pos = faults["offset"](blob, ext, cap_address, 4)
+    cap = blob[pos:pos+4]
+    link["require"](cap == pack("<f", 240), "changed seconds cap")
+    pos = faults["offset"](blob, ext, 0x401e0d0c, 4)
+    floor = blob[pos:pos+4]
+    link["require"](floor == pack("<f", -90000), "changed screen threshold")
 joined, rejected = run_path("rv32/glide/transport.py")["verify"]()
 data = dict(target="core-p4-glide", lean="4.36.0",
             leanexe="390be4f5d7cdc0f9cc126acb85cd29a9eaa53c34",
             wamr="47c7c85ac21f240a878026af603e032065d183fb",
             elf_sha256=digest(app / "panel.ino.elf"), app_sha256=digest(app / "panel.ino.bin"),
+            checker_sha256={path: digest(path) for path in (
+                "rv32/check.sh", "rv32/link.py", "rv32/glide/model.py", "rv32/glide/continuity.py",
+                "rv32/glide/continuity_faults.py", "rv32/glide/score_faults.py", "rv32/glide/faults.py",
+                "rv32/glide/reject.py", "rv32/glide/transport.py", "rv32/glide/evidence.py")},
             model_sha256=digest(out / "rv32/glide/Machine.lean"),
             wasm_catalog_sha256=digest("runtime/modules.sha256"),
+            flow_windows_sha256=digest(out / "rv32/glide/Regions.lean"),
+            screen_threshold=dict(address="0x401e0d0c", little_endian=floor.hex(),
+                                  theorem="GlideRV.Bridge.Glue.Flow.guard_code"),
+            seconds_cap=dict(address=hex(cap_address), little_endian=cap.hex(),
+                             theorem="GlideRV.Bridge.Glue.Flow.seconds_code"),
             copy_windows_sha256=digest(out / "rv32/glide/Scatter.lean"),
             owner_windows_sha256=digest(out / "rv32/glide/Pins.lean"),
             caller_windows_sha256=digest(out / "rv32/glide/Windows.lean"),
@@ -111,13 +178,27 @@ data = dict(target="core-p4-glide", lean="4.36.0",
                                  "Ends", "Rows", "Fill", "Origin", "Supply", "Mixed", "BallotGate",
                                  "TargetGate", "Octets", "Joined", "PortReplay", "Owners", "Reader",
                                  "Receive", "Payload", "Exchange", "Prepare", "Held", "Update", "Relay",
-                                 "Copy", "Capture", "Score", "RelayReplay")},
+                                 "Copy", "Capture", "Score", "RelayReplay", "Flow", "Epilogue", "Stack", "Frame",
+                                 "ThroughCopy", "Append", "Linkage", "Lookup", "SearchRun", "Display", "Ingress", "ReturnReplay", "Timer", "Remember", "Corridor", "Barrier",
+                                 "Seconds", "Arrival", "Transit", "Connected", "Reload", "Cycle",
+                                 "Issued", "History", "Sampled", "FullUpdate", "PanelReplay", "SweepReplay", "Replay")},
             calls_sha256=digest(out / "calls"), frames_sha256=digest(out / "frames"),
             staged_sha256={file: digest(app.parent / "firmware/panel" / file)
                            for file in ("Glide.h", "GlideScreen.h", "Terrain.h", "Kernel.h", "Notify.h", "Sample.h", "Glide.S", "Transfer.h", "Transfer.S")},
             direct_calls=callsites, caller_windows=windows,
             traces=["GlideRV." + name for name in
-                    ("Bridge.Glue.Score.listed_score", "Bridge.Glue.Score.destination_score", "Bridge.Glue.Score.trip_store",
+                    ("Bridge.Glue.Flow.sampled_update", "Bridge.Glue.Flow.decision_image",
+                     "Bridge.Glue.Flow.Scanned.rows", "Bridge.Glue.Flow.History.sources",
+                     "Bridge.Glue.Flow.guard_image", "Bridge.Glue.Flow.Guarded.preserve",
+                     "Bridge.Glue.Flow.issue", "Bridge.Glue.Flow.Issued.result",
+                     "Bridge.Glue.Flow.primary_image", "Bridge.Glue.Flow.ui_image", "Bridge.Glue.Flow.entry_image",
+                     "Bridge.Glue.Flow.enter_image", "Bridge.Glue.Flow.absent_image", "Bridge.Glue.Flow.latitude_image", "Bridge.Glue.Flow.search_image", "Bridge.Glue.Flow.thirteenth", "Bridge.Glue.Flow.linked_limit",
+                     "Bridge.Glue.Flow.produced", "Bridge.Glue.Flow.Origin.watch", "Bridge.Glue.Work.posted",
+                     "Bridge.Glue.Flow.field_frame", "Bridge.Glue.Flow.through_copy", "Bridge.Glue.Flow.remember_image",
+                     "Bridge.Glue.Flow.reload_image", "Bridge.Glue.Flow.initial_image", "Bridge.Glue.Flow.Transit.cycle",
+                     "Bridge.Glue.Flow.corridor_image", "Bridge.Glue.Flow.arrival_image", "Bridge.Glue.Flow.transit_image",
+                     "Bridge.Glue.Flow.Transit.reject", "Bridge.Glue.Flow.Transit.judged",
+                     "Bridge.Glue.Score.listed_score", "Bridge.Glue.Score.destination_score", "Bridge.Glue.Score.trip_store",
                      "Bridge.Glue.Work.at_post", "Bridge.Glue.Work.listed_member", "Bridge.Glue.Work.destination",
                      "Bridge.Glue.Work.Listed.copy_image", "Bridge.Glue.Work.Destination.copy_image",
                      "Bridge.Glue.relay_image", "Bridge.Glue.retain_image", "Bridge.Glue.overwrite_image",
@@ -139,5 +220,8 @@ data = dict(target="core-p4-glide", lean="4.36.0",
                      "interval_clearance", "minimum_bound")],
             model_comparisons=["GlideRV." + name + "_reference" for name in
                                ("wind", "costs", "start", "point", "ray", "smooth")], regions=regions)
+claims = set(data["traces"]) | {name for item in windows.values() for name in item["theorems"]}
+claims.update(item["theorem"] for item in (data["seconds_cap"], data["screen_threshold"]))
+data["composition_audit"] = audit_report(out, claims)
 (out / "glide-evidence.json").write_text(json.dumps(data, indent=2) + "\n")
 print("Recorded the checked regions in build/rv32/glide-evidence.json")

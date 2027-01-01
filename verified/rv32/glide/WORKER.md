@@ -7,11 +7,13 @@ old count and increments it once. The destination copy leaves the count
 alone. Neither changes any other byte.
 
 For terrain-scanned fields there is an additional, conditional score
-claim. Under the [return frame conditions](Score.lean), the score
+claim. Under the [caller conditions](ThroughCopy.lean), the score
 in the retained field at post entry equals the integer returned by the
 [flight and terrain calculation](Trip.lean). This claim includes a
-projection of the score store. It requires address and retention evidence
-across two intervals outside the checked instruction windows.
+projection of the score store and both return paths. The caller must
+supply a valid saved stack frame. For a [fully sampled sweep](CONTINUITY.md), the proof derives retention
+through later sampled calculations and copies. External writes must
+respect the stated limits.
 
 ## Requirements and evidence
 
@@ -22,6 +24,26 @@ across two intervals outside the checked instruction windows.
 | G19 | Copy the destination from sp + 112 to result byte 920. | [Destination.copy_image](scatter.py) checks the 60 bytes starting at 0x40105b10. Both copies require x8 to point to the intended live result, a readable, separate stack record and mapped destination addresses. |
 | G20 | Keep all ten words in order, including the score at byte 24. Limit stores to the specified record and count. | [Stored.result](Copy.lean) proves the word and byte conditions for arbitrary contents. [listed_member and destination](Capture.lean) recover the fields at post entry if this record remains intact. Membership additionally requires the final count to include this row and be at most 12. |
 | G21 | Preserve the integer score through the post and take. | [listed_score and destination_score](Score.lean) use the same physical word at the end of G17 and start of G18 or G19. [at_post](Capture.lean) starts with the worker's actual memory and derives the held bytes for an uninterrupted take. [relay_image](Relay.lean) handles replacement, in which case the latest result wins. |
+| G22 | Recover the copy entry, result pointer and integer score through the two returns. | [through_copy](ThroughCopy.lean) composes the field call, both projected returns and the two linked copies. It derives score retention from the saved frame and call footprint. |
+
+### What happens before the copies
+
+[The decoder](Flow.lean) checks both byte views of six instruction
+ranges. [The return model](Epilogue.lean) follows the saved return
+address to 0x40105084, checks the jump to the time calculation and
+accounts for both arms of its floating-point comparison. The first
+return pops 160 bytes. The second pops 208. The caller recovers its
+result pointer from the saved x8 and returns to the listed or destination
+copy. [The stack proof](Stack.lean) shows that the time store at field
+offset 28 and the three other stores leave the word at offset 24 intact.
+
+The projection permits arbitrary floating-point store values. It covers
+ordinary completion of both branches without asserting which one executes.
+The call to `Ask::path` must return normally with its saved registers
+restored. Within the 416 live bytes above the call stack pointer it may
+overwrite its 84-byte return object at offset 28. Other memory outside
+that interval is unconstrained. This call footprint is a condition on
+the callee. Its interior is outside the projection.
 
 ### Two different kinds of instruction evidence
 
@@ -51,12 +73,23 @@ under that assumption. Zero takes the other branch and makes no ROM call.
 1. The worker must choose the correct field, supply its inputs and point
    x9 at that field's `Spare`. The proofs do not establish airport identity,
    geographical input accuracy, which calls are made or worker loop bounds.
-2. The stack word written by G17 must survive the rest of `spareTo` and
-   the time calculation in `judge`. The [ReturnFrame](Score.lean) condition
-   requires the same address and word at the copy entry. It does not
-   require a preselected numerical answer.
-3. Further work on the result must retain the copied record until post.
-   [Remains](Capture.lean) requires the same slot and ten preserved words.
+2. At entry to the field computation, the saved return addresses and
+   object pointers must match the [frame layout](Stack.lean). The
+   [frame proof](Frame.lean) derives their preservation through the field
+   and score store. On the nonzero path ROM must leave these sixteen
+   stack bytes unchanged. The caller prologue and memory allocator remain
+   external.
+3. [Later.retain and posted](Append.lean) derive retention of earlier rows
+   and their membership at post through any sequence of the two linked
+   copies starting at a valid count. Between copies the count and already
+   completed rows must survive. The back slot at publication must be the
+   same one. For the separate destination, require its ten words to
+   survive to post. [produced](Linkage.lean) identifies the score and
+   stored binary32 seconds at the derived offset in the captured bytes.
+   [at_post](Capture.lean) delivers that exact capture if no newer post
+   intervenes. [Origin.watch](Linkage.lean) uses that payload and a matching
+   alternate trace. [The fully sampled proof](CONTINUITY.md) derives
+   every admitted score from its calculation under G29–G31.
    An arbitrary unsampled, unavailable or early-return field has the
    copy guarantee only. No origin theorem is inferred from a plausible score.
 
@@ -71,3 +104,8 @@ eight worker sites. [Four additional tests](score_faults.py) change both
 images at the score load, branch, ROM call or store. Each must fail the
 control theorem at the expected line. These synthetic tests provide no
 evidence about the physical ROM or processor.
+
+[Return replay](ReturnReplay.lean) tests 182 combinations of the 13
+field positions, seven scores and two time values through the projected
+returns and actual copies. It also checks rejection of a corrupted first
+return link for every combination.

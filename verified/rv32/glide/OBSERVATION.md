@@ -7,8 +7,11 @@ in one declaration. All machine entries use the same code, platform and external
 constructs the flight solutions, scanned profiles, rank calls, election,
 watch state and dispatch decision from executions. These are conclusions.
 
-[update_image](Update.lean) discharges the downstream packet and admission
-conditions of this theorem for the [recorded caller windows](ASSEMBLY.md).
+[sampled_update](FullUpdate.lean) derives the sources of all listed
+scores and the selected field on a [fully sampled sweep](CONTINUITY.md).
+[Transit.judged](Connected.lean) discharges the downstream packet and admission
+conditions for the [alternate trace](CONTINUITY.md). [update_image](Update.lean)
+is the conditional interface for [separate entries](ASSEMBLY.md).
 The table below states the combined contract. The standalone
 `observation_image` interface also supports independently supplied packets.
 
@@ -25,7 +28,7 @@ when its route score reaches 2,000,000,000.
 | [Flight to route](Trip.lean) | The observed start, loss rate and reserve are used in the arrival and minimum calculations. A positive transferred rate implies an accepted flight solution. Score and limiting location are read from the returned packet. | The scan pointer addresses byte 48 of the flight packet. Preserve those twelve bytes during acquisition and supply the planned samples. |
 | [Route to rank](Batch.lean) | Every present slot has a derived route, a returned raw level and its priority key. Skipped slots contribute zero. | Establish the origin of the score in each admitted field and supply correct metadata. [The row proof](Rows.lean) checks the score load and the nested call. |
 | [Rank to selection](Ballot.lean) | The chooser reads the corresponding scores and IDs. If a reachable option exists, it cannot settle on a short option. | Supply prior IDs, the intended exclusion and timer state. [The caller proof](BallotGate.lean) derives the table, key pointer and contents. |
-| [Selection to watch](Observation.lean) | The compiled chooser writes the clock and either the settled ID and original score or 65,535 and zero. The next entry reads those same twelve bytes. | Use the watch at byte 196 and preserve those twelve bytes until target setup. Select the intended held field. [TargetGate](TargetGate.lean) proves preservation through the target stores and the branch. |
+| [Selection to watch](Observation.lean) | The compiled chooser writes the clock and either the settled ID and original score or 65,535 and zero. The next entry reads those same twelve bytes. | Select the intended held field. [Transit.interval](Connected.lean) derives the watch address and twelve retained bytes on the alternate trace under the stated memory conditions. [TargetGate](TargetGate.lean) proves preservation through the target stores and the branch. |
 | [Watch to dispatch](Through.lean) | The actual call, state writes, notice history, timer, candidate and continuation are reached in one machine execution. | Supply the previous state, valid storage and seconds to go. The result ends before device actions. |
 
 **Scope.** Use the precise [flight](PERFORMANCE.md), [field](TERRAIN.md),

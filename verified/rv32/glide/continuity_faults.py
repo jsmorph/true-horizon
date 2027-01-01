@@ -1,0 +1,84 @@
+"""Change matching application and ELF bytes. Require a specific kernel proof to fail."""
+from pathlib import Path
+from runpy import run_path
+from struct import unpack_from
+from subprocess import run
+from tempfile import TemporaryDirectory
+
+# (file, last declaration excluded, claim, address and bit to flip).
+# The two checks of each reader/writer cover both compiled instances.
+TESTS = [
+    ("Epilogue", "def returnPC", "return_code", [(0x40104bd4, 10), (0x40104be6, 6)]),
+    ("Reload", "def dataStep", "read_code", [(0x40103716, 21), (0x40104144, 22)]),
+    ("Timer", "-- SH", "timer_code", [(0x40104524, 9), (0x40104184, 8)]),
+    ("Corridor", "theorem checked", "graph_image",
+     [(0x40104286, 27), (0x401041a0, 21), (0x401041fc, 8)]),
+    ("Lookup", "theorem lookup_code", "shortcuts_code",
+     [(0x40104064, 20), (0x40104068, 8), (0x401040ae, 12)]),
+    ("Lookup", "theorem guard_code", "lookup_code",
+     [(0x4010433e, 12), (0x4010434c, 22), (0x4010435e, 15)]),
+    ("Lookup", "-- The search reads", "guard_code",
+     [(0x401040f2, 22), (0x401040fa, 8), (0x401e0d0c, 8)]),
+    ("Seconds", "theorem under_limit", "seconds_code",
+     [(0x401042b6, 22), (0x401042c6, 22), (0x401e1120, 23)]),
+]
+
+
+def offset(image, ext, address, size):
+    segments = []
+    if ext == "elf":
+        ph = unpack_from("<I", image, 28)[0]
+        stride, count = unpack_from("<HH", image, 42)
+        for i in range(count):
+            kind, pos, base, _, n, _, flags = unpack_from("<7I", image, ph+i*stride)
+            if kind == 1 and bool(flags & 1) == (address not in (0x401e1120, 0x401e0d0c)):
+                segments.append((pos, base, n))
+    else:
+        pos = 24
+        for _ in range(image[1]):
+            base, n = unpack_from("<II", image, pos)
+            segments.append((pos+8, base, n))
+            pos += 8+n
+    (pos, base, n), = [(p, a, k) for p, a, k in segments if address < a+k and a < address+size]
+    if not (base <= address and address+size <= base+n and pos+n <= len(image)):
+        raise ValueError("truncated interval")
+    return pos+address-base
+
+
+def check():
+    app = run_path("rv32/link.py")["app"]
+    images = {ext: (app / ("panel.ino."+ext)).read_bytes() for ext in ("elf", "bin")}
+    # Re-elaborate Regions for every case, never import its cached constants.
+    regions = Path("build/rv32/rv32/glide/Regions.lean").read_text()
+    with TemporaryDirectory(dir="build/rv32") as tmp:
+        out = Path(tmp) / app
+        out.mkdir(parents=True)
+        script = Path(tmp) / "Broken.lean"
+        for module, end, theorem, cases in TESTS:
+            src = Path(f"rv32/glide/{module}.lean").read_text()
+            claim = regions + src[src.index("open P4"):src.index(end)]
+            if module == "Seconds":
+                claim = claim.replace("def cap :", "def stop : W := 0x401042ae\ndef cap :")
+            line = claim[:claim.index("decide +kernel", claim.index("theorem "+theorem))].count("\n")+1
+            script.write_text(claim+"\nend GlideRV.Bridge.Glue.Flow\n")
+            for addr, bit in [(0, 0)]+cases:
+                for ext, blob in images.items():
+                    image = bytearray(blob)
+                    if addr:
+                        image[offset(image, ext, addr, 1+bit//8)+bit//8] ^= 1 << (bit % 8)
+                    (out / ("panel.ino."+ext)).write_bytes(image)
+                result = run(["lean", "-j2", "-s", "65536", script.name],
+                             cwd=tmp, capture_output=True, text=True)
+                report = result.stdout+result.stderr
+                if not addr:
+                    if result.returncode:
+                        raise RuntimeError("positive control failed\n"+report[:900])
+                    continue
+                if not (result.returncode == 1 and f"Broken.lean:{line}:" in report
+                        and "Tactic `decide` proved" in report and "is false" in report):
+                    raise RuntimeError(f"unexpected result for {theorem} at {addr:#x}\n"+report[:900])
+                print(f"{theorem} rejected the paired mutation at {addr:#x}", flush=True)
+
+
+if __name__ == "__main__":
+    check()

@@ -1,0 +1,26 @@
+{
+  "format": "3.1.0",
+  "roots": {
+    "theorem": 9
+  },
+  "sha256": "c54e5de346af20a87f6b8ca1f6724cb37de126498d8647fdf24f4add6e7e5b21",
+  "evidence_sha256": "76c2476c640f23ee353a52d6054142b205e98c4f05fe55d77ef5d2264f6badd1",
+  "checker": "nanoda_bin",
+  "permitted_axioms": [
+    "Classical.choice",
+    "Quot.sound",
+    "propext"
+  ],
+  "scope": "nanoda",
+  "selected": [
+    "GlideRV.Bridge.Glue.Flow.search_image",
+    "GlideRV.Bridge.Glue.Flow.thirteenth",
+    "GlideRV.Bridge.Glue.Flow.linked_limit",
+    "GlideRV.Bridge.Glue.Flow.enter_image",
+    "GlideRV.Bridge.Glue.Flow.absent_image",
+    "GlideRV.Bridge.Glue.Flow.latitude_image",
+    "GlideRV.Bridge.Glue.Flow.guard_code",
+    "GlideRV.Bridge.Glue.Flow.shortcuts_code",
+    "GlideRV.Bridge.Glue.Flow.lookup_code"
+  ]
+}

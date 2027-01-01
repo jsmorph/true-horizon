@@ -30,6 +30,12 @@ structure Prepared (p : Platform) (σ : Nat → W) (code : Code) (s u : State)
   rival : regs u 14 = regs s 14
   since : regs u 15 = regs s 15
   now : regs u 16 = regs s 9
+  panel : regs u 27 = regs s 27
+  clock : regs u 9 = regs s 9
+  job : regs u 18 = regs s 18
+  sp : regs u 2 = regs s 2
+  watched : f = false → regs u 20 = regs s 20
+  outside : ∀ x : W, (∀ i, scratch f i → ¬x-(regs s 27+UInt32.ofNat i) < 4) → u.mem x = s.mem x
   retained : ∀ off : W, off.toNat < 960 → u.mem (result+off) = s.mem (result+off)
 
 theorem prepare_image (σ : Nat → W) {f result} (h : Inputs p code s f result) :
@@ -78,7 +84,7 @@ theorem prepare_image (σ : Nat → W) {f result} (h : Inputs p code s f result)
         change (code (s.pc+4+4+2+2+2+2+2)).bind decode = _
         rw [pc];exact Primary.op7 win
       exact write32 op rfl rfl (h.normal 1424 (by unfold scratch;decide))
-    refine ⟨a8,p0 |>.join p1 |>.join p2 |>.join p3 |>.join p4 |>.join p5 |>.join p6 |>.join p7,?_,rfl,?_,rfl,?_,?_,rfl,rfl,rfl,rfl,?_⟩
+    refine ⟨a8,p0 |>.join p1 |>.join p2 |>.join p3 |>.join p4 |>.join p5 |>.join p6 |>.join p7,?_,rfl,?_,rfl,?_,?_,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,(by intro h;contradiction),?_,?_⟩
     · change s.pc+4+4+2+2+2+2+2+4 = _
       rw [pc];rfl
     · change regs s 27 + _ = regs s 27 + 44 + 248
@@ -86,6 +92,10 @@ theorem prepare_image (σ : Nat → W) {f result} (h : Inputs p code s f result)
     · exact congrArg (· + (412:W)) (show regs s 18 = result from h.resultPtr)
     · change ((sext 6 16 <<< 12) + sext 6 63 : W) = 65535
       decide
+    · intro x away
+      have k1424 := away 1424 (by unfold scratch;decide)
+      change (store32 s.mem (regs s 27+UInt32.ofNat 1424) (regs s 23)) x = _
+      simp only [store32,ite_eq_right k1424]
     · intro off ho
       have k1424 := h.apart 1424 (by unfold scratch;decide) off ho
       change (store32 s.mem (regs s 27+UInt32.ofNat 1424) (regs s 23)) (result+off) = _
@@ -152,12 +162,22 @@ theorem prepare_image (σ : Nat → W) {f result} (h : Inputs p code s f result)
     have p10 : Path p σ code a10 a11 := .half (by
       change (code (s.pc+4+2+4+4+4+4+4+4+4+2)).bind short = _
       rw [pc];exact Alternate.op10 win)
-    refine ⟨a11,p0 |>.join p1 |>.join p2 |>.join p3 |>.join p4 |>.join p5 |>.join p6 |>.join p7 |>.join p8 |>.join p9 |>.join p10,?_,rfl,?_,rfl,?_,rfl,rfl,rfl,rfl,rfl,?_⟩
+    refine ⟨a11,p0 |>.join p1 |>.join p2 |>.join p3 |>.join p4 |>.join p5 |>.join p6 |>.join p7 |>.join p8 |>.join p9 |>.join p10,?_,rfl,?_,rfl,?_,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,(fun _ => rfl),?_,?_⟩
     · change s.pc+4+2+4+4+4+4+4+4+4+2+2 = _
       rw [pc];rfl
     · change regs s 27 + _ = regs s 27 + 948 + 248
       rw [UInt32.add_assoc];rfl
     · exact h.resultPtr
+    · intro x away
+      have k936 := away 936 (by unfold scratch;decide)
+      have k932 := away 932 (by unfold scratch;decide)
+      have k928 := away 928 (by unfold scratch;decide)
+      have k924 := away 924 (by unfold scratch;decide)
+      have k920 := away 920 (by unfold scratch;decide)
+      have k916 := away 916 (by unfold scratch;decide)
+      have k912 := away 912 (by unfold scratch;decide)
+      change (store32 (store32 (store32 (store32 (store32 (store32 (store32 s.mem (regs s 27+UInt32.ofNat 912) (regs s 31)) (regs s 27+UInt32.ofNat 916) (regs s 30)) (regs s 27+UInt32.ofNat 920) (regs s 29)) (regs s 27+UInt32.ofNat 924) (regs s 28)) (regs s 27+UInt32.ofNat 928) (regs s 17)) (regs s 27+UInt32.ofNat 932) (regs s 16)) (regs s 27+UInt32.ofNat 936) (regs s 10)) x = _
+      simp only [store32,ite_eq_right k912,ite_eq_right k916,ite_eq_right k920,ite_eq_right k924,ite_eq_right k928,ite_eq_right k932,ite_eq_right k936]
     · intro off ho
       have k936 := h.apart 936 (by unfold scratch;decide) off ho
       have k932 := h.apart 932 (by unfold scratch;decide) off ho

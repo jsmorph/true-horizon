@@ -40,7 +40,9 @@ in place. [held_ballot](Held.lean) derives the entry conditions of the
 chooser from the result bytes and the compiled argument setup. For the
 standalone chooser theorem the corresponding [table](Ballot.lean) remains
 an input. The host must supply the intended fields and runway attributes,
-choose the correct exclusion and prior state and apply the timer command.
+maintain the correct exclusion and supply valid prior state. The [caller
+proofs](CONTINUITY.md) check the actual loads and timer stores and derive
+the retained words for the alternate path.
 The equations do not establish field suitability or freshness.
 
 **Checks.** The [host tests](DecisionTests.h) exercise 137 rank and 88
