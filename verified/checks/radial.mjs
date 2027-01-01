@@ -1,3 +1,4 @@
+import {record} from "../runtime/record.mjs";
 import assert from "node:assert/strict";
 import { calls, frames } from "./reference.mjs";
 
@@ -11,6 +12,7 @@ for (const r of [0n,1n,2n,65535n,65536n,123456789n,2n**31n,2n**32n-1n,2n**32n]) 
   for (const n of [r*r-1n,r*r,r*r+1n]) {
     if (n<0n || n>=2n**64n) continue;
     const q = raw.root32(n);
+    record("radial")?.("root32", [n], q);
     assert.ok(q*q<=n && n<(q+1n)**2n);
     ++roots;
   }

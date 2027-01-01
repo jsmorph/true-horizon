@@ -1,8 +1,8 @@
 # Proposed requirements for the experimental core
 
-The definitions here cover the base module. [PARITY.md](PARITY.md),
+The definitions here cover the base module and alternate-field notices. [PARITY.md](PARITY.md),
 [ROUTES.md](ROUTES.md), [FINAL.md](FINAL.md) and [SEQUENCING.md](SEQUENCING.md)
-specify the twenty-four extensions, their comparison
+specify the other twenty-four extensions, their comparison
 fixtures and differences from the panel.
 
 All exported parameters and results are unsigned 64-bit words in the order
@@ -68,6 +68,42 @@ penalty against runway length rounded down to hundreds of feet. Apply it to
 valid nonnegative upper bounds. Limits are 1000 hundreds of feet, setting
 10000 ft, row values 100000 ft and surcharge 2000 parts per thousand. No
 weather or aircraft performance claim follows from the table.
+
+### Alternate-field notices
+
+The [engine-out description](../docs/systems/engine-out.md) requires five
+seconds of advantage for another field and one offer per field. Interpret
+the five seconds as consecutive observations of **the same** qualifying
+airport. An airport qualifies when the current field is tight, the alternative
+is reachable and it has at least 500 ft more spare. The host supplies this
+predicate using the original smoothed margin. Assume an uninterrupted stream
+of valid judgments with less than one 32-bit tick wrap between them. The
+duration between observations counts toward a run only when both qualify
+with the same ID. No inference about unobserved motion is proved.
+
+Start each declaration with an empty report set, pending ID zero and age
+zero. ID zero denotes no qualifying field. `betterDwell` accepts previous ID,
+age in [0,4999] ms, elapsed milliseconds below 2³², qualifying ID, its
+membership bit and the current out-of-reach event bit. The results are next
+ID, next age and notice kind. A missing or reported ID clears dwell. A new
+ID starts at zero. A continuous run reaching 5000 ms gives kind 1. An
+out-of-reach alert that includes a qualifying unreported field gives kind 2
+immediately and takes priority. Either report clears dwell and inserts the
+field into the report set. Kind zero leaves that set alone. The policy covers
+the **Better** notice, not suppression of the panel's out-of-reach message.
+
+[Better.lean](Horizon/Better.lean) proves the transition, bounded age, and
+preservation of a duplicate-free, growing report list. The
+[file theorem](checks/Better.lean) includes named calls on the decoded bytes.
+The panel's bitset implements membership outside Lean.
+
+[The regression](checks/Better.cpp) calls Horizon's actual `glide::Watch`
+once per second with 100 ft spare and a 900 ft alternative. At t=5, replacing
+A with B causes Horizon to announce B immediately. The verified rule waits
+until t=10. With A, B, A in successive eight-second windows, Horizon reports
+at 5, 13 and 21 seconds. The verified rule omits the repeat at 21. Horizon
+shares one timer across IDs and remembers only the last offered ID. A
+constant-candidate control across clock rollover agrees at five seconds.
 
 ## 2. Terrain, glide energy and traffic
 

@@ -1,3 +1,4 @@
+import {record} from "../runtime/record.mjs";
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
 import {createHash} from "node:crypto";
@@ -5,7 +6,8 @@ import {readFileSync} from "node:fs";
 import {fileURLToPath} from "node:url";
 import {openCore} from "../host.mjs";
 
-const core = openCore(readFileSync(new URL("../build/horizon.wasm", import.meta.url)));
+const folder = process.env.HORIZON_CAPTURE === "1" ? "dist" : "build";
+const core = openCore(readFileSync(new URL(`../${folder}/horizon.wasm`, import.meta.url)), record("horizon"));
 const {call, clearance, lookup, traffic} = core;
 const test = (name, input, expected) => assert.deepEqual(call(name, ...input), expected, name);
 const height = ft => 1048576 + 16*ft;

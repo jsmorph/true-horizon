@@ -1,3 +1,4 @@
+import {record} from "../runtime/record.mjs";
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
 import {readFileSync} from "node:fs";
@@ -6,8 +7,8 @@ import {openChooser} from "../chooser.mjs";
 
 const target = process.argv[2] === "full" ? "horizon" : "chooser";
 const shadow = process.argv[2] === "shadow";
-const folder = shadow ? "dist" : "build";
-const {choose} = openChooser(readFileSync(new URL(`../${folder}/${target}.wasm`, import.meta.url)));
+const folder = shadow || process.env.HORIZON_CAPTURE === "1" ? "dist" : "build";
+const {choose} = openChooser(readFileSync(new URL(`../${folder}/${target}.wasm`, import.meta.url)), record(target));
 const replay = [];
 
 // 1a. Keep baseline and replacement histories independent throughout each trial.

@@ -27,9 +27,9 @@ function unit(course) {
   return [Math.sin(rad(course)),Math.cos(rad(course))].map(x=>1e6+Math.round(x*1e6));
 }
 
-export function openProcedure(files,definition) {
+export function openProcedure(files,definition,observer) {
   const {track,radial,curve,turns,descent,approach,junction,passage,stepper,vectors,readout} =
-    Object.fromEntries(procedureModules.map(k=>[k,openChooser(files[k]).call]));
+    Object.fromEntries(procedureModules.map(k=>[k,openChooser(files[k],observer?.(k)).call]));
   const vertical = openFinal(files);
   const original = structuredClone(definition);
   const count = integer(original.steps.length,1,64);

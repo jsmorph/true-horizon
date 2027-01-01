@@ -2,7 +2,9 @@
 # Build the classic interpreter for Linux or the panel in an isolated directory.
 set -euo pipefail
 revision=47c7c85ac21f240a878026af603e032065d183fb  # WAMR-2.4.0
-out="$PWD/build/runtime"
+scope=${SCOPE:-runtime}
+[[ $scope == core || $scope == runtime ]]
+out="$PWD/build/$scope"
 src=${WAMR_DIR:-"$out/wamr"}
 if [[ ! -d "$src" && -z "${WAMR_DIR:-}" ]]; then
   git clone --quiet --depth 1 --branch WAMR-2.4.0 \

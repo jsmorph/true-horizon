@@ -3,19 +3,22 @@
 Start with [dist/chooser.wasm](dist/chooser.wasm). Its only flight exports are
 `offer` and `settle`. [dist/horizon.wasm](dist/horizon.wasm) expands that same
 interface to 34 flight calculations and decisions.
-Twenty-four small modules add 102 distinct operations and reuse the base heading
+Twenty-five small modules add 103 distinct operations and reuse the base heading
 correction. See [comparison results](PARITY.md) for the clock-rollover,
 traffic and alert-order counterexamples. [Route and sensor comparisons](ROUTES.md)
 cover stale guidance, omitted airspace, terrain cell selection, glide reach
 and heading uncertainty. [Final approach comparisons](FINAL.md) cover straight
 and curved paths, holds, glidepath alerts, terrain fallback and wind initialization.
 [Procedure sequencing](SEQUENCING.md) covers commands, turn anticipation,
-step transitions and output consistency. The 26 files expose 136 distinct
-flight operations.
+step transitions and output consistency. [Alternate-field notices](SPEC.md#alternate-field-notices) cover
+changes of candidate during dwell and repeated offers. The 27 files expose 137
+distinct flight operations through 140 bindings.
 
-The [shadow chooser](runtime/README.md) runs inside an opt-in copy of the panel
-with WAMR or generated C. The stock panel retains all decisions. Try
-`make -C verified runtime-wasm` on x86-64 Linux. Use simulated inputs.
+The [shadow integration](runtime/README.md) makes every binding available in
+an opt-in copy of the panel. Try `make -C verified core-wasm` on x86-64 Linux.
+Use `make -C verified core` for the file and Clight proofs and comparisons with
+generated C. Only a subset receives live inputs. The stock panel retains all
+decisions. Use simulated inputs.
 These are proposed requirements for review,
 with no claim of flight suitability, certification or equivalence to all of True Horizon.
 
@@ -29,7 +32,7 @@ For a quick comparison using the committed Wasm files and the original
 panel headers, run `make -C verified compare`. This needs only Bash, Make,
 awk, sed, Node 22+ and a C++17 compiler. It covers flight state, traffic, alerts,
 terrain, guidance and heading. `make -C verified parity` rebuilds and proves
-these twenty-four files before replaying the same cases. To check just the
+these twenty-five files before replaying the same cases. To check just the
 procedure controller and its geometry dependencies, run
 `make -C verified sequence`.
 
@@ -142,6 +145,7 @@ and quantizing samples is outside the proof.
 | --- | ---: | --- |
 | chooser.wasm | 2407 | `ed478a6e212aa81d22d6423a76b3c01c1b4dfc46c9f48602f39dc5845e62f9f0` |
 | horizon.wasm | 8978 | `8c6731edd5caadb45d5941f34335d82024aaf8a6ea35214d2281030e8b99637e` |
+| better.wasm | 1631 | `fedc2d2858acfbc67eb9b372ce91f8d79ad087e3d1f0a53e1f0f9ed6b93d5a0d` |
 | phase.wasm | 2372 | `565d2bd0080bb4b989bfd265dbb2e101bde94d8d84344eed3e463bde79e4b6df` |
 | encounter.wasm | 2527 | `8fbcfb267731e9240cd90543eba921e693eeb2ef5b5cd732f697d67e6909e2d9` |
 | alerts.wasm | 2281 | `cb20f22285a16cfcb7fefc829dc5bd801ab52e5a3879d474bb380eac7e63a0bf` |

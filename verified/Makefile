@@ -78,7 +78,7 @@ recheck: compile
 	$(RUN) bash checks/recheck.sh
 
 ROUTING = Junction Passage Stepper Vectors Readout
-EXTRA = Phase Encounter Alerts Clearance Director Sensors Approach Spatial Sampling Range Offset Curve Radial Track Descent Turns Glidepath Tiles AirData $(ROUTING)
+EXTRA = Better Phase Encounter Alerts Clearance Director Sensors Approach Spatial Sampling Range Offset Curve Radial Track Descent Turns Glidepath Tiles AirData $(ROUTING)
 EXTRA_MODULES = Horizon.Geometry Horizon.Geodesy Horizon.ArcBounds Horizon.LineBounds $(addprefix Horizon.,$(addsuffix Compiled,$(EXTRA)))
 .PHONY: parity
 parity:
@@ -101,14 +101,16 @@ sequence:
 	CXX="$(CXX)" $(RUN) bash checks/parity.sh $(PROCEDURE)
 
 # Opt-in chooser integration. All staged sources and executables stay in build/.
-RT = build/runtime
+SCOPE = runtime
+export SCOPE
+RT = build/$(SCOPE)
 RTFLAGS = -std=c++17 -O2 -UNDEBUG -Wall -I../firmware/panel -I$(RT)
 RTLINK = -L$(RT) -lwamr -Wl,--gc-sections,-rpath,'$$ORIGIN'
 .PHONY: runtime runtime-wasm runtime-prepare runtime-native runtime-panel runtime-bench
 
 runtime-prepare:
 	mkdir -p $(RT)
-	python3 runtime/embed.py
+	python3 -B runtime/catalog.py bind $(SCOPE)
 	CC="$(CC)" bash runtime/wasm.sh
 	$(CXX) $(RTFLAGS) -c runtime/Wamr.cpp -o $(RT)/Wamr.o
 	$(CXX) -std=c++17 -O1 -I ../firmware/panel checks/GlideChoice.cpp -o build/chooser
@@ -117,6 +119,7 @@ runtime-native: chooser
 	$(BUILD) LeanExe.Native.CText
 	mkdir -p $(RT)
 	$(RUN) lean --run runtime/Emit.lean build/chooser.wasm $(RT)/ChooserC.inc
+	python3 -B runtime/catalog.py native $(SCOPE)
 	$(CC) -std=c99 -Os -ffunction-sections -fdata-sections -I$(RT) -c runtime/native.c -o $(RT)/native.o
 
 runtime-wasm: runtime-prepare
@@ -134,13 +137,13 @@ PANEL_WASM = firmware/panel/Wamr.cpp -L.. -lwamr -Wl,-rpath,'$$ORIGIN/..'
 PANEL_NATIVE = ../native.o -Wl,--gc-sections
 # Run from the staged tree so that the renderer can open its own test fixtures.
 runtime-panel:
-	python3 runtime/stage.py $(BACKEND)
+	python3 -B runtime/stage.py $(BACKEND)
 	cd $(RT)/$(BACKEND) && $(CXX) -std=c++17 -O1 -UNDEBUG -I. -I.. -I../../../../tests/host \
 	  -Ifirmware/libraries/PodLink/src -Ifirmware/libraries/CabinV2/src ../../../runtime/Panel.cpp \
-	  $(if $(filter wasm,$(BACKEND)),$(PANEL_WASM),$(PANEL_NATIVE)) \
+	  $(if $(filter wasm paired,$(BACKEND)),$(PANEL_WASM)) $(if $(filter native paired,$(BACKEND)),$(PANEL_NATIVE)) \
 	  -o panel-shadow
-ifeq ($(BACKEND),wasm)
-	python3 runtime/embed.py $(RT)/wasm/panel-shadow
+ifneq ($(BACKEND),native)
+	python3 -B runtime/catalog.py check $(SCOPE) $(RT)/$(BACKEND)/panel-shadow
 endif
 	cd $(RT)/$(BACKEND) && ./panel-shadow
 
@@ -151,8 +154,58 @@ runtime: runtime-bench
 .PHONY: runtime-p4-wasm runtime-p4-native
 runtime-p4-wasm: chooser
 	mkdir -p $(RT)
-	python3 runtime/embed.py
+	python3 -B runtime/catalog.py bind $(SCOPE)
 	bash runtime/p4.sh wasm
 
 runtime-p4-native: runtime-native
 	bash runtime/p4.sh native
+
+# The complete catalogue. Keep the small chooser targets available independently.
+.PHONY: core-verify core-wasm core core-run core-p4-wasm core-p4-native core-p4-paired
+core-verify:
+	$(BUILD) Horizon.Checked Horizon.ChooserCompiled Horizon.Shadow $(EXTRA_MODULES) \
+	  Horizon.Certificate LeanExe.Pipeline.FileBytes LeanExe.Native.CText
+	$(RUN) python3 -B runtime/prove.py
+
+core-wasm:
+	$(MAKE) SCOPE=core core-run
+
+core: core-verify
+	$(MAKE) SCOPE=core WITH_NATIVE=1 core-run
+
+core-run: runtime-prepare
+	$(CXX) -std=c++17 -O1 -I ../firmware/panel checks/Reference.cpp -o build/reference
+ifdef WITH_NATIVE
+	$(CC) -std=c99 -Os -ffunction-sections -fdata-sections -I$(RT) -c runtime/native.c -o $(RT)/native.o
+endif
+	$(CXX) $(RTFLAGS) runtime/Replay.cpp $(RT)/Wamr.o $(if $(WITH_NATIVE),-DWITH_NATIVE $(RT)/native.o) \
+	  $(RTLINK) -o $(RT)/replay
+	CXX="$(CXX)" HORIZON_CAPTURE=1 bash runtime/replay.sh $(EXTRA)
+	$(MAKE) runtime-panel BACKEND=wasm
+ifdef WITH_NATIVE
+	$(MAKE) runtime-panel BACKEND=native
+	$(MAKE) runtime-panel BACKEND=paired
+endif
+
+core-p4-wasm core-p4-native core-p4-paired: core-verify
+	python3 -B runtime/catalog.py bind core
+	SCOPE=core bash runtime/p4.sh $(patsubst core-p4-%,%,$@)
+
+# Direct Linux x86-64 proof for the alternate-field timer only.
+.PHONY: core-x86
+core-x86:
+	$(BUILD) Horizon.BetterCompiled Horizon.Certificate LeanExe.Pipeline.FileBytes
+	mkdir -p build/checks build/x86
+	$(RUN) lean --run $(LX)/tools/Emit.lean Horizon.BetterCompiled Horizon.Better.compiled.module build/better.wasm
+	cmp dist/better.wasm build/better.wasm
+	$(RUN) lean -j1 -s 65536 -o build/checks/Better.olean checks/Better.lean
+	$(LAKE) -d $(LX)/x86 -R -K leanThreads=1 build DirectX86.Object DirectX86.ProgramCall \
+	  DirectX86.ObjectProgram DirectX86.PackedImage DirectX86.DepthLimit
+	CC="$(CC)" $(RUN) bash runtime/x86.sh
+
+# Check the ELF descriptor and linker's byte preservation across the full set.
+.PHONY: core-x86-layout
+core-x86-layout: core-verify
+	$(LAKE) -d $(LX)/x86 -R -K leanThreads=1 build DirectX86.ObjectFile
+	python3 -B runtime/catalog.py bind core
+	CC="$(CC)" $(RUN) bash runtime/x86.sh layout

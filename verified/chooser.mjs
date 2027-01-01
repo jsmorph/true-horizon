@@ -6,7 +6,7 @@ export function integer(n, lo = 0, hi = Number.MAX_SAFE_INTEGER) {
   return n;
 }
 
-export function openChooser(bytes) {
+export function openChooser(bytes, observe) {
   const mod = new WebAssembly.Module(bytes);
   const wasm = new WebAssembly.Instance(mod).exports;
 
@@ -16,7 +16,9 @@ export function openChooser(bytes) {
     const fn = wasm[name];
     if (typeof fn !== "function" || words.length !== fn.length ||
         name === "alloc" || name === "release") throw new TypeError(name);
-    const out = fn(...words.map(w => BigInt(integer(w))));
+    const input = words.map(w => BigInt(integer(w)));
+    const out = fn(...input);
+    observe?.(name, input, out);
     const number = x => integer(Number(BigInt.asUintN(64, x)));
     return Array.isArray(out) ? out.map(number) : number(out);
   }

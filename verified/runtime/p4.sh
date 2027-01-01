@@ -2,8 +2,10 @@
 # Cross-build only. Never open a device or upload a sketch.
 set -euo pipefail
 backend=$1
-out="$PWD/build/runtime"
-python3 runtime/stage.py "$backend"
+scope=${SCOPE:-runtime}
+[[ $scope == core || $scope == runtime ]]
+out="$PWD/build/$scope"
+python3 -B runtime/stage.py "$backend"
 fw="$out/$backend/firmware"
 app="$out/$backend/p4"
 props="$out/$backend/p4.properties"
@@ -17,13 +19,13 @@ if [[ ${P4_INSTALLED:-0} == 1 ]]; then
 fi
 arduino-cli compile "${options[@]}" --show-properties "$fw/panel" >"$props"
 grep -q '^build.mcu=esp32p4$' "$props"
-if [[ $backend == wasm ]]; then
+if [[ $backend != native ]]; then
   bash runtime/wasm.sh "$props"
   cp "$out"/{wasm_export,lib_export}.h "$fw/panel/"
   grep -q '^build.extra_libs=$' "$props"
   options+=(--build-property "build.extra_libs=\"$out/libwamr-p4.a\"")
 fi
 arduino-cli compile "${options[@]}" --jobs "${P4_JOBS:-2}" --build-path "$app" "$fw/panel"
-if [[ $backend == wasm ]]; then
-  python3 runtime/embed.py "$app/panel.ino.bin"
+if [[ $backend != native ]]; then
+  python3 -B runtime/catalog.py check "$scope" "$app/panel.ino.bin"
 fi

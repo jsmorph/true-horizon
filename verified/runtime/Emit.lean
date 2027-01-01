@@ -1,13 +1,16 @@
 import LeanExe.Encoding.Decode
 import LeanExe.Native.CText
 
--- The caller compares these input bytes with the kernel-checked file first.
-def main (args : List String) : IO Unit := do
-  let [input, output] := args | throw (IO.userError "Expected input.wasm output.c")
-  let .ok m := Wasm.Encoding.decode (← IO.FS.readBinFile input)
-    | throw (IO.userError "Invalid chooser")
-  let some t := LeanExe.Native.translate 1 m
-    | throw (IO.userError "Chooser translation failed")
-  match t.text with
-  | .ok source => IO.FS.writeFile output source
-  | .error e => throw (IO.userError e)
+-- Each pair names a checked Wasm file and its disposable translation.
+def main : List String → IO Unit
+  | [] => pure ()
+  | [_] => throw (IO.userError "Expected pairs of input.wasm output.inc")
+  | input :: output :: rest => do
+    let .ok m := Wasm.Encoding.decode (← IO.FS.readBinFile input)
+      | throw (IO.userError s!"Invalid module {input}")
+    let some t := LeanExe.Native.translate 1 m
+      | throw (IO.userError s!"Translation failed for {input}")
+    match t.text with
+    | .ok source => IO.FS.writeFile output source
+    | .error e => throw (IO.userError e)
+    main rest

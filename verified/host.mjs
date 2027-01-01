@@ -1,8 +1,8 @@
 // Additional adapters for the full module. The chooser uses the same ABI.
 import {integer, openChooser} from "./chooser.mjs";
 
-export function openCore(bytes) {
-  const {call,choose} = openChooser(bytes);
+export function openCore(bytes, observe) {
+  const {call,choose} = openChooser(bytes, observe);
   // Whole-foot rows ordered by pressure altitude. Negative altitudes use
   // a common bias in the adapter. Null marks an unavailable reading.
   function lookup(rows, altitude, landing) {
