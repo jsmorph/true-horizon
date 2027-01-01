@@ -229,3 +229,44 @@ void decisionCases() {
   }
   std::fprintf(stderr,"Stock/staged fallback event differences on 120 synthetic frames: %u\n",diffs);
 }
+
+// Exercise the compiled rank and chooser packet interfaces with deliberately
+// different identifiers, slots, scores and incumbent/challenger positions.
+void electionCases() {
+  for (U n : {0,1,2,12}) for (U scenario = 0;scenario < 6;++scenario)
+    for (U dt : {2999,3000,3001}) {
+      U w[36] = {}, keys[12] = {};
+      const U since = scenario == 5 ? 100u : 0xfffffff0u;
+      w[0] = n;
+      w[1] = n > 1 && scenario >= 2 ? 1 : 0;
+      w[2] = scenario >= 3 ? n : 0;
+      w[3] = since;
+      w[4] = since+dt;
+      for (U j=0;j<=12;++j) w[18+j] = 65535;
+      for (U j=1;j<=n;++j) {
+        if (!scenario || (scenario >= 2 && j != 1 && j != n)) continue;
+        const U code = scenario == 1 ? 1800000000u :
+          j == n ? 2400000000u : scenario == 4 ? 1999999999u : 2000000124u;
+        U r[6] = {code,scenario==1 ? 0u : j%3,scenario==1 ? 0u : j%4,U(j == w[1])};
+        horizon_rank(r);
+        assert(r[4] == (code-1800000000u)/125);
+        std::printf("rank");
+        for (U a : r) std::printf(" %u",a);
+        std::puts("");
+        w[5+j] = r[4];
+        keys[j-1] = r[5];
+        w[18+j] = j == 1 ? 0 : 65534-j;
+      }
+      horizon_choose(w,n ? keys : nullptr);
+      const U best = !scenario || !n ? 0 : scenario == 1 ? 1 : n;
+      const bool held = n > 1 && (scenario == 2 ||
+        ((scenario == 3 || scenario == 5) && dt < 3000));
+      assert(w[31] == best && w[32] == (held ? 1 : best));
+      assert(w[33] == (held ? (scenario == 2 ? 2u : 1u) : 0u));
+      assert(w[34] == (held ? 0u : w[18+best]) && w[35] == w[18+best]);
+      std::printf("choose");
+      for (U a : w) std::printf(" %u",a);
+      for (U j=0;j<n;++j) std::printf(" %u",keys[j]);
+      std::puts("");
+    }
+}

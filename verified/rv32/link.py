@@ -31,7 +31,7 @@ def image(collect=None, controllers=None):
     sizes = {}
     wanted = ["glide_"+n for n in leaves] if glide else []
     if glide:
-        wanted += ["horizon_notify", "horizon_flight", "horizon_grid", "horizon_ray", "horizon_field"]
+        wanted += ["horizon_notify", "horizon_flight", "horizon_grid", "horizon_ray", "horizon_field", "horizon_rank", "horizon_choose"]
     for _, kind, _, _, off, size, link, _, _, stride in sections:
         if kind != 2:
             continue

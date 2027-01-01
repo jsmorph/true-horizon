@@ -12,9 +12,11 @@ def Separate (c : Context) : W → List W → Prop
   | a, _::xs =>
     (∀ k : W, k < 4 → ∀ i, i < c.size → ¬ a+k-c.slot i < 4) ∧ Separate c (a+4) xs
 
-structure Samples (c : Context) (xs : List W) : Prop where
+structure Stable (c : Context) (xs : List W) : Prop where
   array : Stream.ArrayAt c.p c.entry.mem (regs c.entry 11) xs
   apart : Separate c (regs c.entry 11) xs
+
+structure Samples (c : Context) (xs : List W) : Prop extends Stable c xs where
   stop : 0 < (c.input 4).toNat
   stride : 0 < (c.input 3).toNat
   rate : 0 < (c.input 1).toNat
@@ -50,23 +52,25 @@ theorem Memory.stable {s : State} (h : Memory c m s) {a : W}
     rw [z,w 1 (by decide),w 2 (by decide),w 3 (by decide)]
     exact eq
 
-def Scanned (ray : Bool) (args : List W) (xs : List W) (y : Pair) :=
-  ∃ x, ReadCall (if ray then pc_rayScan else pc_fieldScan)
-    (if ray then app_rayScan else app_fieldScan) (Stream.scan ray) x xs y ∧
+def ReadArgs (target : W) (bytes : List UInt8) (loop : Stream.Loop)
+    (args : List W) (xs : List W) (y : Pair) :=
+  ∃ x, ReadCall target bytes loop x xs y ∧
     [x 10,x 11,x 12,x 13,x 14,x 15,x 16] = args
 
+def Scanned (ray : Bool) :=
+  ReadArgs (if ray then pc_rayScan else pc_fieldScan)
+    (if ray then app_rayScan else app_fieldScan) (Stream.scan ray)
+
 theorem At.loop (h : At c pc n r m) (a : Site) (good : a.good = true) (e : pc = a.pc)
-    (atPC : c.code a.pc = (Dwell.unpack a.app).head?) {bytes rule} (ray : Bool)
-    (target : a.target = if ray then pc_rayScan else pc_fieldScan)
-    (file : bytes = if ray then app_rayScan else app_fieldScan)
-    (proof : Stream.Checked a.target bytes (Stream.scan ray) rule)
+    (atPC : c.code a.pc = (Dwell.unpack a.app).head?) {bytes rule loop}
+    (proof : Stream.Checked a.target bytes loop rule)
     (inc : Includes (fetch a.target bytes) c.code)
-    (samples : Samples c xs) (ptr : r 17 = some (regs c.entry 11))
+    (samples : Stable c xs) (ptr : r 17 = some (regs c.entry 11))
     (cnt : W) (arg : r 16 = some cnt) (length : cnt.toNat = xs.length)
     (args : List W) (given : ∀ t, Fits (put r 1 (a.pc+4)) t →
       [regs t 10,regs t 11,regs t 12,regs t 13,regs t 14,regs t 15,regs t 16] = args) :
-    ∃ y, Scanned ray args xs y ∧
-      At c (a.pc+4) (n+(Stream.steps (Stream.scan ray) xs.length+1))
+    ∃ y, ReadArgs a.target bytes loop args xs y ∧
+      At c (a.pc+4) (n+(Stream.steps loop xs.length+1))
         (after (put r 1 (a.pc+4)) y) m := by
   obtain ⟨s,ran,pos,f,z⟩ := h
   obtain ⟨st,addr,ra,_⟩ := transfer good c.p c.σ c.code s (pos.trans e) atPC
@@ -77,12 +81,11 @@ theorem At.loop (h : At c pc n r m) (a : Site) (good : a.good = true) (e : pc = 
     rw [u 17 (by decide) _ ptr]
     exact z.stable samples.array samples.apart
   obtain ⟨t,leaf,ret,keep,_⟩ := proof.2 c.p c.σ c.code (entered a s) xs inc rfl addr size input
-  have whole : run c.p c.σ c.code (Stream.steps (Stream.scan ray) xs.length+1) s = some t := by
+  have whole : run c.p c.σ c.code (Stream.steps loop xs.length+1) s = some t := by
     rw [run,st]; exact leaf
   refine ⟨(regs t 10,regs t 11),⟨regs (entered a s),?_,given _ u⟩,t,Stream.combine ran whole,
     ret.trans ra,?_,?_⟩
-  · rw [←target,←file]
-    exact ⟨c.p,c.σ,c.code,_,t,inc,rfl,addr,rfl,size,input,leaf,rfl⟩
+  · exact ⟨c.p,c.σ,c.code,_,t,inc,rfl,addr,rfl,size,input,leaf,rfl⟩
   · intro j hj v hv
     simp only [after] at hv
     split at hv

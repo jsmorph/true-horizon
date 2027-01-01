@@ -33,6 +33,16 @@ def locate(app, targets):
                         index = sections[link][4]+name
                         caller = data[index:data.index(0, index)].decode()
                         found[pc] = (targets[target], caller, insn)
+                # A long direct call uses x1 as both temporary and link register.
+                if insn & 4095 == 0x097 and pc+8 <= addr+n:
+                    second = unpack_from("<I", data, pos+pc-base+4)[0]
+                    if second & 0xfffff == 0x080e7:
+                        low = (second >> 20) - ((second >> 31) << 12)
+                        target = (pc+(insn & 0xfffff000)+low) & 0xfffffffe
+                        if target in targets:
+                            index = sections[link][4]+name
+                            caller = data[index:data.index(0, index)].decode()
+                            found[pc] = (targets[target], caller, insn | second << 32)
                 pc += 4 if insn & 3 == 3 else 2
     missing = set(targets.values()) - {item[0] for item in found.values()}
     if missing:
@@ -49,6 +59,11 @@ def generate(app, blocks, entry):
              "set_option maxHeartbeats 6000000"]
     for pc, (name, _, insn) in sites.items():
         target = "Dwell.functionPC" if name == "dispatch" else "pc_"+name
+        if insn >> 32:
+            lines.append(f"""
+def site_{pc} : LongSite := ⟨{pc},{target},glideApp% {pc} 8,glideElf% {pc} 8, {insn >> 12 & 1048575}, {insn >> 52}⟩
+theorem site_{pc}_good : site_{pc}.good = true := by decide +kernel""")
+            continue
         lines.append(f"""
 def site_{pc} : Site := ⟨{pc},{target},glideApp% {pc} 4,glideElf% {pc} 4, {insn >> 31}, {insn >> 21 & 1023}, {insn >> 20 & 1}, {insn >> 12 & 255}⟩
 theorem site_{pc}_good : site_{pc}.good = true := by decide +kernel""")

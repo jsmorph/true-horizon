@@ -103,6 +103,23 @@ extern "C" GLIDE_CALC void horizon_ray(U* w, const U* data) {
   const Pair y = glide_rayScan(w[0],w[1],w[2],w[3],0,0,n,data);
   w[5] = U(y);
 }
+extern "C" GLIDE_CALC void horizon_rank(U* w) {
+  const U value = U(glide_levels(w[0],0));
+  w[4] = value;
+  w[5] = glide_priority(value,w[1],w[2],w[3],1);
+}
+
+extern "C" GLIDE_CALC void horizon_choose(U* w, const U* keys) {
+  const U winner = U(glide_bestScan(0,0,0,0,0,0,w[0],keys));
+  const Pair vote = glide_settleChoice(winner,w[1],w[5+winner],w[5+w[1]],w[2],w[3],w[4]);
+  const U selected = w[18+U(vote)];
+  const U challenger = w[18+winner];
+  w[31] = winner;
+  w[32] = U(vote);
+  w[33] = U(vote >> 32);
+  w[34] = selected;
+  w[35] = challenger;
+}
 #undef GLIDE_CALC
 
 template <class Ask>

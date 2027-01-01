@@ -19,6 +19,8 @@ CONFIG = {
     "flight": ("FlightRun", "FlightSpec", ".Aircraft", 15, 8, 10,
                dict(nearest=2, project=4, resolve=2, forward=2, wind=6,
                     quant=3, costs=4, start=3, permit=2)),
+    "rank": ("RankRun", "ChoiceSpec", ".Rank", 6, 4, 10, dict(levels=2,priority=5)),
+    "choose": ("ChooseRun", "ChoiceSpec", ".Choose", 36, 4, 10, dict(bestScan=7,settleChoice=7)),
     "grid": ("GridRun", "TerrainSpec", ".Grid", 18, 4, 10, dict(quant=3,cell=5,vertex=4)),
     "field": ("FieldRun", "TerrainSpec", ".Field", 9, 4, 10, dict(point=7,plan=3,fieldScan=7)),
     "ray": ("RayRun", "TerrainSpec", ".Ray", 6, 4, 10, dict(plan=3,rayScan=7)),
@@ -29,7 +31,8 @@ def prove(symbol, controllers, sites, output):
     _, spec, suffix, size, frame, base_reg, arities = CONFIG[symbol]
     namespace = "GlideRV.Bridge"+suffix
     returns = symbol != "notify"
-    array = symbol in ("field", "ray")
+    array = symbol in ("field", "ray", "choose")
+    data_type = "Keys" if symbol == "choose" else "Samples"
     alloc = 4*frame
     displacement = 2**32-alloc
     base, data = controllers[symbol]
@@ -85,10 +88,12 @@ structure Installed (code : Code) : Prop where
             calls.append(call)
             if name.endswith("Scan"):
                 mode = str(name == "rayScan").lower()
-                costs.append(f"Stream.steps (Stream.scan {mode}) length")
+                loop = "GlideRV.bestScan" if name == "bestScan" else f"(Stream.scan {mode})"
+                costs.append(f"Stream.steps {loop} length")
+                count = "samples.count" if name == "bestScan" else f"(samples.count {calls[-2]})"
                 invoke = f"""{prev}.loop {common}
-    {mode} rfl rfl {name}_file.2.2 inc.{name} samples rfl {args[-1]} rfl
-    (samples.count {calls[-2]})"""
+    {name}_file.2.2 inc.{name} samples.toStable rfl {args[-1]} rfl
+    {count}"""
             else:
                 costs.append("GlideRV."+name+".length+1")
                 invoke = f"{prev}.call {common} {name}_file.2.2 inc.{name}"
@@ -104,12 +109,25 @@ structure Installed (code : Code) : Prop where
             if op == 35:
                 k = k // 32 * 32 + d
             assert mode == 2 and k % 4 == 0
-            assert a == 2 or registers[a] == f"(regs s {base_reg})"
+            indexed = a != 2 and registers[a] != f"(regs s {base_reg})"
+            assert not indexed or (op == 3 and symbol == "choose")
             index = k//4 + (size if a == 2 else 0)
             if op == 3:
                 inst = f".lw (reg {d}) (reg {a}) (field 4096 {k})"
                 expr = f"read layout {d} {a} {k} {index} {registers[a]} {found} (by exact of_decide_eq_true rfl) rfl rfl"
-                registers[d] = slots[index]
+                if indexed:
+                    indices = {slots[1]: "samples.incumbent", "y0.1": "(bestBound call0 samples.size)",
+                               "y1.1": "(voteBound call1 (bestBound call0 samples.size) samples.incumbent)"}
+                    idx, bound = next((i, h) for i, h in indices.items()
+                                      if registers[a] == f"((regs s 10) + ({i} <<< 2))")
+                    expr = f"""indexed layout {d} {a} {k} {idx} {found} (by exact of_decide_eq_true rfl)
+    rfl (Nat.le_trans {bound} samples.size) (by
+      intro j hj
+      simp only [save]
+      repeat' first | rfl | split <;> try omega)"""
+                    registers[d] = f"((context p σ code s).input ({index}+{idx}.toNat))"
+                else:
+                    registers[d] = slots[index]
             else:
                 inst = f".sw (reg {b}) (reg {a}) (field 128 {k//32}) (reg {k})"
                 expr = f"write layout {a} {b} {k} {index} {registers[a]} {registers[b]} {found} (by exact of_decide_eq_true rfl) rfl rfl rfl"
@@ -172,7 +190,7 @@ def steps{" (length : Nat)" if array else ""} : Nat := {j+1}+{'+'.join(costs)}
 
 theorem {symbol}_image (p : Platform) (σ : Nat → W) (code : Code) (s : State)
     (inc : Installed code) (entry : s.pc = address){" (aligned : Address s)" if returns else ""}
-    (layout : Layout (context p σ code s)){" (xs : List W) (samples : Samples (context p σ code s) xs)" if array else ""} :
+    (layout : Layout (context p σ code s)){(" (xs : List W) (samples : "+data_type+" (context p σ code s) xs)") if array else ""} :
     ∃ (a : Record (context p σ code s).input{" xs" if array else ""}) (t : State),
       {"Returned" if returns else "Reached"} (context p σ code s) {"(steps xs.length)" if array else "steps"} a t := by""")
     lines.extend(proof)

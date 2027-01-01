@@ -40,6 +40,34 @@ example : bad_{name} = glideElf% {addr} {len(code)} ∧
     run(["lean", "-j2", "-s", "65536", "Changed.lean"], cwd=tmp, check=True)
     print("All matching ELF/app mutations fail both encoding and instruction checks")
 
+# Retarget the signed JALR displacement by four in a long call, keeping
+# both files equal and even updating the candidate decoded immediate.
+targets = {a: name for name, (a, _) in blocks.items()}
+targets[layout[1]-52] = "dispatch"
+sites = run_path("rv32/glide/calls.py")["locate"](app, targets)
+for pc, (name, _, pair) in sites.items():
+    if pair >> 32 and name != "dispatch":
+        with TemporaryDirectory(dir="build/rv32") as tmp:
+            out = Path(tmp) / app
+            out.mkdir(parents=True)
+            original = pair.to_bytes(8, "little")
+            changed = pair ^ (4 << 52)
+            for ext in ("elf", "bin"):
+                path = app / ("panel.ino." + ext)
+                buf = path.read_bytes()
+                link["require"](buf.count(original) == 1, "ambiguous long call")
+                (out / path.name).write_bytes(buf.replace(original, changed.to_bytes(8, "little")))
+            (Path(tmp) / "Long.lean").write_text(f"""import rv32.glide.Calls
+open GlideRV
+def changed : LongSite := ⟨{pc},pc_{name},glideApp% {pc} 8,glideElf% {pc} 8,
+  {changed >> 12 & 1048575},{changed >> 52}⟩
+example : changed.app = changed.elf ∧ changed.app ≠ site_{pc}.app ∧
+  changed.good = false := by decide +kernel
+""")
+            run(["lean", "-j2", "-s", "65536", "Long.lean"], cwd=tmp, check=True)
+            print("Lean rejected the retargeted AUIPC/JALR pair in both images")
+            break
+
 # Change the actual load of Watch.margin to a valid load of Watch.now.
 # Regenerate the proposed script as well, so matching ELF and app, a legal
 # instruction and a consistent decoder cannot hide a wrong data dependency.
@@ -51,7 +79,11 @@ for symbol, op, mutant, expected in (
         # elevation and pass the reserve instead of the radial stride.
         ("grid", 0x00300693, 0x00200693, "call6"),
         ("field", 0x01452603, 0x01852603, "call0"),
-        ("ray", 0x00c42683, 0x00842683, "call1")):
+        ("ray", 0x00c42683, 0x00842683, "call1"),
+        # Read length as incumbent credit, then read the incumbent's
+        # score instead of the challenger's in the settlement call.
+        ("rank", 0x00c42683, 0x00842683, "call1"),
+        ("choose", 0x0144a603, 0x0147a603, "call1")):
     with TemporaryDirectory(dir="build/rv32") as tmp:
         out = Path(tmp) / app
         out.mkdir(parents=True)

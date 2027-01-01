@@ -3,7 +3,7 @@
 **Claim.** For the [recorded application](evidence.json), 29 linked RV32
 routines implement the stated discrete equations and transitions.
 The [wind and energy controller](PERFORMANCE.md) runs from binary32 words
-through return. The [terrain controllers](TERRAIN.md) prove the linked grid, ray and field computations through return. The [alert controller](CONTROLLER.md) has a single execution proof from
+through return. The [terrain controllers](TERRAIN.md) prove the linked grid, ray and field computations through return. The [ranking and chooser proofs](SELECTION.md) include the indexed reads of airport IDs. The [alert controller](CONTROLLER.md) has a single execution proof from
 the prepared watch packet through the dispatch decision and history
 update. The upstream [field-to-packet composition](Panel.lean) still
 requires the stated calls and data connections. The experimental build
@@ -17,7 +17,7 @@ count, and the individual direct calls. A new link needs a fresh check.
 
 | Review question | Evidence and limit |
 | --- | --- |
-| Which instructions execute? | [File proofs](Files.lean) and [array proofs](LoopFile.lean) establish byte identity, decoding, termination, register results and preservation for every admissible entry. [Call sites](Sites.lean) prove the direct JAL targets, return addresses and argument preservation. They do not prove reachability from boot. |
+| Which instructions execute? | [File proofs](Files.lean) and [array proofs](LoopFile.lean) establish byte identity, decoding, termination, register results and preservation for every admissible entry. [Call sites](Sites.lean) prove the direct JAL and AUIPC/JALR targets, return addresses and argument preservation. They do not prove reachability from boot. |
 | Which numbers are guaranteed? | [Conversion](Accuracy.lean), [wind components](Physical.lean) and [loss](Flight.lean) give exact integer equations and conditional rational rounding bounds. The physical input and atmospheric models are outside those bounds. |
 | What is clear? | [Coverage](Coverage.lean) establishes the sampled-route criterion and missing-data behavior. [Envelope](Envelope.lean) gives sufficient conditions for an intervening interval. No runtime certificate supplies those conditions for real terrain. |
 | Which decision is made? | [Selection](Selection.lean), [watch](Watch.lean) and [dispatch](Dispatch.lean) cover the observed calls through the selected branch. [The compiled controller proof](Through.lean) starts with the packet. Earlier C++ scheduling and physical outputs remain outside this claim. |
@@ -26,9 +26,9 @@ count, and the individual direct calls. A new link needs a fresh check.
 
 | Evidence | Checked result |
 | --- | --- |
-| Linked code | 29 native routines, the flight, grid, ray and field controllers and the alert controller through dispatcher branch selection. All 70 identified direct calls are checked in both images. |
-| Proof dependencies | [64 composition and supporting theorems](Audit.lean), the individual file proofs and the dispatcher use only the allowed Lean foundations. |
-| Synthetic replay | 12,698 isolated calls, 280 terrain packets, 108 complete flight packets, 231 connected controller frames and 103 separate dispatcher frames. [The host harness](Compare.cpp) exercises the staged headers. |
+| Linked code | 29 native routines, the flight, grid, ray, field, rank and chooser controllers and the alert controller through dispatcher branch selection. All 74 identified direct calls are checked in both images. |
+| Proof dependencies | [70 composition and supporting theorems](Audit.lean), the individual file proofs and the dispatcher use only the allowed Lean foundations. |
+| Synthetic replay | 13,055 isolated calls, 177 selection packets, 280 terrain packets, 108 complete flight packets, 231 connected controller frames and 103 separate dispatcher frames. [The host harness](Compare.cpp) exercises the staged headers. |
 | Desktop regression | The repository desktop suite covers the baseline firmware. The staged P4 tests above supply separate evidence for the experimental path. |
 
 ## Calculation requirements
@@ -121,7 +121,7 @@ because the units, trend clipping and rounding are different.
   outside the combined judged-update theorem. A missing worker buffer
   yields zero radial reach or an unjudged route.
 - The [P4 specialization](model.py) of pinned LeanExe permits 32 integer
-  registers and halfword jump targets. Trust remains in the machine model,
+  registers, halfword jump targets and AUIPC. Trust remains in the machine model,
   kernel, file ingestion, loader, entry mapping, platform memory and actual
   processor. There has been no hardware timing or flight test. The array
   scan reads its entire planned range even after a blocker. Cache traffic,

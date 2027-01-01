@@ -102,6 +102,7 @@ does not infer what happened between readings.
   filtered margin by at least 500 ft. [Dispatch](Dispatch.lean) reaches
   the specified event branch and updates the notice history. A separate
   theorem covers a judged update with no alternate.
+- The [ranking and chooser callers](SELECTION.md) derive the settled slot and both identifier loads from the scan, table and clock words.
 - The [terrain callers](TERRAIN.md) derive the planner, arrival and scan calls from the entry packet and array. The panel still supplies the sampled heights.
 - The [linked controller](CONTROLLER.md) derives the watch and handoff from memory.
   The upstream trace requires the calls and connections in [Profile and Judged](Panel.lean).

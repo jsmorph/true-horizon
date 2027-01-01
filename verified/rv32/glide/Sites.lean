@@ -66,4 +66,56 @@ theorem loop_return_image {a bytes loop rule} (site : Site.good a = true)
   obtain ⟨jump,addr,ra,_⟩ := transfer site p σ code s pc atPC
   obtain ⟨t,ran,ret,rest⟩ := v.2 p σ code (entered a s) xs incl rfl addr count arr
   exact ⟨t,by rw [run,jump];exact ran,ret.trans ra,rest⟩
+
+-- Long direct calls introduced by the linker when JAL is out of range.
+structure LongSite where
+  pc : W
+  target : W
+  app : List UInt8
+  elf : List UInt8
+  high : Fin 1048576
+  low : Fin 4096
+
+def LongSite.base (a : LongSite) := a.pc + UInt32.ofNat (a.high.val * 4096)
+def LongSite.good (a : LongSite) : Bool :=
+  a.pc%2 == 0 && a.target%2 == 0 && (a.pc+8)%2 == 0 &&
+  ((a.pc+8) &&& 0xfffffffe) == a.pc+8 && a.app == a.elf && a.app.length == 8 &&
+  decide ((Dwell.unpack a.app).head?.bind decode = some (.auipc 1 a.high)) &&
+  decide ((Dwell.unpack a.app)[1]?.bind decode = some (.jalr 1 1 a.low)) &&
+  ((a.base + sext 12 a.low.val) &&& 0xfffffffe) == a.target
+
+def LongSite.middle (a : LongSite) (s : State) := {s.setX 1 a.base with pc := a.pc+4}
+def LongSite.enter (a : LongSite) (s : State) := {(a.middle s).setX 1 (a.pc+8) with pc := a.target}
+
+theorem longTransfer {a : LongSite} (h : a.good = true) (p : Platform) (σ : Nat → W)
+    (code : Code) (s : State) (pc : s.pc = a.pc)
+    (upper : code a.pc = (Dwell.unpack a.app).head?)
+    (lower : code (a.pc+4) = (Dwell.unpack a.app)[1]?) :
+    run p σ code 2 s = some (a.enter s) ∧ Address (a.enter s) ∧
+    (a.enter s).x 1 = a.pc+8 ∧ (a.enter s).mem = s.mem ∧
+    (a.enter s).trace = s.trace ∧ (a.enter s).reads = s.reads ∧
+    ∀ i : Fin 32, i ≠ 1 → (a.enter s).x i = s.x i := by
+  simp only [LongSite.good,Bool.and_eq_true,beq_iff_eq] at h
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨_,target⟩,even⟩,mask⟩,_⟩,_⟩,up⟩,lo⟩,dst⟩ := h
+  have u : (code s.pc).bind decode = some (.auipc 1 a.high) := by
+    rw [pc,upper];exact of_decide_eq_true up
+  have l : (code (a.middle s).pc).bind decode = some (.jalr 1 1 a.low) := by
+    change (code (a.pc+4)).bind decode = _
+    rw [lower];exact of_decide_eq_true lo
+  have first : step p σ code s = some (a.middle s) := by
+    rw [one u]
+    simp only [exec,pc,LongSite.middle,LongSite.base]
+  have second : step p σ code (a.middle s) = some (a.enter s) := by
+    rw [one l]
+    have plus : (a.middle s).pc+4 = a.pc+8 := UInt32.add_assoc a.pc 4 4
+    simp only [exec,show (a.middle s).x 1 = a.base from rfl,plus,dst,jump,target,
+      ↓reduceIte,LongSite.enter]
+  refine ⟨by rw [run,first,Option.bind_some,run,second];rfl,⟨mask,even⟩,rfl,rfl,rfl,rfl,?_⟩
+  intro i ne
+  have eq : i.val ≠ 1 := fun h => ne (Fin.ext h)
+  simp only [LongSite.enter,LongSite.middle,State.setX,State.x]
+  split
+  · rfl
+  · simp [show i.val - 1 ≠ 0 by omega]
+
 end GlideRV

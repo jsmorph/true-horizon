@@ -1,3 +1,4 @@
+import rv32.glide.Ballot
 import rv32.glide.Survey
 import rv32.glide.Performance
 import rv32.glide.Through
@@ -11,6 +12,8 @@ def word (s : String) : IO W := do
 def ranges : List (W × Array W) :=
   (Dwell.functionPC,(Dwell.unpack Dwell.appBytes).toArray) ::
   (Bridge.Aircraft.address,(Dwell.unpack Bridge.Aircraft.image).toArray) ::
+  (Bridge.Rank.address,(Dwell.unpack Bridge.Rank.image).toArray) ::
+  (Bridge.Choose.address,(Dwell.unpack Bridge.Choose.image).toArray) ::
   (Bridge.Grid.address,(Dwell.unpack Bridge.Grid.image).toArray) ::
   (Bridge.Field.address,(Dwell.unpack Bridge.Field.image).toArray) ::
   (Bridge.Ray.address,(Dwell.unpack Bridge.Ray.image).toArray) ::
@@ -25,10 +28,14 @@ def packetRun (name : String) (row : List String) (index : Nat) : IO String := d
   let xs := (← row.mapM word).toArray
   let (addr,inputs,size,stack,fuel) := match name with
     | "flight" => (Bridge.Aircraft.address,11,15,32,Bridge.Aircraft.steps)
+    | "rank" => (Bridge.Rank.address,4,6,16,Bridge.Rank.steps)
+    | "choose" => (Bridge.Choose.address,31,36,16,Bridge.Choose.steps (xs.size-36))
     | "grid" => (Bridge.Grid.address,5,18,16,Bridge.Grid.steps)
     | "field" => (Bridge.Field.address,7,9,16,Bridge.Field.steps (xs.size-9))
     | _ => (Bridge.Ray.address,5,6,16,Bridge.Ray.steps (xs.size-6))
-  unless xs.size ≥ size && (size ≤ 9 || xs.size == size) do throw (IO.userError "bad packet")
+  unless xs.size ≥ size && (["ray","field","choose"].contains name || xs.size == size) do throw (IO.userError "bad packet")
+  if name == "choose" && (xs[0]!.toNat != xs.size-36 || xs.size > 48 || xs[1]! > xs[0]!) then
+    throw (IO.userError "bad choice table")
   let base : W := if xs.size == size then 0 else 0x9000
   let bytes := 4*(xs.size-size)
   let packet : W := 0x4000
@@ -108,7 +115,7 @@ def notify (row : List String) (index : Nat) : IO String := do
 def replay (line : String) (index : Nat) : IO String := do
   let name :: a :: b :: args := line.trimAscii.toString.splitOn " "
     | throw (IO.userError s!"malformed row {index}")
-  if ["flight","grid","field","ray"].contains name then return ← packetRun name (a::b::args) index
+  if ["flight","grid","field","ray","rank","choose"].contains name then return ← packetRun name (a::b::args) index
   if name == "notify" then return ← notify (a::b::args) index
   let some (_, addr, bytes) := images.find? (fun i => i.1 == name)
     | throw (IO.userError s!"no such leaf {name}")
@@ -159,7 +166,7 @@ def main : IO Unit := do
   unless flights > 0 do throw (IO.userError "missing flight replays")
   unless frames > 0 do throw (IO.userError "missing controller replays")
   let mut packets := 0
-  for kind in ["grid","field","ray"] do
+  for kind in ["grid","field","ray","rank","choose"] do
     let k := (names.filter (· == kind)).size
     unless k > 0 do throw (IO.userError s!"missing {kind} replays")
     packets := packets + k

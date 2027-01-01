@@ -98,26 +98,35 @@ def install(panel, replace, after):
   }
 """)
     block("    int top = -1, mine = -1;", "\n  }\n};\n\n// ---- While gliding", """    using namespace glideKernel;
-    U keys[fieldCapacity] = {}, raw[fieldCapacity+1] = {};
+    static_assert(fieldCapacity == 12);
+    U keys[fieldCapacity] = {}, w[36] = {};
+    for (int j = 0; j <= fieldCapacity; ++j) w[18+j] = noAirport;
     U mine = 0, prior = 0;
     if (r.fieldCount < 0 || r.fieldCount > fieldCapacity) return -1;
     for (int i = 0; i < r.fieldCount; ++i) {
       const auto& row = r.field[i];
       if (row.airport == noAirport || row.airport == except ||
           !(row.spare.ft > -90000 && row.spare.ft <= 200000)) continue;
-      raw[i+1] = level(row.spare.code,row.spare.ft);
+      U code = row.spare.code ? row.spare.code :
+        1800000000u + 125u*lo(bounds(row.spare.ft,16,1600000));
+      U rank[6] = {code,U(surfaceRank(row.airport)),U(lengthRank(row.airport)),U(row.airport == airport)};
+      horizon_rank(rank);
+      w[5+i+1] = rank[4];
+      keys[i] = rank[5];
+      w[18+i+1] = row.airport;
       if (row.airport == airport) mine = i+1;
       if (row.airport == rival) prior = i+1;
-      keys[i] = glide_priority(raw[i+1],surfaceRank(row.airport),lengthRank(row.airport),
-                               row.airport == airport,1);
     }
-    U best = lo(glide_bestScan(0,0,0,0,0,0,r.fieldCount,keys));
-    Pair action = glide_settleChoice(best,mine,raw[best],raw[mine],prior,rivalSince,now);
-    U pick = lo(action);
-    airport = pick ? r.field[pick-1].airport : noAirport;
-    rival = hi(action) ? r.field[best-1].airport : noAirport;
-    if (hi(action) == 2) rivalSince = now;
-    return int(pick)-1;""")
+    w[0] = r.fieldCount;
+    w[1] = mine;
+    w[2] = prior;
+    w[3] = rivalSince;
+    w[4] = now;
+    horizon_choose(w,keys);
+    airport = w[34];
+    rival = w[33] ? w[35] : noAirport;
+    if (w[33] == 2) rivalSince = now;
+    return int(w[32])-1;""")
     block("struct Watch {", "\n};\n\n// ---- Between the cores", """struct Watch {
   uint32_t now = 0, margin = 0, airport = noAirport, other = 0, seconds = 0;
   uint32_t at = 0, last = 0, smooth = 0, rate = 65536;

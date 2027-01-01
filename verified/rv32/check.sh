@@ -39,16 +39,17 @@ if [[ $backend == glide ]]; then
   check rv32/glide/Traces
   for name in Range Energy Radial Paths; do check "Horizon/$name"; done
   check rv32/glide/Reference
-  for name in Chain Route Accuracy Binary Flight Physical Coverage Selection Watch Dispatch Panel Envelope Sites Bridge ScanBridge TerrainSpec GridProof Ground NotifySpec FlightSpec Instrument Interpret; do
+  for name in Chain Route Accuracy Binary Flight Physical Coverage Selection Watch Dispatch Panel Envelope Sites Bridge ScanBridge TerrainSpec ChoiceSpec GridProof Ground NotifySpec FlightSpec Instrument Interpret; do
     check "rv32/glide/$name"
   done
   check rv32/glide/Calls "$out/rv32/glide/Calls.lean"
   check rv32/glide/Notify "$out/rv32/glide/Notify.lean"
   check rv32/glide/FlightRun "$out/rv32/glide/FlightRun.lean"
-  for name in GridRun RayRun FieldRun; do
+  for name in GridRun RayRun FieldRun RankRun ChooseRun; do
     check "rv32/glide/$name" "$out/rv32/glide/$name.lean"
   done
   check rv32/glide/Survey
+  check rv32/glide/Ballot
   check rv32/glide/Performance
   check rv32/glide/Delivery
   python3 -B rv32/glide/board.py

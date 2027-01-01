@@ -1,3 +1,4 @@
+import rv32.glide.Ballot
 import rv32.glide.Survey
 import rv32.glide.Performance
 import rv32.glide.Through
@@ -9,7 +10,7 @@ namespace GlideRV
 -- policy as the per-symbol proof, even when imported from another file.
 open Lean in
 run_cmd do
-  let names := [``transfer,``return_image,``loop_return_image,``ray_image,``minimum_image,
+  let names := [``transfer,``longTransfer,``return_image,``loop_return_image,``ray_image,``minimum_image,
     ``best_image,``planned_image,``field_image,``radial_image,``ray_reference,
     ``quant_image,``nearest_bound,``product_error,``flight_bound,``solve_image,``components_image,
     ``levels_image,``corner_image,``grid_image,``same_cell,``peak_image,``clearance_image,``gap_image,
@@ -23,13 +24,18 @@ run_cmd do
     ``Bridge.Aircraft.conversions,``Bridge.Aircraft.proposal,``Bridge.Aircraft.components,
     ``Bridge.Aircraft.performance,``Bridge.Aircraft.solution_image,
     ``Bridge.Grid.identical,``Bridge.Ray.identical,``Bridge.Field.identical,
-    ``Bridge.grid_image,``Bridge.reach_image,``Bridge.clearance_image]
+    ``Bridge.grid_image,``Bridge.reach_image,``Bridge.clearance_image,
+    ``Bridge.Rank.identical,``Bridge.Choose.identical,``Bridge.At.indexed,
+    ``Bridge.ranking_image,``Bridge.selection_image]
   for thm in names do
     for ax in ← collectAxioms thm do
       unless #[``propext,``Classical.choice,``Quot.sound].contains ax do
         throwError "Unexpected axiom {ax} in {thm}"
   logInfo m!"Checked dependencies of {names.length} glide theorems"
 
+#print axioms Bridge.ranking_image
+#print axioms Bridge.selection_image
+#print axioms longTransfer
 #print axioms Bridge.grid_image
 #print axioms Bridge.reach_image
 #print axioms Bridge.clearance_image

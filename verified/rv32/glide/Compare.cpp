@@ -287,6 +287,7 @@ int main() {
   packetCases();
   flightCases();
   decisionCases();
+  electionCases();
   boundaries();
   wasm.end();
 }
