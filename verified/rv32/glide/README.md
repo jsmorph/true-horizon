@@ -6,8 +6,14 @@ The [judged update proof](OBSERVATION.md) connects the [flight](PERFORMANCE.md),
 [terrain](TERRAIN.md), [selection](SELECTION.md) and [alert](CONTROLLER.md)
 controllers. It derives the internal calls and results from linked code.
 Host transfers between entries, supplied data and scheduling are explicit
-conditions. The experimental build
-has no demonstrated operational approval.
+conditions. The experimental build has no demonstrated operational approval.
+
+| Stage | Proved from executable instructions | External condition or evidence |
+| --- | --- | --- |
+| Flight and path | [Flight](PERFORMANCE.md) returns exact scaled components, wind, loss and usable height. [Path](Trip.lean) derives the scan inputs from the same memory. | Sensor values, trigonometry, angle and profile selection, pointer identity and byte stability. |
+| Error budget | [Route error](RouteError.lean) bounds the returned minimum over arrival and every known sample, even if the limiting row changes. | Same discrete model and sample locations. The supplied input quantization relations must hold. |
+| Terrain and reach | [Terrain](TERRAIN.md) proves grid addresses, radial cutoff, loop counts, gap behavior and clearance. [The tile theorem](TileChain.lean) follows four supplied reads to the peak and a reachable profile. | Projection, tile status and retrieval, array acquisition and intervening terrain. |
+| Selection and alert | [Judged observations](OBSERVATION.md) link the selected row to its own flight and samples, the shared watch words and dispatch. [Repeated decisions](Series.lean) preserve history and rule out a repeat Better branch for a recorded key. | Row admission, metadata, table assembly, watched score, clock validity and storage between calls. The claim ends before peripheral effects. |
 
 **Review guide.** The [component statements](CHAIN.md) give the scan,
 terrain, ranking, filter and timer requirements. The equations below cover
@@ -26,10 +32,22 @@ count, and the individual direct calls. A new link needs a fresh check.
 
 | Evidence | Checked result |
 | --- | --- |
-| Linked code | 29 native routines, the flight, grid, ray, field, rank and chooser controllers and the alert controller through dispatcher branch selection. All 75 identified direct calls are checked in both images. |
-| Proof dependencies | [79 composition and supporting theorems](Audit.lean), the individual file proofs and the dispatcher use only the allowed Lean foundations. |
-| Synthetic replay | 13,932 isolated calls, 225 selection packets, 328 terrain packets, 124 complete flight packets, 247 connected controller frames and 103 separate dispatcher frames. [The host harness](Compare.cpp) exercises the staged headers. |
+| Linked code | 29 native routines, the flight, grid, ray, field, rank and chooser controllers and the alert controller through dispatcher branch selection. All 76 identified direct calls are checked in both images. |
+| Proof dependencies | [93 composition and supporting theorems](Audit.lean), the individual file proofs and the dispatcher use only the allowed Lean foundations. |
+| Synthetic replay | 14,313 isolated calls, 225 selection packets, 361 terrain packets, 125 complete flight packets, 247 connected controller frames and 103 separate dispatcher frames. [The host harness](Compare.cpp) exercises the staged headers. |
 | Desktop regression | The repository desktop suite covers the baseline firmware. The staged P4 tests above supply separate evidence for the experimental path. |
+
+The replay includes 16 [joined updates](OBSERVATION.md) spanning clock wrap,
+a skipped row and a dwell deadline. All 27 deliberate transfer or output
+changes failed their designated checks. The recorded evidence includes
+hashes of the composition proofs and the two replay inputs.
+
+**Additional local checks.** The host harness produced byte-identical
+records at `-O2`, at `-O0 -fno-elide-constructors` and at `-O1` with
+AddressSanitizer and UndefinedBehaviorSanitizer. The WAMR library itself
+was uninstrumented. Process tracing prevented leak checking. The desktop
+suite used a writable file in the build directory for the heading test's
+`tmpfile` call. These checks concern the host environment only.
 
 ## Calculation requirements
 
@@ -97,7 +115,8 @@ dispatcher check rejects a 5,001 ms deadline.
 | Synthetic witness | Stock observation | Staged observation |
 | --- | --- | --- |
 | 4,000 ft over level terrain, 600 ft/NM, 1,000 ft reserve, 0.05 NM samples | Repeated float additions stop reach at 4.9500008 NM although the stock spare at exactly 5 NM is zero. | 5.000 NM with zero spare. |
-| Same case, missing sample at 2 NM, field at 4 NM | Substitution on the radial and omission on the field path give 4.9500008 NM and +600 ft. | Reach stops at 1.950 NM. The field is unjudged. This is a deliberate coverage policy change. |
+| Start 4,256 ft, loss 600 ft/NM, 5 NM, reserve 1,000 ft, elevation 256 + 1/32,768 ft | [Stock host test](Compare.cpp) rounds the subtraction to zero. Exact spare at this loss rate is −1/32,768 ft. | [Field proof](RouteError.lean) gives code 1,999,999,980, or −0.01 ft. The first binary32 step above 256 rounds up to 256.01 ft. |
+| Same 4,000 ft case, missing sample at 2 NM, field at 4 NM | Substitution on the radial and omission on the field path give 4.9500008 NM and +600 ft. | Reach stops at 1.950 NM. The field is unjudged. This is a deliberate coverage policy change. |
 | Previous sweep batch already partial | Short-circuiting skips the current cleanup call that restores the terrain flag. | One cleanup call. |
 | 2,600 ft ridge at 2 NM, field at 4 NM | Test of the staged model only. | The ridge limits the field margin to −100 ft at 2 NM. |
 | Otherwise equal fields, incumbent −1 ft, rival +1 ft | The 250 ft bonus lets the short field win. | Choose the reachable rival immediately. [Theorem](Selection.lean) covers every admitted ranking. |

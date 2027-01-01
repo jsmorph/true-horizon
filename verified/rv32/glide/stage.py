@@ -28,12 +28,12 @@ def install(panel, replace, after):
   }
   float lossPerNm(float bearing) const {
     auto p = path(bearing);
-    return p.rate ? float(p.rate) : INFINITY;
+    return p.rate() ? float(p.rate()) : INFINITY;
   }
   float startFt(float bearing) const {
-    return float(int32_t(path(bearing).start) - 6553600) / 100;
+    return float(int32_t(path(bearing).start()) - 6553600) / 100;
   }
-  float groundKt(float bearing) const { return path(bearing).speed / 10.f; }
+  float groundKt(float bearing) const { return path(bearing).speed() / 10.f; }
   float spareFt(float bearing, float nm, float fieldFt) const {
     return path(bearing).spare(nm, fieldFt);
   }

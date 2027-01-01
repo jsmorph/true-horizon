@@ -9,10 +9,16 @@ including a zero rate. A nonzero returned rate is equivalent to acceptance.
 
 | Output | Accepted result |
 | --- | --- |
-| 11 | Starting altitude in centifeet biased by 6,553,600, after both whole-foot debits |
-| 12 | Upward-rounded loss rate in ft/NM, from 1 to 50,000 |
-| 13 | Ground speed in tenths of a knot |
+| 11 | Ground speed in tenths of a knot |
+| 12 | Starting altitude in centifeet biased by 6,553,600, after both whole-foot debits |
+| 13 | Upward-rounded loss rate in ft/NM, from 1 to 50,000 |
 | 14 | Arrival reserve rounded up in feet |
+
+The [path object](Kernel.h) is noncopyable. Starting at byte 48, words
+12–14 also form the first three words of either scan packet. The
+[handoff proof](Trip.lean) uses the base address and preservation of
+those twelve bytes during acquisition. It derives the flight result and
+acceptance from the code and a positive rate at the scan entry.
 
 ## Inputs and conversion
 
@@ -58,7 +64,7 @@ the executed calls required by the accepted-path flight proof.
 
 [The build record](evidence.json) identifies the linked region and its
 proof. [Replay](Replay.lean) compares the complete packet, return address,
-stack and preserved registers on 124 synthetic cases. WAMR checks the
+stack and preserved registers on 125 synthetic cases. WAMR checks the
 shared operations. Additional tests cover ties, exponent limits, crosswind
 at the true speed and rejected paths. A [negative test](reject.py) changes
 the headwind shift from 16 to 15 in both images and rebuilds the proof.
@@ -66,5 +72,5 @@ the headwind shift from 16 to 15 in both images and rebuilds the proof.
 The claim requires the recorded code, ordinary mapped nonoverlapping
 packet and stack memory, a valid return address and uninterrupted execution
 in the [P4 model](model.py). It excludes preparation of the packet,
-terrain queries, use of the returned packet, timing and aircraft performance
+terrain queries, scheduling, timing and aircraft performance
 validation. This is experimental software.

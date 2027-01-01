@@ -9,7 +9,7 @@ restoration and the number of steps. No intermediate call trace is supplied.
 | Entry and theorem | Input | Result |
 | --- | --- | --- |
 | `horizon_grid` · `grid_image` | Integer origin and grid width, binary32 row and column offsets in [−65,536, 65,536) | Floor both signed offsets. Wrap the column modulo width. Reject a cell whose top row is outside [0, width/2) with marker 0xffffffff. Otherwise store all four tile rows, tile columns and offsets within 256 × 256 tiles, including crossings of the longitude seam. Ignore the triples on rejection. |
-| `horizon_ray` · `reach_image` | Start, loss rate, reserve, stride, exclusive end and an array of height codes | Store the distance obtained by folding the reference ray rule over the planned samples. A blocked or missing row ends the clear prefix. Later clear rows cannot reopen it. |
+| `horizon_ray` · `reach_image` | Start, loss rate, reserve, stride and a matching array of height codes | Derive the exclusive end from altitude and loss rate. Store the distance obtained by folding the reference ray rule over the planned samples. A blocked or missing row ends the clear prefix. Later clear rows cannot reopen it. |
 | `horizon_field` · `clearance_image` | Same route inputs plus destination distance and elevation | Store the lowest score and its location, including arrival. A score ≥2,000,000,000 is equivalent to nonnegative arrival margin and clearance at every planned sample. Any missing row forces the unjudged score zero. |
 
 **Preconditions.** The [memory layout](Bridge.lean) supplies mapped code, a valid
@@ -22,6 +22,13 @@ thousandths of a nautical mile. Distance times rate is at most 750,000,000
 for a field. The field end excludes the final 250 distance units, with a
 minimum end of one.
 
+For a radial, [Extent](TerrainSpec.lean) specifies the acquired grid.
+The compiled code recomputes the cutoff. For positive distance d in
+milli-NM, a sample lies inside it exactly when d < 80,000 and
+d × rate + 65,136,000 ≤ 10 × start. Thus the −400 ft floor is inclusive
+and 80 NM is exclusive. [path_reach](Trip.lean) connects this condition
+to flight output memory and the returned clear-prefix distance.
+
 The [input array](ScanBridge.lean) is readable and disjoint from the stack
 and packet. It has one height or gap code (20,000,001) for each positive
 multiple of the stride below the end whose product with rate is at most
@@ -31,16 +38,24 @@ to vary with length. The [clearance equation](Ground.lean) compares the
 arrival loss, destination height and tapered reserve with start height
 in units of 1/2,000 ft, then takes the minimum over the route.
 
+**From addresses to a returned peak.** [tile_image](TileChain.lean)
+starts at a grid entry. The host contract supplies a stable view of raw
+samples in 0–65,536, a gap on a rejected row, or a peak entry with the
+values read at the returned triples in order. The peak return is written
+to the array. Given a non-gap array element, the proof derives the two
+executions, an accepted cell, absence of the raw miss sentinel, and an
+upward-rounded code bounding each decoded corner. [reachable_tiles](TileChain.lean)
+derives this for every sample of a reachable profile with such a contract.
+
 **Where evidence stops.** The panel supplies projection and terrain data.
-The linked grid proof ends at addresses. The [peak proof](TileProof.lean)
-starts at four raw samples. Tile fetching, interpreting absent tiles as
+Tile fetching, interpreting absent tiles as
 water, mapping loading tiles to gaps and filling the array between calls
 are tested host behavior. The proofs establish neither the quality of those
 data nor clearance between samples. See the [interval assumptions](Envelope.lean).
 
 **Reproduction.** Run `make core-p4-glide` under `verified`. The
 [synthetic cases](TileTests.h) include seam, boundary, empty and missing
-data cases. [Replay](Replay.lean) compares 80 grid, 100 ray and 148 field
+data cases. [Replay](Replay.lean) compares 96 grid, 116 ray and 149 field
 packets with the linked instructions. [Negative checks](reject.py) regenerate
 proofs after changing a vertex index, distance load or stride load in both
 images. Each must fail at the affected handoff.

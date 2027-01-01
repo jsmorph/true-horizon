@@ -49,10 +49,39 @@ namespace Ray
 def context (p : Platform) (σ : Nat → W) (code : Code) (s : State) : Context :=
   ⟨p,σ,code,s,10,6,4⟩
 
+-- The acquired array extends to the altitude floor or 80 NM. The
+-- controller independently recomputes the cutoff before reading it.
+structure Extent (c : Context) (xs : List W) : Prop extends Samples c xs where
+  valid : (c.input 0).toNat ≤ 20000000
+  endAt : ∀ d : Nat, 0 < d → (d < (c.input 4).toNat ↔ d < 80000 ∧
+    d*(c.input 1).toNat + 65136000 ≤ 10*(c.input 0).toNat)
+
+theorem Extent.computed {c xs limit} (s : Extent c xs)
+    (cut : On pc_horizonEnd app_horizonEnd horizonEnd [c.input 0,c.input 1] limit) :
+    limit.1 = c.input 4 := by
+  obtain ⟨x,call,args⟩ := cut
+  simp at args
+  have spec := post horizonEnd_file.2.2 call
+  simp only [HorizonEndRule,args] at spec
+  obtain ⟨pos,h⟩ := spec s.valid s.rate
+  apply UInt32.toNat_inj.mp
+  have a := (h _ s.stop).trans (s.endAt _ s.stop).symm
+  have b := (h _ pos).trans (s.endAt _ pos).symm
+  omega
+
+theorem Extent.planned {c xs limit n} (s : Extent c xs)
+    (cut : On pc_horizonEnd app_horizonEnd horizonEnd [c.input 0,c.input 1] limit)
+    (p : On pc_plan app_plan plan [limit.1,c.input 3,c.input 1] n) :
+    n.1.toNat = xs.length := by
+  rw [s.computed cut] at p
+  exact s.count p
+
 structure Record (i : Regs) (xs : List W) where
+  limit : Pair
   count : Pair
   reach : Pair
-  planCall : On pc_plan app_plan plan [i 4,i 3,i 1] count
+  cut : On pc_horizonEnd app_horizonEnd horizonEnd [i 0,i 1] limit
+  planCall : On pc_plan app_plan plan [limit.1,i 3,i 1] count
   scanCall : Scanned true [i 0,i 1,i 2,i 3,0,0,count.1] xs reach
 
 def Returned (c : Context) (n : Nat) {xs} (r : Record c.input xs) :=

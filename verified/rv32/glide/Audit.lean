@@ -1,3 +1,5 @@
+import rv32.glide.Series
+import rv32.glide.TileChain
 import rv32.glide.RouteError
 import rv32.glide.Observation
 import rv32.glide.Ballot
@@ -29,7 +31,9 @@ run_cmd do
     ``Bridge.grid_image,``Bridge.reach_image,``Bridge.clearance_image,
     ``Bridge.Rank.identical,``Bridge.Choose.identical,``Bridge.At.indexed,
     ``Bridge.ranking_image,``Bridge.selection_image,
-    ``Bridge.all_errors,``Bridge.route_error,``Bridge.trip_image,``Bridge.admission_image,``Bridge.batch_image,``Bridge.picked_image,
+    ``Bridge.tile_image,``Bridge.reachable_tiles,``Bridge.elevation_boundary,``Bridge.all_errors,``Bridge.route_error,``Bridge.PathMemory.load,``Bridge.PathMemory.accepted,``Bridge.Ray.Extent.computed,
+    ``Bridge.Ray.Extent.planned,``Bridge.path_reach,``Bridge.trip_image,``Bridge.admission_image,``Bridge.batch_image,``Bridge.picked_image,
+    ``Bridge.interval_image,``Bridge.Retained.state,``Bridge.carry_image,``Bridge.fresh_image,``Bridge.series_image,``Bridge.cold_series,
     ``Bridge.Choose.gate_image,``Bridge.Shared.load,``Bridge.observation_image]
   for thm in names do
     for ax in ← collectAxioms thm do
@@ -37,6 +41,9 @@ run_cmd do
         throwError "Unexpected axiom {ax} in {thm}"
   logInfo m!"Checked dependencies of {names.length} glide theorems"
 
+#print axioms Bridge.series_image
+#print axioms Bridge.cold_series
+#print axioms Bridge.path_reach
 #print axioms Bridge.route_error
 #print axioms Bridge.observation_image
 #print axioms Bridge.ranking_image

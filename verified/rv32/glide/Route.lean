@@ -91,7 +91,7 @@ theorem radial_image {r xs y z e u} (p : Planned r xs e)
   intro i hi
   have h := post horizonEnd_file.2.2 cut
   simp only [HorizonEndRule,a,b] at h
-  rw [planEq,w,h p.alt p.pos _ (Nat.mul_pos hi p.stride)]
+  rw [planEq,w,(h p.alt p.pos).2 _ (Nat.mul_pos hi p.stride)]
   have := p.alt
   omega
 end GlideRV

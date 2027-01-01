@@ -14,6 +14,11 @@ before speech, rendering, the controller epilogue and return to the caller.
 It starts after field selection and preparation of the packet. It provides
 no evidence that a field is safe to use.
 
+[The joined proof](OBSERVATION.md) supplies the chooser result and links
+successive entries under explicit memory preservation conditions. It
+derives the next watch and dwell preconditions and rules out a second
+Better branch for a recorded key within the same declaration.
+
 ## Admission
 
 The [input predicates](Interpret.lean) describe the 13 little-endian

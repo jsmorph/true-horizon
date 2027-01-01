@@ -50,7 +50,7 @@ structure Record (i : Regs) where
 
 def updated (i : Regs) (a : Record i) : List W :=
   [i 0,i 1,i 2,i 3,i 4,i 5,i 6,i 7,i 8,i 9,i 10,
-    a.start.1*a.permit.1,a.wind.1*a.permit.1,a.permit.1*a.wind.2,a.permit.1*a.reserve.2]
+    a.permit.1*a.wind.2,a.start.1*a.permit.1,a.wind.1*a.permit.1,a.permit.1*a.reserve.2]
 
 structure Returned (c : Context) (steps : Nat) (a : Record c.input) (t : State) : Prop where
   ran : run c.p c.σ c.code steps c.entry = some t

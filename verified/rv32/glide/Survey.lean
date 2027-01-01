@@ -17,7 +17,7 @@ theorem grid_image (p : Platform) (σ : Nat → W) (code : Code) (s : State)
 theorem reach_image (p : Platform) (σ : Nat → W) (code : Code) (s : State)
     (inc : Ray.Installed code) (entry : s.pc = Ray.address) (aligned : Address s)
     (layout : Layout (Ray.context p σ code s)) (xs : List W)
-    (samples : Samples (Ray.context p σ code s) xs) (d : RouteDomain (Ray.context p σ code s).input xs) :
+    (samples : Ray.Extent (Ray.context p σ code s) xs) (d : RouteDomain (Ray.context p σ code s).input xs) :
     let c := Ray.context p σ code s
     ∃ (r : Ray.Record c.input xs) (t : State),
       Ray.Returned c (Ray.steps xs.length) r t ∧ xs.length < 80000 ∧

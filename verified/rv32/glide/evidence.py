@@ -57,19 +57,22 @@ for name, theorem in [("grid", "grid_image"), ("ray", "reach_image"), ("field", 
     addr, code = controllers[name]
     regions["horizon_"+name] = dict(record(addr, code, "GlideRV.Bridge."+theorem, packets[name]),
         end="return to saved address", controller_proof_sha256=digest(out / f"rv32/glide/{name.title()}Run.lean"))
+joined, rejected = run_path("rv32/glide/transport.py")["verify"]()
 data = dict(target="core-p4-glide", lean="4.36.0",
             leanexe="390be4f5d7cdc0f9cc126acb85cd29a9eaa53c34",
             wamr="47c7c85ac21f240a878026af603e032065d183fb",
             elf_sha256=digest(app / "panel.ino.elf"), app_sha256=digest(app / "panel.ino.bin"),
             model_sha256=digest(out / "rv32/glide/Machine.lean"),
             wasm_catalog_sha256=digest("runtime/modules.sha256"),
-            joined_observations=run_path("rv32/glide/transport.py")["verify"](),
+            joined_observations=joined, rejected_transfers=rejected,
+            composition_sha256={name: digest(f"rv32/glide/{name}.lean") for name in
+                                ("Trip", "TileChain", "RouteError", "Batch", "Observation", "Series", "Audit")},
             calls_sha256=digest(out / "calls"), frames_sha256=digest(out / "frames"),
             staged_sha256={file: digest(app.parent / "firmware/panel" / file)
                            for file in ("Glide.h", "GlideScreen.h", "Terrain.h", "Kernel.h", "Notify.h", "Sample.h", "Glide.S")},
             direct_calls=callsites,
             traces=["GlideRV." + name for name in
-                    ("Bridge.all_errors", "Bridge.route_error", "Bridge.trip_image", "Bridge.admission_image", "Bridge.batch_image", "Bridge.picked_image",
+                    ("Bridge.series_image", "Bridge.cold_series", "Bridge.interval_image", "Bridge.carry_image", "Bridge.fresh_image", "Bridge.tile_image", "Bridge.reachable_tiles", "Bridge.elevation_boundary", "Bridge.all_errors", "Bridge.route_error", "Bridge.path_reach", "Bridge.trip_image", "Bridge.admission_image", "Bridge.batch_image", "Bridge.picked_image",
                      "Bridge.Choose.gate_image", "Bridge.Shared.load", "Bridge.observation_image", "Bridge.ranking_image", "Bridge.selection_image", "Bridge.grid_image", "Bridge.reach_image", "Bridge.clearance_image",
                      "Bridge.Aircraft.flight_image", "Bridge.Aircraft.solution_image", "Bridge.notify_image", "Bridge.next_ready", "Bridge.handoff_image", "Bridge.delivery_image",
                      "Bridge.setup_image", "Bridge.dispatcher", "Bridge.through_image", "transfer", "return_image", "loop_return_image", "ray_image", "minimum_image",

@@ -8,10 +8,10 @@ set_option maxRecDepth 12000
 
 def HorizonEndRule (x : Regs) (y : W × W) : Prop :=
   (x 10).toNat ≤ 20000000 → 0 < (x 11).toNat →
-  ∀ d : Nat, 0 < d → (d < y.1.toNat ↔ d < 80000 ∧ d*(x 11).toNat + 65136000 ≤ 10*(x 10).toNat)
+  0 < y.1.toNat ∧ ∀ d : Nat, 0 < d → (d < y.1.toNat ↔ d < 80000 ∧ d*(x 11).toNat + 65136000 ≤ 10*(x 10).toNat)
 
 theorem horizonEnd_correct (x : Regs) (z : x 0 = 0) : HorizonEndRule x (result horizonEnd x) := by
-  intro ha hv d pos
+  intro ha hv
   have nz : x 11 ≠ 0 := by intro b;rw [b] at hv;contradiction
   let n := ((x 10-6513600)*10/x 11)*(1-bit (x 10) 6513600)+1
   have eq : (result horizonEnd x).1 = select (bit n 80000) n 80000 := by
@@ -21,14 +21,19 @@ theorem horizonEnd_correct (x : Regs) (z : x 0 = 0) : HorizonEndRule x (result h
   unfold n
   simp only [bit,UInt32.lt_iff_toNat_lt,UInt32.reduceToNat]
   split
-  · have h := Nat.mul_le_mul pos hv
-    simp only [UInt32.sub_self,UInt32.mul_zero,UInt32.zero_add,UInt32.reduceToNat];omega
+  · simp only [UInt32.sub_self,UInt32.mul_zero,UInt32.zero_add,UInt32.reduceToNat]
+    refine ⟨by decide,?_⟩
+    intro d pos
+    have h := Nat.mul_le_mul pos hv
+    omega
   · have q := Nat.div_le_self (((x 10).toNat-6513600)*10) (x 11).toNat
     have v : ((x 10-6513600)*10).toNat = ((x 10).toNat-6513600)*10 := by
       simp only [UInt32.toNat_mul,UInt32.toNat_sub,UInt32.reduceToNat];omega
-    have le := Nat.le_div_iff_mul_le hv (x := d) (y := ((x 10).toNat-6513600)*10)
     simp only [UInt32.sub_zero,UInt32.mul_one,UInt32.toNat_add,UInt32.toNat_div,v,UInt32.reduceToNat]
     rw [Nat.mod_eq_of_lt (show (((x 10).toNat-6513600)*10 / (x 11).toNat + 1) < 2^32 by omega)]
+    refine ⟨by rw [Nat.lt_min];exact ⟨Nat.succ_pos _,by decide⟩,?_⟩
+    intro d pos
+    have le := Nat.le_div_iff_mul_le hv (x := d) (y := ((x 10).toNat-6513600)*10)
     omega
 
 def CellRule (x : Regs) (y : W × W) : Prop :=

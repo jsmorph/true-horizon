@@ -148,4 +148,38 @@ theorem route_error {platform σ code} {j : Trip platform σ code} (h : Derived 
       ∃ row ∈ entries p, a.ideal row ≤ (m.toNat+allowance p)*(a.k*a.k) := by
   obtain ⟨lower,row,member,upper⟩ := minimum_bound p _ _ _ (all_errors a)
   exact ⟨p.out.1,h.result,lower,row,member,by rw [Nat.add_mul];exact upper⟩
+
+-- A one-ulp elevation change at 256 ft. Specify exact feet with denominator
+-- 32768 and prove the sign of the actual returned margin under the field
+-- execution contract. The stock floating-point result is a separate test.
+theorem elevation_boundary {c : Context} {t : P4.State}
+    (f : Field.Record c.input [6553600,6553600,6553600,6553600])
+    (runField : Field.Returned c (Field.steps 4) f t)
+    (j : Judgement c.input [6553600,6553600,6553600,6553600] f)
+    (start : c.input 0 = 6979200) (rate : c.input 1 = 600)
+    (reserve : c.input 2 = 1000) (stride : c.input 3 = 1000)
+    (distance : c.input 5 = 5000) (elevation : c.input 6 = 6579201) :
+    Binary.up 0x43800001 100 6553600 = 6579201 ∧
+    4256*32768 < (5*600+1000+256)*32768+1 ∧
+    output c (Field.steps 4) 7 = some 1999999980 := by
+  obtain ⟨_,_,eq,low,_⟩ := j
+  simp only [start,rate,reserve,distance,elevation,UInt32.reduceToNat] at eq
+  have arrival : f.arrival.1.toNat = 1999999980 := by omega
+  have samples : scores (config c.input) [6553600,6553600,6553600,6553600] 0 =
+      [(2006712000,1000),(2005512000,2000),(2004312000,3000),(2003112000,4000)] := by
+    simp only [config,start,rate,reserve,stride]
+    decide +kernel
+  rw [arrival,samples] at low
+  obtain ⟨least,atMin⟩ := low
+  have le := least _ List.mem_cons_self
+  change f.margin.1.toNat ≤ 1999999980 at le
+  have mem := List.mem_of_find?_eq_some atMin
+  have minimum : ∀ x ∈ ([(1999999980,0),(2006712000,1000),(2005512000,2000),
+      (2004312000,3000),(2003112000,4000)] : List Row), 1999999980 ≤ x.1 := by decide +kernel
+  have score : f.margin.1 = 1999999980 := UInt32.toNat_inj.mp
+    (Nat.le_antisymm le (minimum _ mem))
+  refine ⟨by decide +kernel,by decide +kernel,?_⟩
+  rw [observed runField.ran,←score]
+  exact congrArg (fun l : List W => l[7]?) runField.saved
+
 end GlideRV.Bridge

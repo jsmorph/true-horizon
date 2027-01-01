@@ -103,15 +103,15 @@ theorem solution_image (p : P4.Platform) (σ : Nat → W) (code : Code) (s : P4.
     (layout : Layout (context p σ code s)) (d : Domain (context p σ code s).input) :
     let c := context p σ code s
     ∃ (r : Record c.input) (t : P4.State), Returned c steps r t ∧ Performance r d ∧
-      (P4.load32 t.mem (c.slot 12) ≠ 0 ↔ usable (r.air d)) := by
+      (P4.load32 t.mem (c.slot 13) ≠ 0 ↔ usable (r.air d)) := by
   obtain ⟨r,t,h⟩ := flight_image p σ code s inc entry aligned layout
   have eq := performance r d
   refine ⟨r,t,h,eq,?_⟩
   have save := h.saved
   change [_,_,_,_,_,_,_,_,_,_,_,_,_,_,_] = _ at save
   simp only [updated,List.cons.injEq] at save
-  obtain ⟨_,_,_,_,_,_,_,_,_,_,_,_,rateMem,_⟩ := save
-  change P4.load32 t.mem ((context p σ code s).slot 12) ≠ 0 ↔ _
+  obtain ⟨_,_,_,_,_,_,_,_,_,_,_,_,_,rateMem,_⟩ := save
+  change P4.load32 t.mem ((context p σ code s).slot 13) ≠ 0 ↔ _
   rw [rateMem]
   rcases eq.2.2.2.2.2 with ⟨ok,⟨q⟩,out,_⟩ | ⟨bad,out⟩
   · have val : r.wind.1*r.permit.1 = r.wind.1 := congrArg (fun x => x.2.1) out

@@ -91,9 +91,9 @@ void packetCases() {
     for (U bad : {0u,1u,4u,19u,20u})
       for (U value : {0u,6553600u,6903600u,gap}) {
         U words[20] = {};
-        for (U i=0;i<length;++i) words[i] = i==bad ? value : 6553600;
+        for (U i=0;i<length;++i) words[i] = i==bad ? value : 6453600;
         const U end = length*200+1;
-        U ray[6] = {6853600,500,400,200,end};
+        U ray[6] = {6513600+50*(end-1),500,400,200,end};
         U field[9] = {6853600,500,400,200,end,end+250,6553600};
         horizon_ray(ray,length ? words : nullptr);
         horizon_field(field,length ? words : nullptr);

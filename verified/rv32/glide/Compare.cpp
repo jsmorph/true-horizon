@@ -127,7 +127,7 @@ void flightCases() {
           std::puts("");
           if (v<=fabsf(east) || v+north<=0 || altitude==-65536)
             assert(!words[11] && !words[12] && !words[13] && !words[14]);
-          if (words[12]) assert(words[11]<=20000000 && words[12]<=50000 && words[14]==501);
+          if (words[13]) assert(words[12]<=20000000 && words[13]<=50000 && words[14]==501);
         }
 }
 #include "DecisionTests.h"
@@ -165,11 +165,42 @@ Ask example() {
   return a;
 }
 
+// One binary32 elevation tick above 256 ft. Even with every other term
+// held exact the stock subtraction rounds a negative spare to zero.
+void elevationBoundary() {
+  auto stock = example<glide::Ask>();
+  auto test = example<staged::Ask>();
+  stock.altitudeFt = test.altitudeFt = 4256;
+  Terrain flat;
+  const float elevation = std::nextafter(256.f,257.f);
+  const double exact = 4256.-5.*600.-double(elevation)-1000.;
+  assert(exact == -1./32768. && stock.startFt(0) == 4256 && stock.lossPerNm(0) == 600);
+  const auto old = glide::spareTo(stock,&flat,5*1852,0,elevation,1);
+  const auto revised = staged::spareTo(test,&flat,5*1852,0,elevation,1);
+  assert(old.ft == 0 && revised.ft == -.01f && revised.code == zero-20);
+  auto route = test.path(0);
+  std::printf("flight");
+  for (U j=0;j<15;++j) std::printf(" %u",route.words[j]);
+  std::puts("");
+  U* f = route.prepare(1000,4750);
+  f[5] = 5000;
+  f[6] = grid(elevation,true);
+  U terrain[4] = {6553600,6553600,6553600,6553600};
+  horizon_field(f,terrain);
+  assert(f[6] == 6579201 && f[7] == revised.code && f[8] == 0);
+  std::printf("field");
+  for (U j=0;j<9;++j) std::printf(" %u",f[j]);
+  for (U x : terrain) std::printf(" %u",x);
+  std::puts("");
+  std::fprintf(stderr,"Elevation tie: exact %.12f ft, stock %.6f ft, staged %.6f ft\n",
+               exact,old.ft,revised.ft);
+}
+
 void scenarios() {
   auto old = example<glide::Ask>();
   auto a = example<staged::Ask>();
   auto path = a.path(0);
-  assert(path.rate == 600 && path.start == grid(4000,false));
+  assert(path.rate() == 600 && path.start() == grid(4000,false));
   Terrain flat, gap{2,NAN}, ridge{2,2600};
   float stock = glide::reachAlong(old,flat,0,.05f), now = staged::reachAlong(a,flat,0,.05f);
   assert(old.lossPerNm(0) == 600 && old.spareFt(0,5,0) == 0);
@@ -211,17 +242,17 @@ void scenarios() {
   std::fprintf(stderr, "Stock/staged at equality %.7f/%.7f NM, gap %.7f/%.7f NM, "
       "field %.2f/unknown ft, cleanup 0/1\n", stock,now,oldGap,newGap,oldField.ft);
   a.windNorthKt = -20;
-  assert(a.path(0).rate > path.rate);
+  assert(a.path(0).rate() > path.rate());
   a.windNorthKt = 20;
-  assert(a.path(0).rate < path.rate);
+  assert(a.path(0).rate() < path.rate());
   a.windEastKt = 200;
-  assert(!a.path(0).rate && !staged::reachAlong(a,flat,0,.05f));
+  assert(!a.path(0).rate() && !staged::reachAlong(a,flat,0,.05f));
   a.windEastKt = a.windNorthKt = 0;
   a.trackDeg = 180;
   a.indicatedKt = 50;
-  assert(a.path(0).start < path.start);
+  assert(a.path(0).start() < path.start());
   a.ratio = NAN;
-  assert(!a.path(0).rate);
+  assert(!a.path(0).rate());
   TestWatch watch;
   uint16_t candidate = 0;
   watch.update(100,60,7,600,1000,candidate);
@@ -290,6 +321,7 @@ int main() {
   decisionCases();
   electionCases();
   boundaries();
+  elevationBoundary();
   joinedCases();
   wasm.end();
 }

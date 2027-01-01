@@ -52,7 +52,7 @@ regenerated argument proofs must reject all three.
 
 ## Calls across the linked image
 
-[Site checks](Sites.lean) cover 70 single JAL calls and five long
+[Site checks](Sites.lean) cover 69 single JAL calls and seven long
 AUIPC/JALR pairs in this build. For the latter, the [model](model.py)
 adds the upper immediate shifted by 12 to the first PC. JALR adds the
 sign-extended lower immediate and clears bit zero. `longTransfer` proves

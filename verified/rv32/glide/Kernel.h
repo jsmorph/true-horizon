@@ -49,20 +49,6 @@ inline U smooth(float left, float centre, float right) {
 inline U level(U code, float shown) {
   return code ? lo(glide_levels(code,0)) : lo(bounds(shown,16,1600000));
 }
-struct Path {
-  U start = 0, rate = 0, speed = 0, reserve = 0;
-  Pair sample(U distance, float ground, bool field) const {
-    bool known = height(ground);
-    if (!rate || distance > 80000 || uint64_t(distance)*rate > 750000000) return Pair(3) << 32;
-    return glide_point(start, rate, distance, known ? grid(ground, true) : 0, reserve, field, known);
-  }
-  float spare(float nm, float ground) const {
-    if (!(nm >= 0 && nm <= 80)) return -99999;
-    Pair p = sample(hi(bounds(nm,1000)), ground, true);
-    return hi(p) == 3 ? -99999 : feet(lo(p));
-  }
-};
-
 // The integer entry consumes binary32 bit patterns, with no host
 // floating point between scaling, the wind triangle and energy costs.
 extern "C" GLIDE_CALC void horizon_flight(U* w) {
@@ -85,9 +71,9 @@ extern "C" GLIDE_CALC void horizon_flight(U* w) {
   const U start = glide_start(altitude,U(cost),U(cost >> 32));
   const U reserve = U(glide_quant(w[7],1,0) >> 32);
   const U valid = glide_permit(start,U(wind));
-  w[11] = start*valid;
-  w[12] = U(wind)*valid;
-  w[13] = U(wind >> 32)*valid;
+  w[11] = U(wind >> 32)*valid;
+  w[12] = start*valid;
+  w[13] = U(wind)*valid;
   w[14] = reserve*valid;
 }
 extern "C" GLIDE_CALC void horizon_field(U* w, const U* data) {
@@ -99,7 +85,8 @@ extern "C" GLIDE_CALC void horizon_field(U* w, const U* data) {
 }
 
 extern "C" GLIDE_CALC void horizon_ray(U* w, const U* data) {
-  const U n = glide_plan(w[4],w[3],w[1]);
+  const U limit = glide_horizonEnd(w[0],w[1]);
+  const U n = glide_plan(limit,w[3],w[1]);
   const Pair y = glide_rayScan(w[0],w[1],w[2],w[3],0,0,n,data);
   w[5] = U(y);
 }
@@ -141,6 +128,41 @@ extern "C" GLIDE_CALC void horizon_choose(Selection& packet, const U* keys) {
 }
 #undef GLIDE_CALC
 
+struct Path {
+  // The flight controller writes the exact words read by the field and
+  // radial controllers. Only the suffix is populated during acquisition.
+  U words[21] = {};
+  Path() = default;
+  Path(const Path&) = delete;
+  Path& operator=(const Path&) = delete;
+  template<class Ask>
+  Path(const Ask& a, float bearing, float turn, float initial, float v)
+      : words{binary32(a.windNorthKt), binary32(a.windEastKt), binary32(cosf(bearing)),
+        binary32(sinf(bearing)), binary32(v), binary32(a.ratio), binary32(a.altitudeFt),
+        binary32(a.arriveFt), binary32(turn), binary32(fminf(initial,v)), U(initial >= v)} {
+    horizon_flight(words);
+  }
+  U speed() const { return words[11]; }
+  U start() const { return words[12]; }
+  U rate() const { return words[13]; }
+  U reserve() const { return words[14]; }
+  U* prepare(U stride, U end) {
+    words[15] = stride;
+    words[16] = end;
+    return words+12;
+  }
+  Pair sample(U distance, float ground, bool field) const {
+    bool known = height(ground);
+    if (!rate() || distance > 80000 || uint64_t(distance)*rate() > 750000000) return Pair(3) << 32;
+    return glide_point(start(), rate(), distance, known ? grid(ground, true) : 0, reserve(), field, known);
+  }
+  float spare(float nm, float ground) const {
+    if (!(nm >= 0 && nm <= 80)) return -99999;
+    Pair p = sample(hi(bounds(nm,1000)), ground, true);
+    return hi(p) == 3 ? -99999 : feet(lo(p));
+  }
+};
+
 template <class Ask>
 Path solve(const Ask& a, float bearing, float turn, float initial) {
   float v = a.tasKt();
@@ -148,11 +170,7 @@ Path solve(const Ask& a, float bearing, float turn, float initial) {
         a.arriveFt >= 0 && a.arriveFt <= 5000 && height(a.altitudeFt) &&
         isfinite(bearing) && turn >= 0 && turn <= 180 && initial >= 0 &&
         fabsf(a.windNorthKt) <= 500 && fabsf(a.windEastKt) <= 500)) return {};
-  U w[15] = {binary32(a.windNorthKt),binary32(a.windEastKt),binary32(cosf(bearing)),
-    binary32(sinf(bearing)),binary32(v),binary32(a.ratio),binary32(a.altitudeFt),
-    binary32(a.arriveFt),binary32(turn),binary32(fminf(initial,v)),U(initial >= v)};
-  horizon_flight(w);
-  return {w[11],w[12],w[13],w[14]};
+  return Path(a,bearing,turn,initial,v);
 }
 
 // Only the terrain worker owns this buffer. A failed allocation leaves the
@@ -173,20 +191,20 @@ void acquire(Ground& ground, U n, U stride, float north, float east) {
   }
 }
 template <class Ground>
-float radial(const Path& p, Ground& ground, float north, float east, float step) {
+float radial(Path&& p, Ground& ground, float north, float east, float step) {
   U stride = spacing(step);
-  if (!stride || !p.rate || !samples) return 0;
+  if (!stride || !p.rate() || !samples) return 0;
   // Beyond the floor no point can extend a ray, even over the lowest terrain.
-  U end = glide_horizonEnd(p.start,p.rate);
-  U n = glide_plan(end,stride,p.rate);
+  U end = glide_horizonEnd(p.start(),p.rate());
+  U n = glide_plan(end,stride,p.rate());
   acquire(ground,n,stride,north,east);
-  U w[6] = {p.start,p.rate,p.reserve,stride,end};
+  U* w = p.prepare(stride,end);
   horizon_ray(w,samples);
   return w[5] / 1000.f;
 }
 
 template <class Spare, class Ground>
-Spare field(const Path& path, Ground* ground, float nm, float north, float east, float fieldFt, float step) {
+Spare field(Path&& path, Ground* ground, float nm, float north, float east, float fieldFt, float step) {
   if (!(nm >= 0 && nm <= 80)) return {};
   U distance = hi(bounds(nm,1000));
   Pair arrival = path.sample(distance, fieldFt, true);
@@ -196,9 +214,11 @@ Spare field(const Path& path, Ground* ground, float nm, float north, float east,
     U stride = spacing(step);
     if (!stride || !samples) return {};
     U end = distance > 250 ? distance-250 : 1;
-    U n = glide_plan(end,stride,path.rate);
+    U n = glide_plan(end,stride,path.rate());
     acquire(*ground,n,stride,north,east);
-    U w[9] = {path.start,path.rate,path.reserve,stride,end,distance,grid(fieldFt,true)};
+    U* w = path.prepare(stride,end);
+    w[5] = distance;
+    w[6] = grid(fieldFt,true);
     horizon_field(w,samples);
     margin = w[7];
     at = w[8];

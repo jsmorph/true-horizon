@@ -27,13 +27,15 @@ theorem connect (s : Samples c xs) (v : RouteDomain c.input xs) {y}
     by rw [a];exact v.alt,by rw [b];exact s.rate,by rw [b];exact v.loss,
     by rw [d];exact v.reserve,by rw [g];exact s.stride⟩⟩
 
-theorem ray_result (s : Samples c xs) (v : RouteDomain c.input xs)
+theorem ray_result (s : Ray.Extent c xs) (v : RouteDomain c.input xs)
     (r : Ray.Record c.input xs) :
     xs.length < 80000 ∧ r.reach.1.toNat = furthest (config c.input) xs 0 ∧
     r.reach.1.toNat = ((labels (config c.input) xs 0).foldr Horizon.rayStep 0).toNat := by
   obtain ⟨x,call,args⟩ := r.scanCall
   simp at args
-  obtain ⟨p⟩ := connect s v r.planCall x ⟨args.1,args.2.1,args.2.2.1,args.2.2.2.1⟩
+  have plan := r.planCall
+  rw [s.computed r.cut] at plan
+  obtain ⟨p⟩ := connect s.toSamples v plan x ⟨args.1,args.2.1,args.2.2.1,args.2.2.2.1⟩
   obtain ⟨limits,hi,_⟩ := planned_image p
   have eq : params x = config c.input := by simp only [params,config,args]
   rw [←eq]

@@ -79,7 +79,7 @@ for symbol, op, mutant, expected in (
         # elevation and pass the reserve instead of the radial stride.
         ("grid", 0x00300693, 0x00200693, "call6"),
         ("field", 0x01452603, 0x01852603, "call0"),
-        ("ray", 0x00c42683, 0x00842683, "call1"),
+        ("ray", 0x00c42683, 0x00842683, "call2"),
         # Read length as incumbent credit, then read the challenger's
         # score instead of the incumbent's in the settlement call.
         ("rank", 0x00c42683, 0x00842683, "call1"),

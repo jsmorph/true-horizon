@@ -38,7 +38,8 @@ def packetRun (name : String) (row : List String) (index : Nat) : IO String := d
     throw (IO.userError "bad choice table")
   let base : W := if xs.size == size then 0 else 0x9000
   let bytes := 4*(xs.size-size)
-  let packet : W := 0x4000
+  -- Use the subobject addresses required by PathMemory and Shared.
+  let packet : W := if name == "ray" || name == "field" then 0x4000+48 else 0x4000
   let sp : W := 0x8000
   let ra : W := if index%2 == 0 then 0x40001002 else 0x40001004
   let s : State := {
@@ -70,7 +71,7 @@ def packetRun (name : String) (row : List String) (index : Nat) : IO String := d
   return name
 
 def notify (row : List String) (index : Nat) : IO String := do
-  let packet : W := 0x4000
+  let packet : W := 0x4000+196
   let sp : W := 0x8000
   let panel : W := 0x3c00
   let xs := (← row.mapM word).toArray

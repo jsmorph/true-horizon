@@ -23,7 +23,7 @@ CONFIG = {
     "choose": ("ChooseRun", "ChoiceSpec", ".Choose", 53, 8, 10, dict(bestScan=7,settleChoice=7,thresholds=2)),
     "grid": ("GridRun", "TerrainSpec", ".Grid", 18, 4, 10, dict(quant=3,cell=5,vertex=4)),
     "field": ("FieldRun", "TerrainSpec", ".Field", 9, 4, 10, dict(point=7,plan=3,fieldScan=7)),
-    "ray": ("RayRun", "TerrainSpec", ".Ray", 6, 4, 10, dict(plan=3,rayScan=7)),
+    "ray": ("RayRun", "TerrainSpec", ".Ray", 6, 4, 10, dict(horizonEnd=2,plan=3,rayScan=7)),
 }
 
 
@@ -32,7 +32,7 @@ def prove(symbol, controllers, sites, output):
     namespace = "GlideRV.Bridge"+suffix
     returns = symbol != "notify"
     array = symbol in ("field", "ray", "choose")
-    data_type = "Keys" if symbol == "choose" else "Samples"
+    data_type = "Keys" if symbol == "choose" else "Extent" if symbol == "ray" else "Samples"
     alloc = 4*frame
     displacement = 2**32-alloc
     base, data = controllers[symbol]
@@ -91,6 +91,8 @@ structure Installed (code : Code) : Prop where
                 loop = "GlideRV.bestScan" if name == "bestScan" else f"(Stream.scan {mode})"
                 costs.append(f"Stream.steps {loop} length")
                 count = "samples.count" if name == "bestScan" else f"(samples.count {calls[-2]})"
+                if symbol == "ray":
+                    count = "(samples.planned call0 call1)"
                 invoke = f"""{prev}.loop {common}
     {name}_file.2.2 inc.{name} samples.toStable rfl {args[-1]} rfl
     {count}"""
