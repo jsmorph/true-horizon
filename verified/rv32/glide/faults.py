@@ -67,6 +67,20 @@ for pc, (name, caller, jump) in sites.items():
                             else [(4, 4, 1 << 15), (8, 2, 4), (10, 2, 4)]):
         tests.append((pc+off, size, mask, window, off))
 
+# Both post-judge windows. Change the count load and increment, score
+# stack source, field stride, score stores and last destination store.
+windows = run_path("rv32/glide/scatter.py")["WINDOWS"]
+views = {(a, n): None for _, a, n in windows}
+link["image"](windows=views)
+stack_pcs = set()
+for name, a, n in windows:
+    edits = ([(0,4,4 << 20), (4,4,4 << 20), (14,2,4), (30,2,16), (64,4,4 << 7)]
+             if name == "Listed" else [(12,2,16), (44,4,4 << 7), (56,4,4 << 7)])
+    for off, size, mask in edits:
+        tests.append((a+off,size,mask,views[a,n],off))
+        if size == 2 and off != 14:
+            stack_pcs.add(a+off)
+
 with TemporaryDirectory(dir="build/rv32") as tmp:
     out = Path(tmp) / app
     out.mkdir(parents=True)
@@ -83,7 +97,7 @@ with TemporaryDirectory(dir="build/rv32") as tmp:
         (out / path.name).write_bytes(changed)
     src = ["import rv32.glide.Mixed", "open P4 GlideRV.Bridge.Glue", "set_option maxHeartbeats 2200000"]
     for pc, n, _, block, off in tests:
-        op = "short" if n == 2 else "decode"
+        op = "stackOp" if pc in stack_pcs else "short" if n == 2 else "decode"
         val = int.from_bytes(block[off:off+n], "little")
         src.append(f"""def bad{pc} : Slice := ⟨{pc},glideApp% {pc} {n},glideElf% {pc} {n}⟩
 example : bad{pc}.ok {n} = true ∧ ({op} {val}).isSome ∧

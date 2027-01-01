@@ -9,7 +9,7 @@ There is no delivery deadline.
 
 ## Protocol
 
-The staged worker writes directly into its back buffer, including when a
+The [staged worker](WORKER.md) writes directly into its back buffer, including when a
 sweep takes multiple requests. The reader holds the front buffer. A single
 aligned 32-bit token contains the third index (0, 1 or 2) and bit 2 for an
 unread result. The initial indices are back 0, front 1 and middle 2, with
@@ -31,17 +31,29 @@ nothing unread. No result copy occurs in the publication path.
 | [empty_image](Receive.lean) | From the front-index load through the empty branch, the consumer leaves memory unchanged in an uninterrupted execution. An overlapping post can be observed on the next poll. |
 | [exchange_image](Exchange.lean) | From that same load to the exchange, then from exchange through the front-index and pointer stores, the compiled consumer selects the last complete pending result. The pointer is the pool base plus 960 times its slot number. All 960 bytes correspond to that post. |
 | [Held.packet](Exchange.lean) and [held_ballot](Held.lean) | Under retention, the consumer reads the count and fields of that payload. [The field and watch specification](ASSEMBLY.md) states the rest of the input contract. |
+| [relay_image](Relay.lean) | One compiled post precedes a successful poll. Zero or more completed posts may replace that result while the reader is paused. The theorem constructs the intermediate memory and derives the token, front pointer and all 960 bytes of the last result. |
+| [retain_image](Relay.lean) | Any finite sequence of further posts leaves the acquired bytes intact until the next take. This supplies the retention condition for those writer operations. |
+| [at_post](Capture.lean) | With no replacement before take, start directly from the producer's memory. The acquired bytes are the actual worker bytes. The resulting ownership permits further posts. |
 
-The producer theorem establishes the pending-byte condition. The
-consumer theorem takes it at the exchange, after any intervening posts.
-The proof allows a different memory image at that boundary. It requires
-that the token, slot and pool still agree. The proof does not derive a
-scheduler trace or a weak-memory execution of the entire firmware.
-The instruction windows use [the recorded global addresses](Owners.lean)
-and the installed caller code. The writer must enter with the right
-address and owner. The reader must enter with the correct global pointer.
-The result pool must be allocated, disjoint from control words and large
-enough for three nonoverlapping objects, without address wrap.
+**Interleaving model.** The reader prefix through the load and flag test
+leaves memory unchanged. Each intervening sweep supplies new bytes for
+its private slot. The model places them at the stored back index. Both
+linked post sites execute the token exchange and store the next back
+index. The resumed reader uses this resulting memory. The initial
+producer needs no precondition on the old payload. The proof derives
+the pending bytes at resumption.
+
+This is a construction for the specified schedules. It assumes correct
+producer entry registers, including the private index, and models each
+completed sweep as a replacement confined to the back slot in shared
+storage. Other firmware operations must respect this isolation. It
+does not prove that a scheduler only produces such traces or analyze
+all weak-memory behaviors. The instruction windows use [the recorded
+global addresses](Owners.lean) and the installed caller code. The
+reader must enter with the correct global pointer. The pool must be
+allocated, disjoint from control words and large enough for three
+nonoverlapping objects without address wrap. [low_region](Relay.lean)
+gives one sufficient address bound.
 
 **Scope.** One nonreentrant producer and one nonreentrant consumer use
 three distinct, live result objects. Each uses only its current slot.
@@ -64,3 +76,10 @@ from the same post and receipt of the last of 60,000 posts. The separate
 [instruction replay](PortReplay.lean) covers each legal middle index,
 freshness value and distinct owner on both entries. Host stress is
 evidence about the protocol on the host only.
+
+[Shared-memory replay](RelayReplay.lean) exercises 120 linked schedules.
+It spans all six assignments of distinct owners, both initial flag values,
+both producer sites and zero through four intervening posts. Two subsequent
+posts must leave the result intact. Six additional polls check empty
+mailboxes. This matrix is separate from the theorem for unbounded finite
+sequences and the desktop stress test.

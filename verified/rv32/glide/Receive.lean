@@ -65,19 +65,20 @@ theorem empty_image (σ : Nat → W) (b : Box Bytes) (safe : Safe b) (fresh : b.
 theorem receive_image (σ : Nat → W) (b : Box Bytes) (safe : Safe b) (fresh : b.fresh = true)
     (h : Consumer p code) (pc : s.pc = Reader.site.pc-8) (global : regs s 3 = gp)
     (owner : load32 s.mem front = b.front) (old : load32 s.mem middle = token b) :
-    ∃ u, Path p σ code s u ∧ u.pc = Take.pc+12 ∧
+    ∃ u, Path p σ code s u ∧ u.pc = Take.pc+12 ∧ u.mem = s.mem ∧
     ∀ (xs : List Bytes) (m : Bytes), load32 m middle = token (posts b xs) →
       Isolated m → (Resident m (posts b xs).middle ((posts b xs).data (posts b xs).middle)) →
       let b' := taken (posts b xs)
       Safe b' ∧ ∃ v, Path p σ code {u with mem := m} v ∧ v.pc = Reader.site.pc+42 ∧
         load32 v.mem front = b'.front ∧ load32 v.mem current = slot (load32 m array) b'.front ∧
         load32 v.mem middle = token b' ∧
+        load32 v.mem array = load32 m array ∧ load32 v.mem back = load32 m back ∧
         ∀ off : W, off.toNat < 960 →
           v.mem (load32 v.mem current + off) = xs.getLast?.getD (b.data b.middle) off := by
   obtain ⟨a,start,pos,addr,ret,mem,reg,arg,idx⟩ := consumer_args σ h pc global
-  obtain ⟨u,ran,atPC,ptr,after⟩ := take_image (σ:=σ) b safe fresh h.link pos addr
+  obtain ⟨u,ran,atPC,ptr,clean,after⟩ := take_image (σ:=σ) b safe fresh h.link pos addr
     (h.mail arg) (idx.trans owner) (by rw [arg,mem,old])
-  refine ⟨u,start.join (.full ran),atPC,?_⟩
+  refine ⟨u,start.join (.full ran),atPC,clean.trans mem,?_⟩
   intro xs m tag apart data
   obtain ⟨ok,latest,t,w,tr,nz,bits,back,saved⟩ := after xs m (by rw [arg,tag])
   have base : regs {u with mem := m} 10 = middle := ptr.trans arg
@@ -87,11 +88,17 @@ theorem receive_image (σ : Nat → W) (b : Box Bytes) (safe : Safe b) (fresh : 
     ((saved 3 (by decide) (by decide)).trans reg) (by rw [tr.value];exact nz)
     (taken (posts b xs)).front (by rw [tr.value];exact bits)
   rw [pool] at point
-  refine ⟨ok,v,(.full tr.ran : Path p σ code _ _).join path,done,own,point,?_,?_⟩
+  have keep (x : W) (ha : ¬x-front < 4) (hb : ¬x-current < 4) (hc : ¬x-middle < 4) :
+      v.mem x = m x := (stable x ha hb).trans (same x hc)
+  refine ⟨ok,v,(.full tr.ran : Path p σ code _ _).join path,done,own,point,?_,?_,?_,?_⟩
   · have word := tr.token
     rw [base] at word
     rw [←word,load32,load32,stable _ (by decide) (by decide),stable _ (by decide) (by decide),
       stable _ (by decide) (by decide),stable _ (by decide) (by decide)]
+  · rw [load32,load32,keep _ (by decide) (by decide) (by decide),keep _ (by decide) (by decide) (by decide),
+      keep _ (by decide) (by decide) (by decide),keep _ (by decide) (by decide) (by decide)]
+  · rw [load32,load32,keep _ (by decide) (by decide) (by decide),keep _ (by decide) (by decide) (by decide),
+      keep _ (by decide) (by decide) (by decide),keep _ (by decide) (by decide) (by decide)]
   · intro off ho
     obtain ⟨m1,m2,m3,_⟩ := apart _ ok.consumer off ho
     rw [point,stable _ m2 m3,same _ m1,←latest]

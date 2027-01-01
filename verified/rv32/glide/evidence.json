@@ -7,6 +7,7 @@
   "app_sha256": "c91c09d9b2e1836ece77272aa5cc12ade3c737a150cb5ac60ed6b22876e2660c",
   "model_sha256": "9d8a2a9ac7955ab3af67288529383f25f7d92641f8ac5a9197d6cf6bddc4fd13",
   "wasm_catalog_sha256": "796615dd27a436b1a2b09753c45ff4b703159c2b6be2f129ea3fd542d6a12023",
+  "copy_windows_sha256": "cc3a76ebeace80d78e48841717ad3a1e51a6f5e70173b21d070b64bf007cab68",
   "owner_windows_sha256": "adf354e65e5254947d7cbb2ece73e9651a7dee09b4ce4a916848d2ebae8e392e",
   "caller_windows_sha256": "6dcdaf053ce3532fcbf3c670c1eddd963f2379746239e4d6c0085c85b3947f06",
   "joined_observations": 16,
@@ -18,10 +19,10 @@
     "Batch": "895f58b4e9139b684bb1a8a0635b0484f29ed26f6e0a183f20331c138a4857b0",
     "Observation": "f6ee542ad185cfa276d46a39d68b02fb5e9f9b17de04b44a7510dfa7a5ed097e",
     "Series": "ec56bb161fc6cd5acbfc751e98b2f12962ea988d19a87a896790aa6f0903ff3d",
-    "Audit": "ea686b77476ca756062a7ad0ffe2c67675e8bdcc7ceea58c63e08b376aa11944",
+    "Audit": "91926fbca429be5a2b9034dfaeef356dd9b6b6d693f62b1395c603c719bba0ad",
     "Wire": "7ed414684d76d28b3034aa6b7d211502d3d8edb26e2afc12a22ef8cbf7cda51d",
     "Channel": "1a67f9f5d25985e6adf73f9671af7bbcfec88fd1a06006d32a08059c7e817fbc",
-    "Atomic": "22c4c20695823de3eb2908f9a4b3bf01ba86531b176ba75f452a231ca5affe7b",
+    "Atomic": "59d5ece929e757af76767868a809008301c80cbfb200f62f1b76dfaba92e08a3",
     "Target": "e7811c09c3ea03fff1d7397e0db836161a4d11106d90ff5b5f8ea249bdbd5e7e",
     "Admission": "efb08f79083438099e461c1087d3513b824aed050622527edbf55311609a0d05",
     "Screen": "7aa1bf33620dbec1677a0031c54bf05f191650514caa07dafa30cddb80543e40",
@@ -32,7 +33,7 @@
     "Fill": "f7a5410daf38cd5d45f80526dffe2bfb08f7a1b89a35d56831fc5f58bc0a6ca4",
     "Origin": "5fad858ebd0ef3fb92445e06e277c9eab5e8a542a0cecf0ba618eb631906551a",
     "Supply": "1e4fea2fd9a8fe65251915e6985941e3823776582b874d4c511fbc4ec537e099",
-    "Mixed": "f12038209ddbed38594fc91181de8cbbf68703e2601d7cc1062f76633c2f175d",
+    "Mixed": "6e2fa7a85d7391f87849b7969cc08d3701983cd25a1bc58c8b06334f65fb64f3",
     "BallotGate": "3833222c90ad80ad551e179622ad2b281f81cdc5de571cacb69cdc8dfd1fbd87",
     "TargetGate": "9ce4065dd8f3c0ec0df11697acd148801383028165383c5f52a87b0134c22dc4",
     "Octets": "e313daa171d7b1c363b3c06ce49d2d32bb8ee2ace79d6962f29bee5660ccba99",
@@ -40,12 +41,17 @@
     "PortReplay": "d72e7cfa390df22a9d20ad78239e23e3e868ae27c7dbc6523278aac9d90e43bb",
     "Owners": "e11a29cacb6af6edb45cce06a6469254a6eba8863d7eda2d7fcd084434cba44e",
     "Reader": "aea915e01020e092c1f01db8a4dbb51bc4a33e538f8d34dea67b08d203166d21",
-    "Receive": "7e0ae66b3f7f97e7f226cf65ac14d8d7f11619f99759360c7c6a9afa98134da5",
+    "Receive": "cc2423267ac1b8e795749be12473c135385e574141c2400abd4191c6b547040f",
     "Payload": "fe42ef29e2eb16c2967bb61311659f79b591219876fd564f04e0d4809c239fe0",
-    "Exchange": "2eb6f3fc749e22e92923e5d4b7d9d11f6d2b3350cd8d63a318f96c349c28d2f7",
+    "Exchange": "fb3d472808b0a3934e6ed0acb2a0d4fa73a5406da8fc5a645ddf6b9c0082459c",
     "Prepare": "88ab3c52ecc5557c43089e5c69d70f2faab00b24723d9953c745fb8d93bbbce2",
     "Held": "1b0f331abad0e52169a1e62b31f4ee4cadf4d25625433203b9d9c5620d4e87f2",
-    "Update": "927cd5bb98581c35cdf655189625899877abfeea09d59d1ae63706281dd4fdef"
+    "Update": "927cd5bb98581c35cdf655189625899877abfeea09d59d1ae63706281dd4fdef",
+    "Relay": "21f823769de24701f134b51630b39b3a1a1b8939a2533fe66658e7f6898c1841",
+    "Copy": "1d5c5daf2a2091aeddc2e450998ef12996f0d237952b571542d922d85f5a3864",
+    "Capture": "af94feaca4e9ff57fea1c27525ebc119d9994deb16d5387b92b1a5fb895e9286",
+    "Score": "ae098b48ef5449a06f15e3b0bb060c24be56eacf68b35dffaa54f08c1d8c5c16",
+    "RelayReplay": "7e9f009ce8493d2ff6dd401eee81accde421c67baa6259d7f21880db2e3a7360"
   },
   "calls_sha256": "ccc8b6f732caf94bc57c3092156134d83a67f6c7befa659dbc091d2da31a2bc0",
   "frames_sha256": "ca52a34a5c2393b968c6faa9ad2cb18ef1cc3ce8da5f371b2c31b463d876fd3f",
@@ -745,9 +751,62 @@
         "GlideRV.Bridge.Glue.empty_image",
         "GlideRV.Bridge.Glue.exchange_image"
       ]
+    },
+    "copy_listed": {
+      "address": "0x4010567c",
+      "bytes": 80,
+      "little_endian": "0327c41993078002aa52b307f7020507232ee418ba5fca585a586a55fa550e469e43ae463e47a29723a0571a23a2f71b23a4171b23a6071b23a8a71a23aab71a23acc71a23ae771a23a0d71c23a2e71c",
+      "sha256": "a966ec3928d3cf81959f2125db6cfbd58827c3793adcb88876a6078e530132bc",
+      "theorems": [
+        "GlideRV.Bridge.Glue.Work.Listed.copy_image",
+        "GlideRV.Bridge.Glue.Work.Stored.result"
+      ]
+    },
+    "copy_destination": {
+      "address": "0x40105b10",
+      "bytes": 60,
+      "little_endian": "c65e565ee65876580a459a452a46ba464a47da47232cd439232ec4392320143b2322043b2324a43a2326b43a2328c43a232ad43a232ce43a232ef43a",
+      "sha256": "3b08cb1340b4d05ace0ae29e0950a898d391eaa18ae42cb5235517bf8c13a040",
+      "theorems": [
+        "GlideRV.Bridge.Glue.Work.Destination.copy_image",
+        "GlideRV.Bridge.Glue.Work.Stored.result"
+      ]
+    },
+    "score_path": {
+      "address": "0x40104dc2",
+      "bytes": 78,
+      "little_endian": "265429c03775ca88130505c02295b33585003659fd1597c0af0fe780809eb7171e4087268aaed37719d007a707a15375d518b33720012a4a4a499a4a0a4bd3f7e718e1b34a492a4a9a4a0a4b7db3",
+      "sha256": "c7450b70679440c5691a392b6ab5128737aaf78f2a67c847e7a9cc52f138aaf4",
+      "theorems": [
+        "GlideRV.Bridge.Glue.Score.images",
+        "GlideRV.Bridge.Glue.Score.control",
+        "GlideRV.Bridge.Glue.Score.trip_store"
+      ]
+    },
+    "score_store": {
+      "address": "0x40104bbc",
+      "bytes": 18,
+      "little_endian": "d30700f0b7171e4007a547d001448147c0c4",
+      "sha256": "5a070af48543092623a3016205b11011832dd6181966e95c8e4e133fb2fb2cad",
+      "theorems": [
+        "GlideRV.Bridge.Glue.Score.images",
+        "GlideRV.Bridge.Glue.Score.control",
+        "GlideRV.Bridge.Glue.Score.trip_store"
+      ]
     }
   },
   "traces": [
+    "GlideRV.Bridge.Glue.Score.listed_score",
+    "GlideRV.Bridge.Glue.Score.destination_score",
+    "GlideRV.Bridge.Glue.Score.trip_store",
+    "GlideRV.Bridge.Glue.Work.at_post",
+    "GlideRV.Bridge.Glue.Work.listed_member",
+    "GlideRV.Bridge.Glue.Work.destination",
+    "GlideRV.Bridge.Glue.Work.Listed.copy_image",
+    "GlideRV.Bridge.Glue.Work.Destination.copy_image",
+    "GlideRV.Bridge.Glue.relay_image",
+    "GlideRV.Bridge.Glue.retain_image",
+    "GlideRV.Bridge.Glue.overwrite_image",
     "GlideRV.Bridge.screen_edge",
     "GlideRV.Bridge.Glue.update_image",
     "GlideRV.Bridge.Glue.held_ballot",

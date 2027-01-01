@@ -37,7 +37,7 @@ failed run produces no value. A host copy condition only constrains a
 word **if** the producer returns it. The execution proofs must establish
 that each producer actually returns and writes the word. The [publication proof](PUBLICATION.md)
 and [assembly proof](ASSEMBLY.md) cover particular linked regions. The
-scheduler, worker writes before publication, integrity of supplied data,
+scheduler, writes outside the [worker windows](WORKER.md), supplied data,
 selection of the watched field and freshness remain external. There is no
 boot-to-display theorem.
 

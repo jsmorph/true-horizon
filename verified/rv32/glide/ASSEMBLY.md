@@ -70,13 +70,16 @@ these semantics, the load map and valid memory layouts remain assumptions.
 
 ## What still requires evidence
 
-1. The worker must finish the intended result. The upstream flight and
-   terrain proofs derive sampled scores. The compiled write from each
-   returned field score into the worker's result, airport database lookup,
-   coordinates and metadata are outside this proof. The origin condition
+1. The worker must finish the intended result. The [worker proofs](WORKER.md)
+   cover the integer score store under a projected model, both compiled
+   field copies and the bytes presented to publication. The return frame,
+   intervening writes, airport database lookup, coordinates and metadata
+   remain obligations. The origin condition
    requires a matching computed score. It does not establish geographical
    identity or exclude two different routes having the same score.
 2. Keep the selected slot unchanged until the two entry windows use it.
+   [Retention](Relay.lean) covers subsequent modeled posts. Other firmware
+   accesses and the timing of the next take remain external.
    The caller must choose a valid result and the intended watched field.
    Retain the three chooser words at offsets 196, 204 and 208 through the
    interval before target setup. The code that schedules these windows,
@@ -98,6 +101,6 @@ inputs, including rank calls from the builder. It checks returns,
 preserved registers, output words and read-only input bytes. Replays use
 separate entry states. The formal caller proofs establish the connected
 paths. [Instruction mutations](faults.py) change both file views together
-at 37 sites and check that each decoded instruction differs from the
+at 45 sites and check that each decoded instruction differs from the
 required one. This is a decoder sensitivity test. It does not measure
 defect detection for arbitrary modifications.

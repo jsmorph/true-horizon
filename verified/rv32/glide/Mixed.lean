@@ -40,11 +40,25 @@ def Short.eval (op : Short) (t : State) : State :=
     let i := field 32 (8+d.val)
     put i (t.x i &&& sext 6 k.val)
 
+-- RV32C C.LWSP uses bits 3:2, 12, 6:4 for unsigned offset bits
+-- 7:6, 5, 4:2 respectively. An encoding with rd = x0 is reserved.
+def stackOp (w : W) : Option (Fin 32 × W) :=
+  let n := w.toNat
+  let d := field 32 (n/128)
+  if n/8192 = 2 ∧ n%4 = 2 ∧ d ≠ 0 then
+    some (d,UInt32.ofNat (n/4%4*64 + n/4096%2*32 + n/16%8*4))
+  else none
+
+def stackStep (s : State) (d : Fin 32) (k : W) :=
+  {s.setX d (load32 s.mem (s.x 2 + k)) with pc := s.pc + 2}
+
 -- Ordinary runs use the existing P4 semantics. A short step must fetch
 -- and decode in the same code map and continue at the next halfword.
 inductive Path (p : Platform) (σ : Nat → W) (code : Code) : State → State → Prop where
   | full {s t n} : run p σ code n s = some t → Path p σ code s t
   | half {s i} : (code s.pc).bind short = some i → Path p σ code s (Short.eval i s)
+  | stack {s d k} : (code s.pc).bind stackOp = some (d,k) →
+      Stream.Readable p (s.x 2 + k) → Path p σ code s (stackStep s d k)
   | join {s t u} : Path p σ code s t → Path p σ code t u → Path p σ code s u
 
 theorem single {p σ code s t} (h : step p σ code s = some t) : Path p σ code s t :=

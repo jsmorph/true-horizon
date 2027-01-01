@@ -1,3 +1,4 @@
+import rv32.glide.RelayReplay
 import rv32.glide.PortReplay
 import rv32.glide.Ballot
 import rv32.glide.Survey
@@ -155,6 +156,7 @@ def replay (line : String) (index : Nat) : IO String := do
   return name
 
 def main : IO Unit := do
+  RelayReplay.check
   let input ← IO.getStdin
   let mut names := #[]
   repeat

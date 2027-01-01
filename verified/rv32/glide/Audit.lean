@@ -1,3 +1,6 @@
+import rv32.glide.Score
+import rv32.glide.Capture
+import rv32.glide.Relay
 import rv32.glide.Screen
 import rv32.glide.Update
 import rv32.glide.Held
@@ -54,6 +57,16 @@ run_cmd do
     ``Bridge.Glue.post_link,``Bridge.Glue.producer_image,``Bridge.Glue.post_payload,
     ``Bridge.Glue.take_link,``Bridge.Glue.consumer_args,``Bridge.Glue.branch,``Bridge.Glue.adopt,
     ``Bridge.Glue.empty_image,``Bridge.Glue.receive_image,``Bridge.Glue.exchange_image,
+    ``Bridge.Glue.Score.images,``Bridge.Glue.Score.control,``Bridge.Glue.Score.store_image,
+    ``Bridge.Glue.Score.trip_store,``Bridge.Glue.Score.frame_score,
+    ``Bridge.Glue.Score.listed_score,``Bridge.Glue.Score.destination_score,
+    ``Bridge.Glue.Work.Listed.copy_image,``Bridge.Glue.Work.Destination.copy_image,
+    ``Bridge.Glue.Work.read_copy,``Bridge.Glue.Work.read_count,``Bridge.Glue.Work.outside,
+    ``Bridge.Glue.Work.Stored.result,``Bridge.Glue.Work.position,``Bridge.Glue.Work.bounds,
+    ``Bridge.Glue.Work.unchanged,``Bridge.Glue.Work.captured,``Bridge.Glue.Work.destination,
+    ``Bridge.Glue.Work.listed,``Bridge.Glue.Work.listed_member,``Bridge.Glue.Work.at_post,
+    ``Bridge.Glue.low_region,``Bridge.Glue.replace_image,``Bridge.Glue.producer_step,
+    ``Bridge.Glue.overwrite_image,``Bridge.Glue.retain_image,``Bridge.Glue.relay_image,
     ``Bridge.Glue.Held.snapshot,``Bridge.Glue.Held.packet,``Bridge.Glue.Snapshot.published,
     ``Bridge.Glue.Snapshot.watched,``Bridge.Glue.payload_image,
     ``Bridge.Choose.gate_image,``Bridge.Shared.load,``Bridge.observation_image]
@@ -69,6 +82,15 @@ run_cmd do
 #print axioms Bridge.Glue.held_target
 #print axioms Bridge.Glue.post_payload
 #print axioms Bridge.Glue.exchange_image
+#print axioms Bridge.Glue.Score.trip_store
+#print axioms Bridge.Glue.Score.listed_score
+#print axioms Bridge.Glue.Score.destination_score
+#print axioms Bridge.Glue.Work.Listed.copy_image
+#print axioms Bridge.Glue.Work.Destination.copy_image
+#print axioms Bridge.Glue.Work.listed_member
+#print axioms Bridge.Glue.Work.at_post
+#print axioms Bridge.Glue.relay_image
+#print axioms Bridge.Glue.retain_image
 #print axioms Bridge.Glue.payload_image
 #print axioms Bridge.publish_image
 #print axioms Bridge.take_image

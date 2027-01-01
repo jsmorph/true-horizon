@@ -58,16 +58,22 @@ if [[ $backend == glide ]]; then
   for name in Trip TileChain RouteError Batch Observation Series; do check "rv32/glide/$name"; done
   check rv32/glide/Wire
   check rv32/glide/Ports "$out/rv32/glide/Ports.lean"
-  for name in Channel Atomic Target Admission Screen RankCall Packet Ends Rows Fill Origin Supply PortReplay; do
+  for name in Channel Octets Atomic Target Admission Screen RankCall Packet Ends Rows Fill Origin Supply PortReplay; do
     check "rv32/glide/$name"
   done
   python3 -B rv32/glide/windows.py
   check rv32/glide/Mixed
   for name in Windows Pins; do check "rv32/glide/$name" "$out/rv32/glide/$name.lean"; done
-  for name in BallotGate TargetGate Octets Joined Owners Reader Receive Payload Exchange Prepare Held Update; do
+  for name in BallotGate TargetGate Joined Owners Reader Receive Payload Exchange Prepare Held Update Relay Copy; do
     check "rv32/glide/$name"
   done
+  python3 -B rv32/glide/scatter.py
+  check rv32/glide/Scatter "$out/rv32/glide/Scatter.lean"
+  check rv32/glide/Capture
+  check rv32/glide/Score
+  check rv32/glide/RelayReplay
   check rv32/glide/Audit
   python3 -B rv32/glide/reject.py
   python3 -B rv32/glide/faults.py
+  python3 -B rv32/glide/score_faults.py
 fi

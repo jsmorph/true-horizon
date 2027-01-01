@@ -15,7 +15,8 @@ conditions. The experimental build has no demonstrated operational approval.
 | Flight and path | [Flight](PERFORMANCE.md) returns exact scaled components, wind, loss and usable height. [Path](Trip.lean) derives the scan inputs from the same memory. | Sensor values, trigonometry, angle and profile selection, pointer identity and byte stability. |
 | Error budget | [Route error](RouteError.lean) bounds the returned minimum over arrival and every known sample, even if the limiting row changes. | Same discrete model and sample locations. The supplied input quantization relations must hold. |
 | Terrain and reach | [Terrain](TERRAIN.md) proves grid addresses, radial cutoff, loop counts, gap behavior and clearance. [The tile theorem](TileChain.lean) follows four supplied reads to the peak and a reachable profile. | Projection, tile status and retrieval, array acquisition and intervening terrain. |
-| Publication | [Post and take](PUBLICATION.md) cover both producer stores, empty polls and acquisition of the latest pending 960-byte result. | Single producer and consumer, completed worker payload, platform visibility, memory layout and retention. |
+| Worker | [Two post-judge field copies](WORKER.md) preserve all ten words and update only the intended bytes. A projected instruction model checks the integer score store. | Correct worker inputs, record identity, ROM return contract, stack and record retention outside these windows. |
+| Publication | [Post and take](PUBLICATION.md) cover both producer stores, empty polls, intervening posts, acquisition of the latest pending 960-byte result and retention through later posts. | Single producer and consumer, completed worker payload, platform visibility, memory layout and isolation. |
 | Packet and admission | [Assembly](ASSEMBLY.md) derives count, accepted rows, original scores, indices and keys from bytes and checks both paths to the chooser. [The target branch](TargetGate.lean) clears invalid inputs or reaches notification. | Correct held pointers, prior IDs and timer state, metadata, watched field designation and seconds conversion. |
 | Selection and alert | [Judged observations](OBSERVATION.md) link the selected row to its own flight and samples, the shared watch words and dispatch. [Repeated decisions](Series.lean) preserve history and rule out a repeat Better branch for a recorded key. | Route score provenance, clock validity, three retained chooser words and storage between calls. The claim ends before peripheral effects. |
 
@@ -23,7 +24,7 @@ conditions. The experimental build has no demonstrated operational approval.
 terrain, ranking, filter and timer requirements. The equations below cover
 the remaining components. The [artifact record](evidence.json) lists both
 image digests, each symbol, address, byte count, bytes, theorem and replay
-count, six caller windows and the individual direct calls. Calls can lie
+count, ten caller windows and the individual direct calls. Calls can lie
 within a window. Do not add the byte counts as disjoint coverage. A new
 link needs a fresh check.
 
@@ -39,7 +40,7 @@ link needs a fresh check.
 | Evidence | Checked result |
 | --- | --- |
 | Linked code | 29 native routines, the flight, grid, ray, field, rank and chooser controllers and the alert controller through dispatcher branch selection. The four additional native entries cover publication, take, table assembly and watched input. All 89 identified direct calls are checked in both images. |
-| Proof dependencies | [146 composition and supporting theorems](Audit.lean), the individual file proofs and the dispatcher use only the allowed Lean foundations. |
+| Proof dependencies | [173 composition and supporting theorems](Audit.lean), the individual file proofs and the dispatcher use only the allowed Lean foundations. |
 | Synthetic replay | 15,369 isolated calls, 225 selection packets, 361 terrain packets, 125 complete flight packets, 338 additional packet and publication calls, 247 connected controller frames and 103 separate dispatcher frames. [The host harness](Compare.cpp) exercises the staged headers. |
 | Desktop regression | The repository desktop suite covers the baseline firmware. The staged P4 tests above supply separate evidence for the experimental path. |
 
@@ -47,8 +48,11 @@ The replay includes 16 [joined updates](OBSERVATION.md) spanning clock wrap,
 a skipped row and a dwell deadline. All 34 deliberate transfer or output
 changes failed their designated checks. The recorded evidence includes
 hashes of the composition proofs, generated call windows and both replay inputs.
-The [additional mutation tests](faults.py) change both images at 37
-publication, packet and handoff instructions. The [threaded test](TransferTests.h)
+The [additional mutation tests](faults.py) change both images at 45
+worker, publication, packet and handoff instructions. [Four score mutations](score_faults.py)
+must separately fail the projected control proof. [Shared-memory tests](RelayReplay.lean)
+cover 120 publication schedules, six empty polls, 26 worker copies and
+seven score projections. The [threaded test](TransferTests.h)
 checks complete payloads and eventual receipt of the last of 60,000 posts.
 
 **Additional local checks.** The host harness produced byte-identical
@@ -157,7 +161,10 @@ because the units, trend clipping and rounding are different.
   yields zero radial reach or an unjudged route.
 - The [P4 specialization](model.py) of pinned LeanExe permits 32 integer
   registers, halfword jump targets, AUIPC and AMOSWAP.W.AQRL. The
-  [mixed-width paths](Mixed.lean) also model six compressed operations.
+  [mixed-width paths](Mixed.lean) also model six compressed register
+  operations and C.LWSP. [The score projection](Score.lean) separately
+  tracks the two compressed branches and integer store under the
+  [worker assumptions](WORKER.md).
   Trust remains in the machine model,
   kernel, file ingestion, loader, entry mapping, platform memory and actual
   processor. There has been no hardware timing or flight test. The array
@@ -178,7 +185,7 @@ existing staged build. [The checker](../check.sh) rebuilds the proof modules,
 reads the app and ELF separately, and rejects axioms beyond `propext`,
 `Classical.choice` and `Quot.sound` in the final theorems. Inspect the generated
 file theorems in `verified/build/rv32/rv32/glide/Linked.lean` and call
-proofs in the adjacent `Calls.lean`. Compare
+proofs in the adjacent `Calls.lean`, `Pins.lean` and `Scatter.lean`. Compare
 `verified/build/rv32/glide-evidence.json` with the [recorded run](evidence.json).
 A new image needs its own checks. Retain its ELF, app and matching report
 together for review. The checked-in record contains only the claimed byte ranges and review metadata.

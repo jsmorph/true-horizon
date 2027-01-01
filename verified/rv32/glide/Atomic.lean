@@ -1,3 +1,4 @@
+import rv32.glide.Octets
 import rv32.glide.Channel
 import rv32.glide.Ports
 open P4 GlideRV.Channel
@@ -99,7 +100,7 @@ theorem poll_image (safe : Safe b) (inc : Take.Installed code) (pc : s.pc = Take
     (b.fresh = false → ∃ t, Transfer p σ code s t 5 0 (token b)) ∧
     (b.fresh = true → ∃ u, run p σ code 3 s = some u ∧ u.pc = Take.pc+12 ∧
       regs u 10 = regs s 10 ∧ regs u 11 = regs s 11 ∧ u.x 1 = s.x 1 ∧
-      u.trace = s.trace ∧ u.reads = s.reads ∧
+      u.trace = s.trace ∧ u.reads = s.reads ∧ u.mem = s.mem ∧
       ∀ j, j < 32 → j ≠ 5 → regs u j = regs s j) := by
   let c := mailbox p σ code s
   have loaded : c.input 0 = token b := by
@@ -124,22 +125,33 @@ theorem poll_image (safe : Safe b) (inc : Take.Installed code) (pc : s.pc = Take
     have mark : c.input 0 &&& 4 ≠ 0 := by rw [loaded];exact (token_rule b safe).2.mpr fresh
     obtain ⟨u,ran,pos,f,z⟩ := test (Take.pc+12) (Take.d2 inc) (by decide) rfl rfl
       (by rw [ite_eq_right mark];rfl)
-    exact ⟨u,ran,pos,f 10 (by decide) _ rfl,f 11 (by decide) _ rfl,f 1 (by decide) _ rfl,
-      z.trace,z.reads,fun j hj ne => f j hj _ (by simp [put,ne,c,mailbox])⟩
+    refine ⟨u,ran,pos,f 10 (by decide) _ rfl,f 11 (by decide) _ rfl,f 1 (by decide) _ rfl,
+      z.trace,z.reads,?_,fun j hj ne => f j hj _ (by simp [put,ne,c,mailbox])⟩
+    funext a
+    by_cases near : a-c.slot 0 < 4
+    · have same : load32 u.mem (c.slot 0) = load32 s.mem (c.slot 0) := z.slots 0 Nat.zero_lt_one
+      have byte := Glue.octets same _ near
+      rw [UInt32.add_comm,UInt32.sub_add_cancel] at byte
+      exact byte
+    · apply z.outside
+      intro i hi
+      change i < 1 at hi
+      rw [show i = 0 by omega]
+      exact near
 
 theorem take_image (safe : Safe b) (fresh : b.fresh = true)
     (inc : Take.Installed code) (pc : s.pc = Take.pc) (ra : Address s)
     (l : Layout (mailbox p σ code s)) (owner : regs s 11 = b.front)
     (pending : load32 s.mem (regs s 10) = token b) :
-    ∃ u, run p σ code 3 s = some u ∧ u.pc = Take.pc+12 ∧ regs u 10 = regs s 10 ∧
+    ∃ u, run p σ code 3 s = some u ∧ u.pc = Take.pc+12 ∧ regs u 10 = regs s 10 ∧ u.mem = s.mem ∧
     ∀ (xs : List α) (m : W → UInt8), load32 m (regs s 10) = token (posts b xs) →
       let b' := posts b xs
       Safe (taken b') ∧ (taken b').data (taken b').front = xs.getLast?.getD (b.data b.middle) ∧
       ∃ t w, Transfer p σ code {u with mem := m} t 2 w (token (taken b')) ∧
         w ≠ 0 ∧ w &&& 3 = (taken b').front ∧ t.pc = s.x 1 ∧
         ∀ j, j < 32 → caller j = false → regs t j = regs s j := by
-  obtain ⟨u,ran,atPC,arg,front,link,_,_,preserve⟩ := (poll_image b safe inc pc ra l pending).2 fresh
-  refine ⟨u,ran,atPC,arg,?_⟩
+  obtain ⟨u,ran,atPC,arg,front,link,_,_,clean,preserve⟩ := (poll_image b safe inc pc ra l pending).2 fresh
+  refine ⟨u,ran,atPC,arg,clean,?_⟩
   intro xs m change
   obtain ⟨ok,same,_,f,latest⟩ := Channel.progress b safe xs
   obtain ⟨inv,tag,nonzero,idx,got⟩ := take_rule _ ok (f fresh)

@@ -84,6 +84,10 @@ ranges = [
     ("post_worker", worker, 16, ["producer_image", "post_payload"]),
     ("read", reader-8, 8+42, ["empty_image", "exchange_image"]),
 ]
+for name, a, size in run_path("rv32/glide/scatter.py")["WINDOWS"]:
+    ranges.append(("copy_"+name.lower(), a, size, ["Work."+name+".copy_image", "Work.Stored.result"]))
+for name, a, size in run_path("rv32/glide/score_faults.py")["WINDOWS"]:
+    ranges.append((name, a, size, ["Score.images", "Score.control", "Score.trip_store"]))
 views = {(a, n): None for _, a, n, _ in ranges}
 link["image"](windows=views)
 windows = {name: dict(address=hex(a), bytes=n, little_endian=views[a, n].hex(),
@@ -97,6 +101,7 @@ data = dict(target="core-p4-glide", lean="4.36.0",
             elf_sha256=digest(app / "panel.ino.elf"), app_sha256=digest(app / "panel.ino.bin"),
             model_sha256=digest(out / "rv32/glide/Machine.lean"),
             wasm_catalog_sha256=digest("runtime/modules.sha256"),
+            copy_windows_sha256=digest(out / "rv32/glide/Scatter.lean"),
             owner_windows_sha256=digest(out / "rv32/glide/Pins.lean"),
             caller_windows_sha256=digest(out / "rv32/glide/Windows.lean"),
             joined_observations=joined, rejected_transfers=rejected,
@@ -105,13 +110,18 @@ data = dict(target="core-p4-glide", lean="4.36.0",
                                  "Wire", "Channel", "Atomic", "Target", "Admission", "Screen", "RankCall", "Packet",
                                  "Ends", "Rows", "Fill", "Origin", "Supply", "Mixed", "BallotGate",
                                  "TargetGate", "Octets", "Joined", "PortReplay", "Owners", "Reader",
-                                 "Receive", "Payload", "Exchange", "Prepare", "Held", "Update")},
+                                 "Receive", "Payload", "Exchange", "Prepare", "Held", "Update", "Relay",
+                                 "Copy", "Capture", "Score", "RelayReplay")},
             calls_sha256=digest(out / "calls"), frames_sha256=digest(out / "frames"),
             staged_sha256={file: digest(app.parent / "firmware/panel" / file)
                            for file in ("Glide.h", "GlideScreen.h", "Terrain.h", "Kernel.h", "Notify.h", "Sample.h", "Glide.S", "Transfer.h", "Transfer.S")},
             direct_calls=callsites, caller_windows=windows,
             traces=["GlideRV." + name for name in
-                    ("Bridge.screen_edge", "Bridge.Glue.update_image", "Bridge.Glue.held_ballot", "Bridge.Glue.held_target", "Bridge.Glue.post_payload", "Bridge.Glue.empty_image", "Bridge.Glue.exchange_image",
+                    ("Bridge.Glue.Score.listed_score", "Bridge.Glue.Score.destination_score", "Bridge.Glue.Score.trip_store",
+                     "Bridge.Glue.Work.at_post", "Bridge.Glue.Work.listed_member", "Bridge.Glue.Work.destination",
+                     "Bridge.Glue.Work.Listed.copy_image", "Bridge.Glue.Work.Destination.copy_image",
+                     "Bridge.Glue.relay_image", "Bridge.Glue.retain_image", "Bridge.Glue.overwrite_image",
+                     "Bridge.screen_edge", "Bridge.Glue.update_image", "Bridge.Glue.held_ballot", "Bridge.Glue.held_target", "Bridge.Glue.post_payload", "Bridge.Glue.empty_image", "Bridge.Glue.exchange_image",
                      "Bridge.Glue.Held.packet", "Bridge.Glue.payload_image", "Bridge.Glue.joined_image", "Bridge.Glue.target_gate", "Bridge.Glue.failed",
                      "Bridge.Glue.ballot_image", "Bridge.Glue.Ballot.decision", "Bridge.Fill.supply_image",
                      "Bridge.Fill.offers", "Bridge.Fill.Represents.batch", "Bridge.Fill.fill_image",
