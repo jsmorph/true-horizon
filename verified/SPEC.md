@@ -23,7 +23,10 @@ requires review before adoption. The panel remains the comparison baseline.
 **1a.** [Glide](Horizon/Glide.lean) replaces the decision in [Glide.h](../firmware/panel/Glide.h).
 Supply eligible candidates with unique stable positive IDs, a single optional
 exclusion and the current raw margin of each. The adapter encodes feet as
-`1048576 + floor(16 * feet)` for −65536 to +65536 ft. It rejects missing values.
+`1048576 + floor(16 * feet)` for −65536 to +65536 ft. The JavaScript adapter
+rejects missing values. The [panel adapter](runtime/README.md#what-runs) removes
+unavailable slots before the sweep, preserves original indices and restarts its
+own history on a change of exclusion or an observation gap of at least 5000 ms.
 A nonnegative margin takes precedence over every negative one **before** applying
 the incumbent's 250 ft preference. Among short fields maximize adjusted margin.
 Among the others compare adjusted 500 ft bands capped at three, surface rank,

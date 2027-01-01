@@ -46,7 +46,7 @@ chooser: check-chooser
 	cmp build/chooser.wasm dist/chooser.wasm
 
 check-chooser:
-	$(BUILD) Horizon.ChooserCompiled Horizon.Certificate LeanExe.Pipeline.FileBytes
+	$(BUILD) Horizon.ChooserCompiled Horizon.Shadow Horizon.Certificate LeanExe.Pipeline.FileBytes
 	mkdir -p build
 	$(RUN) bash checks/chooser.sh
 	$(CXX) -std=c++17 -O1 -I ../firmware/panel checks/GlideChoice.cpp -o build/chooser
@@ -99,3 +99,60 @@ sequence:
 	  $(addprefix Horizon.,$(addsuffix Compiled,$(PROCEDURE)))
 	mkdir -p build
 	CXX="$(CXX)" $(RUN) bash checks/parity.sh $(PROCEDURE)
+
+# Opt-in chooser integration. All staged sources and executables stay in build/.
+RT = build/runtime
+RTFLAGS = -std=c++17 -O2 -UNDEBUG -Wall -I../firmware/panel -I$(RT)
+RTLINK = -L$(RT) -lwamr -Wl,--gc-sections,-rpath,'$$ORIGIN'
+.PHONY: runtime runtime-wasm runtime-prepare runtime-native runtime-panel runtime-bench
+
+runtime-prepare:
+	mkdir -p $(RT)
+	python3 runtime/embed.py
+	CC="$(CC)" bash runtime/wasm.sh
+	$(CXX) $(RTFLAGS) -c runtime/Wamr.cpp -o $(RT)/Wamr.o
+	$(CXX) -std=c++17 -O1 -I ../firmware/panel checks/GlideChoice.cpp -o build/chooser
+
+runtime-native: chooser
+	$(BUILD) LeanExe.Native.CText
+	mkdir -p $(RT)
+	$(RUN) lean --run runtime/Emit.lean build/chooser.wasm $(RT)/ChooserC.inc
+	$(CC) -std=c99 -Os -ffunction-sections -fdata-sections -I$(RT) -c runtime/native.c -o $(RT)/native.o
+
+runtime-wasm: runtime-prepare
+	$(CXX) $(RTFLAGS) runtime/Check.cpp $(RT)/Wamr.o $(RTLINK) -o $(RT)/check
+	node checks/chooser.mjs shadow
+	$(MAKE) runtime-panel BACKEND=wasm
+
+runtime-bench: runtime-native runtime-prepare
+	$(CXX) $(RTFLAGS) -DWITH_NATIVE runtime/Check.cpp $(RT)/Wamr.o $(RT)/native.o $(RTLINK) -o $(RT)/check
+	node checks/chooser.mjs shadow
+	$(CXX) $(RTFLAGS) runtime/Bench.cpp $(RT)/Wamr.o $(RT)/native.o $(RTLINK) -o $(RT)/bench
+	$(RT)/bench
+
+PANEL_WASM = firmware/panel/Wamr.cpp -L.. -lwamr -Wl,-rpath,'$$ORIGIN/..'
+PANEL_NATIVE = ../native.o -Wl,--gc-sections
+# Run from the staged tree so that the renderer can open its own test fixtures.
+runtime-panel:
+	python3 runtime/stage.py $(BACKEND)
+	cd $(RT)/$(BACKEND) && $(CXX) -std=c++17 -O1 -UNDEBUG -I. -I.. -I../../../../tests/host \
+	  -Ifirmware/libraries/PodLink/src -Ifirmware/libraries/CabinV2/src ../../../runtime/Panel.cpp \
+	  $(if $(filter wasm,$(BACKEND)),$(PANEL_WASM),$(PANEL_NATIVE)) \
+	  -o panel-shadow
+ifeq ($(BACKEND),wasm)
+	python3 runtime/embed.py $(RT)/wasm/panel-shadow
+endif
+	cd $(RT)/$(BACKEND) && ./panel-shadow
+
+runtime: runtime-bench
+	$(MAKE) runtime-panel BACKEND=wasm
+	$(MAKE) runtime-panel BACKEND=native
+
+.PHONY: runtime-p4-wasm runtime-p4-native
+runtime-p4-wasm: chooser
+	mkdir -p $(RT)
+	python3 runtime/embed.py
+	bash runtime/p4.sh wasm
+
+runtime-p4-native: runtime-native
+	bash runtime/p4.sh native

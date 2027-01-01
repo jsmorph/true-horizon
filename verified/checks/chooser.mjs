@@ -5,7 +5,10 @@ import {fileURLToPath} from "node:url";
 import {openChooser} from "../chooser.mjs";
 
 const target = process.argv[2] === "full" ? "horizon" : "chooser";
-const {choose} = openChooser(readFileSync(new URL(`../build/${target}.wasm`, import.meta.url)));
+const shadow = process.argv[2] === "shadow";
+const folder = shadow ? "dist" : "build";
+const {choose} = openChooser(readFileSync(new URL(`../${folder}/${target}.wasm`, import.meta.url)));
+const replay = [];
 
 // 1a. Keep baseline and replacement histories independent throughout each trial.
 const csv = execFileSync(fileURLToPath(new URL("../build/chooser", import.meta.url)),
@@ -27,6 +30,12 @@ for (const group of frames.values()) {
   const exclude = omit === "-" ? 0 : rows[group.findIndex(r => r[8] === omit)].id;
   const result = choose(rows, +time, state.get(trial), exclude);
   state.set(trial, result);
+  if (shadow) {
+    const trialIndex = [...state.keys()].indexOf(trial);
+    const baselineIndex = +group[0][13];
+    replay.push([trialIndex, time, exclude, baselineIndex, ...result, rows.length,
+      ...rows.flatMap(r => [r.id, r.marginFt])].join(" "));
+  }
   const eligible = rows.filter(r => r.id !== exclude);
   const chosen = eligible.find(r => r.id === result[0]);
   assert.ok(chosen);
@@ -47,3 +56,8 @@ assert.deepEqual(choose([field(1,-0.01),field(2,0)], 42, [1,0,0]), [2,0,0]);
 assert.deepEqual(choose([], 42, [1,2,10]), [0,0,0]);
 assert.throws(() => choose([field(1,NaN)], 0));
 assert.throws(() => choose([pair[0],pair[0]], 0));
+
+if (shadow) {
+  const check = fileURLToPath(new URL("../build/runtime/check", import.meta.url));
+  execFileSync(check, {input: replay.join("\n") + "\n", stdio: ["pipe", "inherit", "inherit"]});
+}

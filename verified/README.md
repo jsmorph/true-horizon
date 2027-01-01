@@ -13,8 +13,10 @@ and curved paths, holds, glidepath alerts, terrain fallback and wind initializat
 step transitions and output consistency. The 26 files expose 136 distinct
 flight operations.
 
-The code runs separately from the panel. No firmware, sensor driver, display, or aircraft
-control is changed. Use simulated inputs. These are proposed requirements for review,
+The [shadow chooser](runtime/README.md) runs inside an opt-in copy of the panel
+with WAMR or generated C. The stock panel retains all decisions. Try
+`make -C verified runtime-wasm` on x86-64 Linux. Use simulated inputs.
+These are proposed requirements for review,
 with no claim of flight suitability, certification or equivalence to all of True Horizon.
 
 The program takes integer words, has no host imports or start function, and passes
