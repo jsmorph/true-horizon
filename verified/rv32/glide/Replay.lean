@@ -1,3 +1,4 @@
+import rv32.glide.Survey
 import rv32.glide.Performance
 import rv32.glide.Through
 open P4 GlideRV
@@ -10,6 +11,9 @@ def word (s : String) : IO W := do
 def ranges : List (W × Array W) :=
   (Dwell.functionPC,(Dwell.unpack Dwell.appBytes).toArray) ::
   (Bridge.Aircraft.address,(Dwell.unpack Bridge.Aircraft.image).toArray) ::
+  (Bridge.Grid.address,(Dwell.unpack Bridge.Grid.image).toArray) ::
+  (Bridge.Field.address,(Dwell.unpack Bridge.Field.image).toArray) ::
+  (Bridge.Ray.address,(Dwell.unpack Bridge.Ray.image).toArray) ::
   (Bridge.address,(Dwell.unpack Bridge.image).toArray) ::
     images.map (fun (_,a,b) => (a,(Dwell.unpack b).toArray))
 
@@ -17,33 +21,46 @@ def linkedCode (pc : W) : Option W := do
   guard (pc % 4 == 0)
   ranges.findSome? fun (a,xs) => xs[(pc-a).toNat/4]?
 
-def flight (row : List String) (index : Nat) : IO String := do
+def packetRun (name : String) (row : List String) (index : Nat) : IO String := do
   let xs := (← row.mapM word).toArray
-  unless xs.size == 15 do throw (IO.userError "bad flight packet")
+  let (addr,inputs,size,stack,fuel) := match name with
+    | "flight" => (Bridge.Aircraft.address,11,15,32,Bridge.Aircraft.steps)
+    | "grid" => (Bridge.Grid.address,5,18,16,Bridge.Grid.steps)
+    | "field" => (Bridge.Field.address,7,9,16,Bridge.Field.steps (xs.size-9))
+    | _ => (Bridge.Ray.address,5,6,16,Bridge.Ray.steps (xs.size-6))
+  unless xs.size ≥ size && (size ≤ 9 || xs.size == size) do throw (IO.userError "bad packet")
+  let base : W := if xs.size == size then 0 else 0x9000
+  let bytes := 4*(xs.size-size)
   let packet : W := 0x4000
   let sp : W := 0x8000
   let ra : W := if index%2 == 0 then 0x40001002 else 0x40001004
   let s : State := {
-    pc := Bridge.Aircraft.address
+    pc := addr
     regs := fun j => if j.val == 0 then ra else if j.val == 1 then sp else
-      if j.val == 9 then packet else 0x7160ffee + UInt32.ofNat (index+j.val)
+      if j.val == 9 then packet else if j.val == 10 then base else 0x7160ffee + UInt32.ofNat (index+j.val)
     mem := fun a =>
       let i := (a-packet).toNat
-      if i < 44 then (xs[i/4]! >>> UInt32.ofNat (i%4*8)).toUInt8 else 0xef
+      let j := (a-base).toNat
+      if i < 4*inputs then (xs[i/4]! >>> UInt32.ofNat (i%4*8)).toUInt8
+      else if j < bytes then (xs[size+j/4]! >>> UInt32.ofNat (j%4*8)).toUInt8 else 0xef
     trace := []
     reads := 5 }
-  let normal := fun a => (packet ≤ a && a < packet+60) || (sp-32 ≤ a && a < sp)
-  let some t := run ⟨normal,fun _ => false⟩ (fun _ => 0) linkedCode Bridge.Aircraft.steps s
-    | throw (IO.userError s!"flight stopped at {index}")
+  let normal := fun a => (a-packet).toNat < 4*size || (a-base).toNat < bytes ||
+    (sp-UInt32.ofNat stack ≤ a && a < sp)
+  let some t := run ⟨normal,fun _ => false⟩ (fun _ => 0) linkedCode fuel s
+    | throw (IO.userError s!"{name} stopped at {index}")
   unless t.pc == ra && t.reads == 5 && t.trace.isEmpty do
-    throw (IO.userError s!"flight did not return cleanly at {index}")
+    throw (IO.userError s!"{name} did not return cleanly at {index}")
   for j in [:32] do
     if !caller j && regs s j != regs t j then
-      throw (IO.userError s!"flight clobbered x{j} at {index}")
-  for j in [:15] do
+      throw (IO.userError s!"{name} clobbered x{j} at {index}")
+  for j in [:size] do
     unless load32 t.mem (packet+UInt32.ofNat (4*j)) == xs[j]! do
-      throw (IO.userError s!"flight word {j} differs at {index}")
-  return "flight"
+      throw (IO.userError s!"{name} word {j} differs at {index}")
+  for j in [:xs.size-size] do
+    unless load32 t.mem (base+UInt32.ofNat (4*j)) == xs[size+j]! do
+      throw (IO.userError s!"{name} overwrote a sample at {index}")
+  return name
 
 def notify (row : List String) (index : Nat) : IO String := do
   let packet : W := 0x4000
@@ -91,7 +108,7 @@ def notify (row : List String) (index : Nat) : IO String := do
 def replay (line : String) (index : Nat) : IO String := do
   let name :: a :: b :: args := line.trimAscii.toString.splitOn " "
     | throw (IO.userError s!"malformed row {index}")
-  if name == "flight" then return ← flight (a::b::args) index
+  if ["flight","grid","field","ray"].contains name then return ← packetRun name (a::b::args) index
   if name == "notify" then return ← notify (a::b::args) index
   let some (_, addr, bytes) := images.find? (fun i => i.1 == name)
     | throw (IO.userError s!"no such leaf {name}")
@@ -141,6 +158,12 @@ def main : IO Unit := do
   let flights := (names.filter (· == "flight")).size
   unless flights > 0 do throw (IO.userError "missing flight replays")
   unless frames > 0 do throw (IO.userError "missing controller replays")
-  IO.println s!"{names.size-frames-flights} calls agree with the host reference"
+  let mut packets := 0
+  for kind in ["grid","field","ray"] do
+    let k := (names.filter (· == kind)).size
+    unless k > 0 do throw (IO.userError s!"missing {kind} replays")
+    packets := packets + k
+    IO.println s!"{k} linked {kind} packets agree"
+  IO.println s!"{names.size-frames-flights-packets} calls agree with the host reference"
   IO.println s!"{flights} linked flight packets agree after {Bridge.Aircraft.steps} instructions each"
   IO.println s!"{frames} linked controller frames agree through dispatch ({Bridge.steps} steps to entry)"

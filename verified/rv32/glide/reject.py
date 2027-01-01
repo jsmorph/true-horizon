@@ -46,7 +46,12 @@ example : bad_{name} = glideElf% {addr} {len(code)} ∧
 for symbol, op, mutant, expected in (
         ("notify", 0x0045a503, 0x0005a503, "call0"),
         # Shift the packed headwind by 15 instead of 16.
-        ("flight", 0x0104d693, 0x00f4d693, "call9")):
+        ("flight", 0x0104d693, 0x00f4d693, "call9"),
+        # Request the third corner twice, confuse field distance with
+        # elevation and pass the reserve instead of the radial stride.
+        ("grid", 0x00300693, 0x00200693, "call6"),
+        ("field", 0x01452603, 0x01852603, "call0"),
+        ("ray", 0x00c42683, 0x00842683, "call1")):
     with TemporaryDirectory(dir="build/rv32") as tmp:
         out = Path(tmp) / app
         out.mkdir(parents=True)

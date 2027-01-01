@@ -65,11 +65,6 @@ struct Path {
 
 // The integer entry consumes binary32 bit patterns, with no host
 // floating point between scaling, the wind triangle and energy costs.
-#ifdef __riscv
-#define GLIDE_CALC __attribute__((noipa, aligned(4), optimize("O2","no-optimize-sibling-calls"), target("arch=rv32imaf_zicsr_zifencei")))
-#else
-#define GLIDE_CALC
-#endif
 extern "C" GLIDE_CALC void horizon_flight(U* w) {
   const U n = glide_nearest(w[0],10);
   const U e = glide_nearest(w[1],10);
@@ -94,6 +89,19 @@ extern "C" GLIDE_CALC void horizon_flight(U* w) {
   w[12] = U(wind)*valid;
   w[13] = U(wind >> 32)*valid;
   w[14] = reserve*valid;
+}
+extern "C" GLIDE_CALC void horizon_field(U* w, const U* data) {
+  const Pair a = glide_point(w[0],w[1],w[5],w[6],w[2],1,1);
+  const U n = glide_plan(w[4],w[3],w[1]);
+  const Pair y = glide_fieldScan(w[0],w[1],w[2],w[3],U(a),0,n,data);
+  w[7] = U(y);
+  w[8] = U(y >> 32);
+}
+
+extern "C" GLIDE_CALC void horizon_ray(U* w, const U* data) {
+  const U n = glide_plan(w[4],w[3],w[1]);
+  const Pair y = glide_rayScan(w[0],w[1],w[2],w[3],0,0,n,data);
+  w[5] = U(y);
 }
 #undef GLIDE_CALC
 
@@ -136,7 +144,9 @@ float radial(const Path& p, Ground& ground, float north, float east, float step)
   U end = glide_horizonEnd(p.start,p.rate);
   U n = glide_plan(end,stride,p.rate);
   acquire(ground,n,stride,north,east);
-  return lo(glide_rayScan(p.start,p.rate,p.reserve,stride,0,0,n,samples)) / 1000.f;
+  U w[6] = {p.start,p.rate,p.reserve,stride,end};
+  horizon_ray(w,samples);
+  return w[5] / 1000.f;
 }
 
 template <class Spare, class Ground>
@@ -149,11 +159,13 @@ Spare field(const Path& path, Ground* ground, float nm, float north, float east,
   if (ground && feet(margin) >= -1500) {
     U stride = spacing(step);
     if (!stride || !samples) return {};
-    U n = glide_plan(distance > 250 ? distance-250 : 1,stride,path.rate);
+    U end = distance > 250 ? distance-250 : 1;
+    U n = glide_plan(end,stride,path.rate);
     acquire(*ground,n,stride,north,east);
-    Pair update = glide_fieldScan(path.start,path.rate,path.reserve,stride,margin,0,n,samples);
-    margin = lo(update);
-    at = hi(update);
+    U w[9] = {path.start,path.rate,path.reserve,stride,end,distance,grid(fieldFt,true)};
+    horizon_field(w,samples);
+    margin = w[7];
+    at = w[8];
     if (!margin) return {};
   }
   return {feet(margin), at / 1000.f, at != 0, margin};

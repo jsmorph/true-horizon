@@ -284,6 +284,7 @@ int main() {
   assert(wasm.begin());
   scenarios();
   sampleCases();
+  packetCases();
   flightCases();
   decisionCases();
   boundaries();

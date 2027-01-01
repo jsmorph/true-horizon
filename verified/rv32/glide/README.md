@@ -3,7 +3,7 @@
 **Claim.** For the [recorded application](evidence.json), 29 linked RV32
 routines implement the stated discrete equations and transitions.
 The [wind and energy controller](PERFORMANCE.md) runs from binary32 words
-through return. The [alert controller](CONTROLLER.md) has a single execution proof from
+through return. The [terrain controllers](TERRAIN.md) prove the linked grid, ray and field computations through return. The [alert controller](CONTROLLER.md) has a single execution proof from
 the prepared watch packet through the dispatch decision and history
 update. The upstream [field-to-packet composition](Panel.lean) still
 requires the stated calls and data connections. The experimental build
@@ -26,9 +26,9 @@ count, and the individual direct calls. A new link needs a fresh check.
 
 | Evidence | Checked result |
 | --- | --- |
-| Linked code | 29 native routines, the flight controller and the alert controller through dispatcher branch selection. All 66 identified direct calls are checked in both images. |
-| Proof dependencies | [58 composition and supporting theorems](Audit.lean), the individual file proofs and the dispatcher use only the allowed Lean foundations. |
-| Synthetic replay | 9,987 isolated calls, 108 complete flight packets, 231 connected controller frames and 103 separate dispatcher frames. [The host harness](Compare.cpp) exercises the staged headers. |
+| Linked code | 29 native routines, the flight, grid, ray and field controllers and the alert controller through dispatcher branch selection. All 70 identified direct calls are checked in both images. |
+| Proof dependencies | [64 composition and supporting theorems](Audit.lean), the individual file proofs and the dispatcher use only the allowed Lean foundations. |
+| Synthetic replay | 12,698 isolated calls, 280 terrain packets, 108 complete flight packets, 231 connected controller frames and 103 separate dispatcher frames. [The host harness](Compare.cpp) exercises the staged headers. |
 | Desktop regression | The repository desktop suite covers the baseline firmware. The staged P4 tests above supply separate evidence for the experimental path. |
 
 ## Calculation requirements

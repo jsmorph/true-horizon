@@ -1,3 +1,4 @@
+import rv32.glide.Survey
 import rv32.glide.Performance
 import rv32.glide.Through
 import rv32.glide.Calls
@@ -20,13 +21,18 @@ run_cmd do
     ``Bridge.body_image,``Bridge.setup_image,``Bridge.dispatcher,``Bridge.through_image,
     ``Binary.near,``Binary.endpoints,``Bridge.Aircraft.identical,``Bridge.Aircraft.flight_image,
     ``Bridge.Aircraft.conversions,``Bridge.Aircraft.proposal,``Bridge.Aircraft.components,
-    ``Bridge.Aircraft.performance,``Bridge.Aircraft.solution_image]
+    ``Bridge.Aircraft.performance,``Bridge.Aircraft.solution_image,
+    ``Bridge.Grid.identical,``Bridge.Ray.identical,``Bridge.Field.identical,
+    ``Bridge.grid_image,``Bridge.reach_image,``Bridge.clearance_image]
   for thm in names do
     for ax in ← collectAxioms thm do
       unless #[``propext,``Classical.choice,``Quot.sound].contains ax do
         throwError "Unexpected axiom {ax} in {thm}"
   logInfo m!"Checked dependencies of {names.length} glide theorems"
 
+#print axioms Bridge.grid_image
+#print axioms Bridge.reach_image
+#print axioms Bridge.clearance_image
 #print axioms Bridge.Aircraft.solution_image
 #print axioms Bridge.through_image
 #print axioms panel_image

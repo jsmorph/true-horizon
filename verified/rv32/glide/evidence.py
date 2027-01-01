@@ -21,6 +21,8 @@ app, blocks, controllers = link["app"], {}, {}
 _, start, _, words = link["image"](blocks, controllers)
 out = Path("build/rv32")
 calls = Counter(row.split()[0] for row in (out / "calls").read_text().splitlines())
+packets = {s: calls.pop(s, 0) for s in ("grid", "ray", "field")}
+link["require"](all(packets.values()), "missing terrain replays")
 flights = calls.pop("flight", 0)
 link["require"](flights > 0, "missing flight replays")
 frames = calls.pop("notify", 0)
@@ -50,6 +52,10 @@ regions["horizon_flight"] = dict(record(addr, code, "GlideRV.Bridge.Aircraft.sol
     steps_to_return=len(code)//4+sum(len(blocks[name[6:]][1])//4 for name, caller, _ in sites.values()
         if caller == "horizon_flight" and name.startswith("glide_")),
     end="return to saved address", controller_proof_sha256=digest(out / "rv32/glide/FlightRun.lean"))
+for name, theorem in [("grid", "grid_image"), ("ray", "reach_image"), ("field", "clearance_image")]:
+    addr, code = controllers[name]
+    regions["horizon_"+name] = dict(record(addr, code, "GlideRV.Bridge."+theorem, packets[name]),
+        end="return to saved address", controller_proof_sha256=digest(out / f"rv32/glide/{name.title()}Run.lean"))
 data = dict(target="core-p4-glide", lean="4.36.0",
             leanexe="390be4f5d7cdc0f9cc126acb85cd29a9eaa53c34",
             wamr="47c7c85ac21f240a878026af603e032065d183fb",
@@ -61,7 +67,8 @@ data = dict(target="core-p4-glide", lean="4.36.0",
                            for file in ("Glide.h", "GlideScreen.h", "Terrain.h", "Kernel.h", "Notify.h", "Sample.h", "Glide.S")},
             direct_calls=callsites,
             traces=["GlideRV." + name for name in
-                    ("Bridge.Aircraft.flight_image", "Bridge.Aircraft.solution_image", "Bridge.notify_image", "Bridge.next_ready", "Bridge.handoff_image", "Bridge.delivery_image",
+                    ("Bridge.grid_image", "Bridge.reach_image", "Bridge.clearance_image",
+                     "Bridge.Aircraft.flight_image", "Bridge.Aircraft.solution_image", "Bridge.notify_image", "Bridge.next_ready", "Bridge.handoff_image", "Bridge.delivery_image",
                      "Bridge.setup_image", "Bridge.dispatcher", "Bridge.through_image", "transfer", "return_image", "loop_return_image", "ray_image", "minimum_image",
                      "best_image", "planned_image", "field_image", "radial_image", "quant_image",
                      "solve_image", "flight_bound", "components_image", "levels_image",

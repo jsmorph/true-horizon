@@ -8,19 +8,32 @@ ARITY = dict(levels=2, pace=4, filterStep=5, thresholds=2, hold=7,
 
 
 def generate(controllers, sites, output=Path("build/rv32/rv32/glide/Notify.lean")):
-    prove("notify", controllers, sites, output)
-    if "flight" in controllers:
-        prove("flight", controllers, sites, output.with_name("FlightRun.lean"))
+    for symbol in controllers:
+        prove(symbol, controllers, sites, output.with_name(CONFIG[symbol][0]+".lean"))
+
+
+# Script file, handwritten specification, namespace, packet words,
+# frame words, packet register and the arity of each callable procedure.
+CONFIG = {
+    "notify": ("Notify", "NotifySpec", "", 13, 8, 11, ARITY),
+    "flight": ("FlightRun", "FlightSpec", ".Aircraft", 15, 8, 10,
+               dict(nearest=2, project=4, resolve=2, forward=2, wind=6,
+                    quant=3, costs=4, start=3, permit=2)),
+    "grid": ("GridRun", "TerrainSpec", ".Grid", 18, 4, 10, dict(quant=3,cell=5,vertex=4)),
+    "field": ("FieldRun", "TerrainSpec", ".Field", 9, 4, 10, dict(point=7,plan=3,fieldScan=7)),
+    "ray": ("RayRun", "TerrainSpec", ".Ray", 6, 4, 10, dict(plan=3,rayScan=7)),
+}
 
 
 def prove(symbol, controllers, sites, output):
-    flight = symbol == "flight"
-    size, base_reg = (15, 10) if flight else (13, 11)
-    arities = (dict(nearest=2, project=4, resolve=2, forward=2, wind=6,
-                    quant=3, costs=4, start=3, permit=2) if flight else ARITY)
-    namespace = "GlideRV.Bridge" + (".Aircraft" if flight else "")
+    _, spec, suffix, size, frame, base_reg, arities = CONFIG[symbol]
+    namespace = "GlideRV.Bridge"+suffix
+    returns = symbol != "notify"
+    array = symbol in ("field", "ray")
+    alloc = 4*frame
+    displacement = 2**32-alloc
     base, data = controllers[symbol]
-    lines = [f"""import rv32.glide.{"FlightSpec" if flight else "NotifySpec"}
+    lines = [f"""import rv32.glide.{spec}
 import rv32.glide.Calls
 open P4
 namespace {namespace}
@@ -38,7 +51,7 @@ structure Installed (code : Code) : Prop where
     proof = ["  have h0 := start (c := context p σ code s) (pc := address) entry"]
     registers = {k: f"(regs s {k})" for k in range(32)}
     registers[0] = "0"
-    slots = {k: f"((context p σ code s).input {k})" for k in range(size+8)}
+    slots = {k: f"((context p σ code s).input {k})" for k in range(size+frame)}
     outputs, calls, costs = [], [], []
     for j, (word,) in enumerate(iter_unpack("<I", data)):
         pc = base+4*j
@@ -48,7 +61,7 @@ structure Installed (code : Code) : Prop where
         new = f"h{j+1}"
         found = f"(w{j} inc.controller)"
         decl = f"private theorem w{j} {{code}} (inc : Includes (fetch address image) code) : "
-        if op == 103 and flight:
+        if op == 103 and returns:
             assert pc+4 == base+len(data)
             lines.append(decl + f"""
     (code {pc}).bind decode = some ret :=
@@ -70,12 +83,19 @@ structure Installed (code : Code) : Prop where
             out, call = f"y{len(outputs)}", f"call{len(outputs)}"
             outputs.append(out)
             calls.append(call)
-            costs.append("GlideRV."+name+".length+1")
-            proof.append(f"""  obtain ⟨{out},{call},{new}⟩ := {prev}.call {common}
-    {name}_file.2.2 inc.{name} [{','.join(args)}] (by
+            if name.endswith("Scan"):
+                mode = str(name == "rayScan").lower()
+                costs.append(f"Stream.steps (Stream.scan {mode}) length")
+                invoke = f"""{prev}.loop {common}
+    {mode} rfl rfl {name}_file.2.2 inc.{name} samples rfl {args[-1]} rfl
+    (samples.count {calls[-2]})"""
+            else:
+                costs.append("GlideRV."+name+".length+1")
+                invoke = f"{prev}.call {common} {name}_file.2.2 inc.{name}"
+            proof.append(f"""  obtain ⟨{out},{call},{new}⟩ := {invoke} [{','.join(args)}] (by
       intro t f
       simp only [{','.join(f'f {i} (by exact of_decide_eq_true rfl) {v} rfl' for i, v in enumerate(args, 10))}]
-      rfl)""")
+      {" " if name.endswith("Scan") else "rfl"})""")
             for i in [1,5,6,7,*range(10,18),*range(28,32)]:
                 registers.pop(i, None)
             registers[10], registers[11] = out+".1", out+".2"
@@ -125,15 +145,15 @@ structure Installed (code : Code) : Prop where
     else:
         raise ValueError("no dispatch")
     saved = ",".join(f"z.slots {i} (by exact of_decide_eq_true rfl)" for i in range(size))
-    if flight:
+    if returns:
         keep = [0,1,3,4,8,9,*range(18,28),2]
         cases = " ∨ ".join(f"j = {i}" for i in keep)
         names = "|".join("rfl" for _ in keep)
         proof.append(f"""  have sp : regs t 2 = regs s 2 := by
-    have eq := f 2 (by decide) (regs s 2 + 4294967264 + 32) rfl
-    rw [eq,UInt32.add_assoc,show (4294967264 : W)+32 = 0 from rfl,UInt32.add_zero]
-  let record : Record (context p σ code s).input := ⟨{','.join(outputs+calls)}⟩
-  refine ⟨record,t,ran,pos,sp,?_,?_,z.outside,z.trace,z.reads⟩
+    have eq := f 2 (by decide) (regs s 2 + {displacement} + {alloc}) rfl
+    rw [eq,UInt32.add_assoc,show ({displacement} : W)+{alloc} = 0 from rfl,UInt32.add_zero]
+  let record : Record (context p σ code s).input{" xs" if array else ""} := ⟨{','.join(outputs+calls)}⟩
+  refine ⟨record,t,{"counted ran (by unfold steps;omega)" if array else "ran"},pos,sp,?_,?_,z.outside,z.trace,z.reads⟩
   · intro j hj hc
     have cases : {cases} := by simp [caller] at hc;omega
     rcases cases with {names} <;> first | exact sp | exact f _ (by decide) _ rfl
@@ -141,20 +161,20 @@ structure Installed (code : Code) : Prop where
     rw [{saved}]
     rfl""")
     else:
-        proof.append(f"""  let record : Record (context p σ code s).input := ⟨{','.join(outputs+calls)}⟩
+        proof.append(f"""  let record : Record (context p σ code s).input{" xs" if array else ""} := ⟨{','.join(outputs+calls)}⟩
   refine ⟨record,t,ran,pos,f 2 (by decide) _ rfl,f 10 (by exact of_decide_eq_true rfl) _ rfl,f 11 (by exact of_decide_eq_true rfl) _ rfl,
     f 12 (by exact of_decide_eq_true rfl) _ rfl,f 13 (by exact of_decide_eq_true rfl) _ rfl,?_,z.outside,z.trace,z.reads⟩
   change [{','.join(f'load32 t.mem ((context p σ code s).slot {i})' for i in range(size))}] = _
   rw [{saved}]
   rfl""")
     lines.append(f"""
-def steps : Nat := {j+1}+{'+'.join(costs)}
+def steps{" (length : Nat)" if array else ""} : Nat := {j+1}+{'+'.join(costs)}
 
 theorem {symbol}_image (p : Platform) (σ : Nat → W) (code : Code) (s : State)
-    (inc : Installed code) (entry : s.pc = address){" (aligned : Address s)" if flight else ""}
-    (layout : Layout (context p σ code s)) :
-    ∃ (a : Record (context p σ code s).input) (t : State),
-      {"Returned" if flight else "Reached"} (context p σ code s) steps a t := by""")
+    (inc : Installed code) (entry : s.pc = address){" (aligned : Address s)" if returns else ""}
+    (layout : Layout (context p σ code s)){" (xs : List W) (samples : Samples (context p σ code s) xs)" if array else ""} :
+    ∃ (a : Record (context p σ code s).input{" xs" if array else ""}) (t : State),
+      {"Returned" if returns else "Reached"} (context p σ code s) {"(steps xs.length)" if array else "steps"} a t := by""")
     lines.extend(proof)
     lines.extend(["end "+namespace, ""])
     output.write_text("\n".join(lines))

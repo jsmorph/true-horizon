@@ -66,3 +66,45 @@ void sampleCases() {
   assert(terrainCode(0,0,-.001f,0,432000,tile) == gap);
   assert(terrainCode(0,0,NAN,0,432000,tile) == gap);
 }
+
+// Exercise the compiled caller interfaces. Record a separate, complete
+// frame in addition to each leaf comparison.
+void packetCases() {
+  for (float dr : {-65536.f,-1.001f,-.001f,-0.f,0.999f,1.f,256.f,65535.5f})
+    for (float dc : {-65536.f,-.001f,0.f,1.f,65535.5f})
+      for (U width : {1024u,1296000u}) {
+        U w[18] = {255,width-1,binary32(dr),binary32(dc),width};
+        horizon_grid(w);
+        std::printf("grid");
+        for (U x : w) std::printf(" %u",x);
+        std::puts("");
+        unsigned calls = 0;
+        U height = terrainCode(255,width-1,dr,dc,width,[&](U i,U j,U k) {
+          assert(calls < 4 && i == w[6+3*calls] && j == w[7+3*calls] && k == w[8+3*calls]);
+          ++calls;
+          return 32768u;
+        });
+        assert(calls == (w[5]==UINT32_MAX ? 0u : 4u));
+        assert(height == (calls ? 6553600u : gap));
+      }
+  for (U length : {0u,1u,2u,5u,20u})
+    for (U bad : {0u,1u,4u,19u,20u})
+      for (U value : {0u,6553600u,6903600u,gap}) {
+        U words[20] = {};
+        for (U i=0;i<length;++i) words[i] = i==bad ? value : 6553600;
+        const U end = length*200+1;
+        U ray[6] = {6853600,500,400,200,end};
+        U field[9] = {6853600,500,400,200,end,end+250,6553600};
+        horizon_ray(ray,length ? words : nullptr);
+        horizon_field(field,length ? words : nullptr);
+        if (bad<length && value==gap) assert(field[7]==0 && ray[5]<=bad*200);
+        if (bad>=length) assert(ray[5]==length*200);
+        std::printf("ray");
+        for (U x : ray) std::printf(" %u",x);
+        for (U i=0;i<length;++i) std::printf(" %u",words[i]);
+        std::printf("\nfield");
+        for (U x : field) std::printf(" %u",x);
+        for (U i=0;i<length;++i) std::printf(" %u",words[i]);
+        std::puts("");
+      }
+}

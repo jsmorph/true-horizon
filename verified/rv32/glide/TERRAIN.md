@@ -1,0 +1,46 @@
+# Terrain addresses, radial reach and field clearance
+
+**What is proved.** For the linked P4 code identified in [the build record](evidence.json),
+[three theorems](Survey.lean) follow execution from C++ function entry to the
+caller's return address. They establish the results in packet memory, including
+the calculations, the arguments and results of each internal call, stack
+restoration and the number of steps. No intermediate call trace is supplied.
+
+| Entry and theorem | Input | Result |
+| --- | --- | --- |
+| `horizon_grid` · `grid_image` | Integer origin and grid width, binary32 row and column offsets in [−65,536, 65,536) | Floor both signed offsets. Wrap the column modulo width. Reject a cell whose top row is outside [0, width/2) with marker 0xffffffff. Otherwise store all four tile rows, tile columns and offsets within 256 × 256 tiles, including crossings of the longitude seam. Ignore the triples on rejection. |
+| `horizon_ray` · `reach_image` | Start, loss rate, reserve, stride, exclusive end and an array of height codes | Store the distance obtained by folding the reference ray rule over the planned samples. A blocked or missing row ends the clear prefix. Later clear rows cannot reopen it. |
+| `horizon_field` · `clearance_image` | Same route inputs plus destination distance and elevation | Store the lowest score and its location, including arrival. A score ≥2,000,000,000 is equivalent to nonnegative arrival margin and clearance at every planned sample. Any missing row forces the unjudged score zero. |
+
+**Preconditions.** The [memory layout](Bridge.lean) supplies mapped code, a valid
+return address, writable disjoint packet and stack slots, and the stated
+platform semantics. Width is 1–1,296,000, origin row 0–⌊width/2⌋ and column
+0–width. [Route bounds](Ground.lean) are inclusive. Start and destination
+height codes are at most 20,000,000, reserve at most 5,000 ft, loss rate
+1–50,000 ft/NM, end 1–80,000 and destination distance 0–80,000 in
+thousandths of a nautical mile. Distance times rate is at most 750,000,000
+for a field. The field end excludes the final 250 distance units, with a
+minimum end of one.
+
+The [input array](ScanBridge.lean) is readable and disjoint from the stack
+and packet. It has one height or gap code (20,000,001) for each positive
+multiple of the stride below the end whose product with rate is at most
+750,000,000. The compiled planner derives the count, including zero. The
+proof checks every array read during the scan and allows the step count
+to vary with length. The [clearance equation](Ground.lean) compares the
+arrival loss, destination height and tapered reserve with start height
+in units of 1/2,000 ft, then takes the minimum over the route.
+
+**Where evidence stops.** The panel supplies projection and terrain data.
+The linked grid proof ends at addresses. The [peak proof](TileProof.lean)
+starts at four raw samples. Tile fetching, interpreting absent tiles as
+water, mapping loading tiles to gaps and filling the array between calls
+are tested host behavior. The proofs establish neither the quality of those
+data nor clearance between samples. See the [interval assumptions](Envelope.lean).
+
+**Reproduction.** Run `make core-p4-glide` under `verified`. The
+[synthetic cases](TileTests.h) include seam, boundary, empty and missing
+data cases. [Replay](Replay.lean) compares 80 grid, 100 ray and 100 field
+packets with the linked instructions. [Negative checks](reject.py) regenerate
+proofs after changing a vertex index, distance load or stride load in both
+images. Each must fail at the affected handoff.
