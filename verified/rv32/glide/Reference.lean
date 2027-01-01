@@ -12,7 +12,7 @@ set_option maxHeartbeats 4000000
 def Called (pc : W) (bytes : List UInt8) (ops : body) (x : Regs) (y : Pair) :=
   Invoked pc bytes ops (· = x) y
 
-private theorem post {pc bytes ops x y rule}
+theorem post {pc bytes ops x y rule}
     (proof : Verified pc bytes ops rule) (h : Called pc bytes ops x y) : rule x y := by
   obtain ⟨r,rfl,ans⟩ := invocation proof h
   exact ans
@@ -142,14 +142,14 @@ private theorem sameHits (xs : List Pair) : safeReach xs =
       rw [← UInt32.toNat_inj,← UInt32.toNat_toUInt64,h]; rfl
     simp [widen,safeReach,safeHits,a,b,a',b']
 
-theorem ray_reference {xs out} (h : Ray xs 0 out) :
+theorem tag_reference {xs out} (h : Ray xs 0 out) :
     out.toNat = ((xs.map widen).foldr rayStep 0).toNat := by
-  rw [ray_image h,reach_spec, sameHits]; exact Nat.zero_max _
+  rw [ray_prefix h,reach_spec, sameHits]; exact Nat.zero_max _
 
 open Lean in
 run_cmd do
   for thm in [``wind_reference,``costs_reference,``point_reference,``smooth_reference,
-              ``start_reference,``ray_reference] do
+              ``start_reference,``tag_reference] do
     for ax in ← collectAxioms thm do
       unless #[``propext, ``Classical.choice, ``Quot.sound].contains ax do
         throwError "Unexpected axiom {ax} in {thm}"

@@ -50,14 +50,14 @@ Pair glide_point(U a, U v, U d, U g, U r, U f, U k) {
   return record("point", {a,v,d,g,r,f,k}, (y[0]-800000000000ULL)/100, y[1]);
 }
 Pair glide_limit(U m, U at, U n, U d) {
-  return record("limit", {m,at,n,d}, std::min(m,n), n < m ? d : at);
+  return (Pair(n < m ? d : at) << 32) | std::min(m,n);
 }
 Pair glide_advance(U tag, U d, U prev) {
   uint64_t y[1];
   assert(wasm.call<Op::range_rayReach>({tag,d,prev}, y));
   // The Wasm primitive folds backwards. A forward walk keeps the prefix on stop.
   bool cont = tag == 1 || tag == 2;
-  return record("advance", {tag,d,prev}, cont ? y[0] : prev, cont);
+  return (Pair(cont) << 32) | (cont ? y[0] : prev);
 }
 U glide_smooth(U l, U c, U r) {
   uint64_t y[1];
@@ -68,6 +68,10 @@ U glide_eligible(U id, U other, U current, U tight) {
   bool yes = tight && other >= zero && int64_t(other)-current >= 1000000;
   return record("eligible", {id,other,current,tight}, yes ? id : 65535);
 }
+
+#include "StageTests.h"
+#include "TileTests.h"
+#include "DecisionTests.h"
 
 struct Terrain {
   float at = 0, top = 0;
@@ -127,6 +131,23 @@ void scenarios() {
   r.field[0].airport = 0;
   r.field[0].spare = newField;
   assert(staged::Chooser{}.update(r, 0) == -1);
+  // Pass the original route margins all the way through an alternate election.
+  auto current = staged::spareTo(a,&flat,5*1852,0,0,.05f);
+  auto other = staged::spareTo(a,&flat,4*1852,0,0,.05f);
+  assert(current.code == zero && other.code == zero+1200000 && newField.code == 0);
+  r.fieldCount = 3;
+  r.field[1].airport = 1;
+  r.field[1].spare = current;
+  r.field[2].airport = 2;
+  r.field[2].spare = other;
+  staged::Chooser alternate;
+  staged::Watch judged;
+  uint16_t selected = staged::noAirport;
+  assert(alternate.update(r,100,1) == 2);
+  assert(judged.update(current.ft,60,2,other.ft,100,selected,current.code,other.code) == staged::Quiet);
+  assert(selected == 2);
+  r.field[2].spare = newField;
+  assert(alternate.update(r,200,1) == -1);
   std::fprintf(stderr, "Stock/staged at equality %.7f/%.7f NM, gap %.7f/%.7f NM, "
       "field %.2f/unknown ft, cleanup 0/1\n", stock,now,oldGap,newGap,oldField.ft);
   a.windNorthKt = -20;
@@ -151,6 +172,12 @@ void scenarios() {
 }
 
 void boundaries() {
+  U rows[] = {6553600,6553600,20000001,6553600};
+  for (U n : {0,1,2,3,4}) {
+    glide_fieldScan(grid(1000,false),0,0,50,zero+3000000,0,n,rows);
+    glide_rayScan(grid(1000,false),0,0,50,0,0,n,rows);
+  }
+  for (U end : {1,50,51,80000}) glide_plan(end,50,50000);
   uint64_t weak[2];
   assert(wasm.call<Op::horizon_windRate>({880,0,879,0,0,970},weak));
   assert(weak[0] && !glide_wind(880,0,879,0,0,970));
@@ -182,9 +209,7 @@ void boundaries() {
       glide_point(6553600+100000+diff,0,d,6553600,1000,f,k);
     }
   }
-  for (U t : {0,1,2,3,4}) for (U d : {0,1,2,80000}) glide_advance(t,d,1);
   for (int delta : {-1,0,1}) {
-    glide_limit(zero,10,zero+delta,20);
     for (U tight : {0,1}) for (U id : {0,65534,65535}) {
       glide_eligible(id,zero+delta,zero-1000000,tight);
       glide_eligible(id,zero+1000000+delta,zero,tight);
@@ -199,6 +224,8 @@ int main() {
   using namespace glideKernel;
   assert(wasm.begin());
   scenarios();
+  sampleCases();
+  decisionCases();
   boundaries();
   wasm.end();
 }

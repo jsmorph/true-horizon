@@ -13,7 +13,7 @@ for name in LeanExe/Base LeanExe/RV32/Machine; do
 done
 (cd "$lx" && lean -j2 -s 65536 -o "$out/LeanExe/Base.olean" LeanExe/Base.lean)
 python3 -B rv32/glide/model.py "$lx"
-for name in Machine Run Programs; do
+for name in Machine Run Programs Stream Pipeline Quant Tiles Decision; do
   src="rv32/glide/$name.lean"
   if [[ $name == Machine ]]; then src="$out/$src"; fi
   lean -j2 -s 65536 -o "$out/rv32/glide/$name.olean" "$src"

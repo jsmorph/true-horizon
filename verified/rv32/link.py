@@ -6,7 +6,9 @@ from struct import unpack_from, unpack
 
 glide = environ.get("GLIDE_P4") == "1"
 app = Path("build/core") / ("glide" if glide else "dwell") / "p4"
-leaves = ["project", "wind", "costs", "start", "point", "limit", "advance", "smooth", "eligible"]
+leaves = ["project", "wind", "costs", "start", "point", "smooth", "eligible",
+          "plan", "rayScan", "fieldScan", "quant", "horizonEnd", "cell", "vertex", "peak",
+          "priority", "bestScan", "settleChoice", "hold", "filterStep", "projection", "alert", "thresholds", "levels", "resolve"]
 dest = Path("build/rv32/rv32/Linked.lean")
 dispatch = "_ZN5dwell8dispatchERN5glide5PanelEmtNS0_5EventE"
 names = ["begin", "end", "quiet", "shrinking", "short", "better"]
@@ -253,7 +255,9 @@ variable {c : Context} {Q : State → Prop} {a b d : UInt32} {m : Mem}
 if __name__ == "__main__":
     dest.parent.mkdir(parents=True, exist_ok=True)
     blocks = {}
-    dest.write_text("\n".join(generate(*image(blocks))) + "\n")
+    layout = image(blocks)
+    dest.write_text("\n".join(generate(*layout)) + "\n")
     if glide:
         from runpy import run_path
         run_path("rv32/glide/goals.py")["generate"](blocks)
+        run_path("rv32/glide/calls.py")["generate"](app, blocks, layout[1]-52)

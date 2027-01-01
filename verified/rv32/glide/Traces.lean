@@ -21,8 +21,8 @@ theorem invocation {pc bytes ops inputs output rule}
   exact ⟨_,args,post⟩
 
 def AdvanceCall (sample : Pair) (prev : W) (out : Pair) :=
-  Invoked pc_advance app_advance advance
-    (fun x => x 10 = sample.1 ∧ x 11 = sample.2 ∧ x 12 = prev) out
+  ∃ x : Regs,
+    (fun x => x 10 = sample.1 ∧ x 11 = sample.2 ∧ x 12 = prev) x ∧ AdvanceRule x out
 
 inductive Ray : List Pair → W → W → Prop where
   | done (p) : Ray [] p p
@@ -30,12 +30,12 @@ inductive Ray : List Pair → W → W → Prop where
   | stop {s xs p z} : AdvanceCall s p z → z.2 ≠ 1 → Ray (s::xs) p z.1
 
 private theorem advance_call {s p z} (h : AdvanceCall s p z) : z = stepWords s.1 s.2 p := by
-  obtain ⟨x,⟨a,b,c⟩,post⟩ := invocation advance_file.2.2 h
+  obtain ⟨x,⟨a,b,c⟩,post⟩ := h
   simp only [AdvanceRule,a,b,c] at post
   obtain ⟨m,f⟩ := step_spec s.1 s.2 p
   exact Prod.ext (UInt32.toNat_inj.mp (post.1.trans m.symm)) (post.2.trans f.symm)
 
-theorem ray_image {xs p out} (h : Ray xs p out) :
+theorem ray_prefix {xs p out} (h : Ray xs p out) :
     out.toNat = max p.toNat (safeReach xs) := by
   suffices out = walk xs p by rw [this,walk_spec]
   induction h with
@@ -48,21 +48,21 @@ theorem ray_image {xs p out} (h : Ray xs p out) :
     rw [walk,← advance_call call,ite_eq_right failed]
 
 def LimitCall (best sample : Pair) (out : Pair) :=
-  Invoked pc_limit app_limit limit
-    (fun x => x 10 = best.1 ∧ x 11 = best.2 ∧ x 12 = sample.1 ∧ x 13 = sample.2) out
+  ∃ x : Regs,
+    (fun x => x 10 = best.1 ∧ x 11 = best.2 ∧ x 12 = sample.1 ∧ x 13 = sample.2) x ∧ LimitRule x out
 
 inductive Scan : List Pair → Pair → Pair → Prop where
   | done (p) : Scan [] p p
   | more {s xs p z out} : LimitCall p s z → Scan xs z out → Scan (s::xs) p out
 
 -- The location returned is the first witness, including ties with arrival.
-theorem minimum_image {xs p out} (h : Scan xs p out) :
+theorem minimum_prefix {xs p out} (h : Scan xs p out) :
     (∀ q ∈ p::xs, out.1.toNat ≤ q.1.toNat) ∧
     (p::xs).find? (fun q => q.1 == out.1) = some out := by
   induction h with
   | done => simp
   | @more s xs p z out call _ ih =>
-    obtain ⟨x,⟨a,b,c,d⟩,post⟩ := invocation limit_file.2.2 call
+    obtain ⟨x,⟨a,b,c,d⟩,post⟩ := call
     simp only [LimitRule,a,b,c,d] at post
     change z = (if s.1.toNat < p.1.toNat then s else p) at post
     obtain ⟨lo,first⟩ := ih
@@ -84,7 +84,7 @@ theorem minimum_image {xs p out} (h : Scan xs p out) :
 
 open Lean in
 run_cmd do
-  for thm in [``ray_image, ``minimum_image] do
+  for thm in [``ray_prefix, ``minimum_prefix] do
     for ax in ← collectAxioms thm do
       unless #[``propext, ``Classical.choice, ``Quot.sound].contains ax do
         throwError "Unexpected axiom {ax} in {thm}"

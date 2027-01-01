@@ -15,7 +15,7 @@ def remainder (x y : W) := if y = 0 then x else x % y
 -- Only register operations in the leaf bodies. All operands are physical
 -- register numbers, with immediates kept in their encoded unsigned fields.
 inductive Kind where
-  | add | sub | mul | div | rem | lt | addi | lui
+  | add | sub | mul | div | rem | lt | shl | addi | lui
 
 structure Op where
   kind : Kind
@@ -34,6 +34,7 @@ def Op.instr (i : Op) : Instr :=
   | .div => .divu d a b
   | .rem => .remu d a b
   | .lt => .sltu d a b
+  | .shl => .sll d a b
   | .addi => .addi d a (field 4096 i.r)
   | .lui => .lui d (field 1048576 i.l)
 
@@ -47,6 +48,7 @@ def Op.result (i : Op) (x : Regs) : W :=
   | .div => quotient a b
   | .rem => remainder a b
   | .lt => bit a b
+  | .shl => a <<< (b % 32)
   | .addi => a + sext 12 (i.r % 4096)
   | .lui => UInt32.ofNat (i.l % 1048576 * 4096)
 

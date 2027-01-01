@@ -1,32 +1,36 @@
 # Verification statements for the ESP32-P4 glide build
 
-**Review scope.** The experimental `core-p4-glide` build uses nine native
-routines to compute a glide over supplied terrain samples and qualify an
-alternate field. They feed the existing native alert dispatcher. The stock
-sketch is unchanged. Use synthetic inputs only.
+**Claim.** For the [recorded application](evidence.json), 25 linked RV32
+routines implement the stated discrete glide equations and state transitions.
+For a judged terrain-aware update with the call sequence and data connections
+in [Panel.lean](Panel.lean), the computed alternate, fallback event and
+notice history reach the specified dispatch branch. The claim is conditional
+on the host providing that sequence. It does not extend to arbitrary execution
+of the entire firmware or establish operational suitability.
 
-**Decision supported by this evidence.** For the [recorded image](evidence.json),
-the identified instruction ranges implement the discrete requirements below
-when their stated assumptions hold. A field margin of zero meets the modeled
-reserve exactly. A coverage gap supplies no evidence of clearance beyond it.
-These claims do not establish continuous obstacle clearance, aircraft
-performance, suitability for a flight scenario or authorization for service.
+**Review guide.** The [component statements](CHAIN.md) give the scan,
+terrain, ranking, filter and timer requirements. The equations below cover
+the remaining components. The [artifact record](evidence.json) lists both
+image digests, each symbol, address, byte count, bytes, theorem and replay
+count, and the individual direct calls. A new link needs a fresh check.
 
-## What the executable proofs establish
+| Review question | Evidence and limit |
+| --- | --- |
+| Which instructions execute? | [File proofs](Files.lean) and [array proofs](LoopFile.lean) establish byte identity, decoding, termination, register results and preservation for every admissible entry. [Call sites](Sites.lean) prove the direct JAL targets, return addresses and argument preservation. They do not prove reachability from boot. |
+| Which numbers are guaranteed? | [Conversion](Accuracy.lean), [wind components](Physical.lean) and [loss](Flight.lean) give exact integer equations and conditional rational rounding bounds. The physical input and atmospheric models are outside those bounds. |
+| What is clear? | [Coverage](Coverage.lean) establishes the sampled-route criterion and missing-data behavior. [Envelope](Envelope.lean) gives sufficient conditions for an intervening interval. No runtime certificate supplies those conditions for real terrain. |
+| Which decision is made? | [Selection](Selection.lean), [watch](Watch.lean) and [dispatch](Dispatch.lean) cover the observed calls through the selected branch. The stock sketch, physical output devices and the compiled C++ glue remain outside this claim. |
 
-The [artifact record](evidence.json) identifies the ELF and app by SHA-256.
-For each claim it gives the entry address, length, bytes in memory order,
-digest, theorem and number of replayed calls. The nine `glide_*` symbols
-occupy 664 bytes. The [file theorems](goals.py) establish byte agreement and
-[Verified](Files.lean) for **every** invocation at the stated PC with those instructions and an
-even return address.
+## Recorded build
 
-- The app and ELF ranges agree. Every word equals the expected encoding and
-  decodes as the intended operation. Execution returns to the supplied address
-  after exactly the listed byte count divided by four instructions.
-- Memory, device reads, trace and registers outside x5–7, x10–17 and x28–31
-  are preserved. The first argument is x10. Results use x10 and, for pairs,
-  x11. Each numerical guarantee is conditional on the bounds in its row.
+| Evidence | Checked result |
+| --- | --- |
+| Linked code | 25 native routines and the dispatcher through branch selection. All 60 identified direct calls are checked in both images. |
+| Proof dependencies | [37 composition and supporting theorems](Audit.lean), the individual file proofs and the dispatcher use only the allowed Lean foundations. |
+| Synthetic replay | 7,742 modeled calls to the extracted routines and 103 dispatcher frames. [The host harness](Compare.cpp) exercises the staged headers. |
+| Desktop regression | The repository desktop suite covers the baseline firmware. The staged P4 tests above supply separate evidence for the experimental path. |
+
+## Calculation requirements
 
 **Units.** All inputs are unsigned integers unless marked signed. Distance
 `d` is in thousandths of a nautical mile. Height codes are hundredths of a
@@ -41,8 +45,8 @@ A flag is 0 or 1. Ceilings round toward positive infinity.
 | G3 · Turn and acceleration · [costs_file](Costs.lean) | Initial speed W and best-glide true speed V in whole knots, W ≤ V ≤300. Absolute turn T ≤180° in whole degrees. Ratio R as above. | Turn loss is ⌈3569TV²/(10000R)⌉ ft. Acceleration loss is ⌈44271(V²−W²)/1000000⌉ ft. The sum is ≤200,000 ft. |
 | G4 · Starting altitude · [start_file](Rules.lean) | Height code A ≤20,000,000. Combined loss L ≤200,000 whole feet. | Return A − 100L when representable. Underflow always produces a value above 20,000,000, which the adapter rejects. |
 | G5 · Sample clearance · [point_file](Point.lean) | Start and ground codes A,B ≤20,000,000. Rate V ≤50,000 ft/NM, d ≤80,000, dV ≤750,000,000. Reserve Rₐ ≤5,000 whole feet. Field and known flags. | The margin and status are exactly those in the sample rule below, including equality, negative margins and missing coverage. |
-| G6 · Limiting location · [limit_file](Rules.lean) | Two (margin code, distance) pairs. | Return the smaller margin with its own location. Keep the incumbent on equality. |
-| G7 · Reach · [advance_file](Rules.lean) | Status, distance and prior reach. | Extend reach to the greater distance only on status 2. Continue only on 1 or 2. Otherwise stop with prior reach intact. |
+| G6 · Limiting location · [fieldScan_file](Chain.lean) | Arrival code and a planned array in the [scan domain](CHAIN.md). | Return the first minimum margin and its location. Arrival wins ties. Any gap gives zero code. |
+| G7 · Reach · [rayScan_file](Route.lean) | A planned array in the [scan domain](CHAIN.md). | Return the greatest full-reserve distance before the first blocker or gap. Return zero if none. |
 | G8 · Boundary smoothing · [smooth_file](Rules.lean) | Left, center and right reaches L,C,Rᵣ each ≤80,000. | Return min(C, ⌊(L + 2C + Rᵣ)/4⌋). Smoothing cannot enlarge the center reach. |
 | G9 · Alternate eligibility · [eligible_file](Rules.lean) | Airport index or 65,535 for none. Alternate and current margin codes, current ≤2,200,000,000. Tight flag. | Return the supplied index only when tight, alternate margin ≥0 ft and advantage ≥500 ft. Otherwise return 65,535. |
 
@@ -55,12 +59,11 @@ margin code is 2,000,000,000 + H − 20B − Q. Apply the following tests in ord
 3. H < 20B + N gives status 1. Transit is possible without full reserve.
 4. Otherwise status 2 awards reach.
 
-**Sequences.** [ray_image and minimum_image](Traces.lean) prove results
-over arbitrary sequences of calls to the actual linked G7 and G6 bytes.
-Starting from zero, reach is the greatest fully reserved distance before
-the first blocker or gap, or zero if none. Starting with the arrival pair,
-the field scan returns the first witness of the smallest margin. These
-theorems assume the host passes outputs forward and obeys the stop flag.
+A field uses the signed arrival margin and the minimum route margin.
+It does not use the radial −400 ft floor to classify the field. An unknown
+arrival is rejected. The adapter skips the interior scan when already
+more than 1,500 ft short. Without a terrain store only the arrival estimate
+is available. Neither case carries the sampled-route guarantee.
 
 **G10 · Alert dispatch.** [Dwell.exact_image](../Image.lean) covers another
 264 bytes from function entry to the selected continuation. Given a valid
@@ -72,28 +75,23 @@ Shrinking. The proof stops at the chosen branch entry.
 
 ## Reference agreement and test evidence
 
-For the recorded ELF, `riscv32-esp-elf-objdump -d` shows direct JAL calls
-to every claimed entry. There are five calls to G5, two to G8 and one to
-each other entry. This checks the presence of call sites. Whether a given
-flight exercises a site with the correct arguments remains a caller obligation.
+[Reference.lean](Reference.lean) and [Route.lean](Route.lean) compare six
+operations with the UInt64 Lean definitions that supply the Wasm modules.
+G2 combines the forward-root and wind-rate checks. G3 compares the first two
+costs. G4 compares acceptance and representable heights. G5 compares status
+and the relation `Wasm margin = 800000000000 + 100 × native code`. G7 agrees
+with the reference fold on the specified sample labels. G8 compares smoothing.
 
-[Reference.lean](Reference.lean) proves agreement with six corresponding
-UInt64 Lean computations used by the Wasm modules. G2 combines `windForward`
-and `windRate`. G3 compares the first two `costs` outputs. G4 compares acceptance
-and representable heights with `glideBudget`. G5 proves identical status and
-the exact conversion `Wasm margin = 800000000000 + 100 × native code`.
-G7 proves equivalence to the reverse `rayReach` fold from zero. G8 agrees
-with `smoothRay`.
-
-[Host tests](Compare.cpp) run stock and staged headers on synthetic cases.
-The staged calls use WAMR 2.4.0 for those six comparisons, with host conversions
-and stop handling. G1, G6 and G9 use independent C++ calculations.
-[Replay](Replay.lean) checks all 2,300 calls against the extracted P4 words
-in the same machine model as the proofs. The separate dispatcher replay
-checks 103 frames across all four exits. [Mutation tests](reject.py) alter
-one destination register per routine in matching app and ELF copies. All
-nine changes fail both encoding and decode checks. The dispatcher test
-rejects a 5,001 ms deadline.
+[Host tests](Compare.cpp) run stock and staged headers on synthetic inputs.
+WAMR supplies the shared reference operations including point evaluations,
+chooser comparisons and dispatcher transitions. Independent C++ calculations
+cover new operations. [Replay](Replay.lean) executes the extracted RV32
+words in the model. Counts include host-generated oracle calls. They are
+neither a count of live flights nor a proof of WAMR execution. The dispatcher
+has a separate 103-frame comparison across all four exits. The [mutation
+checks](reject.py) change a destination register in both images for each
+routine. Lean rejects the changed encodings and instruction layouts. The
+dispatcher check rejects a 5,001 ms deadline.
 
 | Synthetic witness | Stock observation | Staged observation |
 | --- | --- | --- |
@@ -101,25 +99,32 @@ rejects a 5,001 ms deadline.
 | Same case, missing sample at 2 NM, field at 4 NM | Substitution on the radial and omission on the field path give 4.9500008 NM and +600 ft. | Reach stops at 1.950 NM. The field is unjudged. This is a deliberate coverage policy change. |
 | Previous sweep batch already partial | Short-circuiting skips the current cleanup call that restores the terrain flag. | One cleanup call. |
 | 2,600 ft ridge at 2 NM, field at 4 NM | Test of the staged model only. | The ridge limits the field margin to −100 ft at 2 NM. |
+| Otherwise equal fields, incumbent −1 ft, rival +1 ft | The 250 ft bonus lets the short field win. | Choose the reachable rival immediately. [Theorem](Selection.lean) covers every admitted ranking. |
 
-## What a reviewer must still establish
+A test during development found a separate defect in our first fixed-point
+filter. Nearest rounding left a repeated −0.0005 ft input at zero indefinitely.
+[The regression](DecisionTests.h) requires one short edge and a subsequent
+clear. The final filter rounds toward its input. A 120-frame comparison
+had no fallback-event differences. Exact alert timing can differ from stock
+because the units, trend clipping and rounding are different.
 
-- The [adapter](Kernel.h) supplies the right physical inputs. It rounds
-  airspeed and ratio to nearest grid points, rounds headwind and crosswind
-  magnitude up and tailwind down, rounds terrain up and starting altitude
-  down. No overall conservative error bound has been proved.
-- The [staged caller](stage.py) selects valid fields, obtains the right terrain,
-  visits every required sample, handles missing data and uses the returned
-  values correctly. Radials use the floor test. Fields use the signed margin,
-  exclude the last quarter mile and skip the route scan if already more than
-  1,500 ft short. With no terrain store a field estimate is arrival-only.
-  Terrain between samples and obstacles remain outside the claim.
-- Wind estimation, atmospheric conversion, trigonometry, coordinates,
-  profile constants, alert inputs and time gaps, the compiled C++ caller,
-  display and audio require separate evidence. The [P4 model](model.py)
-  extends pinned LeanExe to 32 register operands and halfword-aligned returns.
-  The model, Lean kernel, file reading, symbol mapping, actual image loading,
-  processor behavior, timing and hardware remain trust assumptions.
+## Remaining assumptions
+
+- Sensor accuracy, aircraft glide model, profile coefficients, true
+  airspeed, wind estimate, angles, trigonometry, local projection, data
+  freshness and actual terrain coverage require independent validation.
+- The host sets up the ABI, chooses fields, prepares stable arrays, passes
+  the prior state and timestamps and handles an unavailable result. A
+  filtered current margin above 100,000 ft suppresses alternate qualification.
+  Early rejection, no-store estimates and suppressed qualification are
+  outside the combined judged-update theorem. A missing worker buffer
+  yields zero radial reach or an unjudged route.
+- The [P4 specialization](model.py) of pinned LeanExe permits 32 integer
+  registers and halfword jump targets. Trust remains in the machine model,
+  kernel, file ingestion, loader, entry mapping, platform memory and actual
+  processor. There has been no hardware timing or flight test. The array
+  scan reads its entire planned range even after a blocker. Cache traffic,
+  the 320,000-byte scratch allocation and scheduling need board measurements.
 
 ## Reproduce for a specific build
 
@@ -134,7 +139,8 @@ The first command cross-builds without uploading. The second rechecks the
 existing staged build. [The checker](../check.sh) rebuilds the proof modules,
 reads the app and ELF separately, and rejects axioms beyond `propext`,
 `Classical.choice` and `Quot.sound` in the final theorems. Inspect the generated
-file theorems in `verified/build/rv32/rv32/glide/Linked.lean`. Compare
+file theorems in `verified/build/rv32/rv32/glide/Linked.lean` and call
+proofs in the adjacent `Calls.lean`. Compare
 `verified/build/rv32/glide-evidence.json` with the [recorded run](evidence.json).
 A new image needs its own checks. Retain its ELF, app and matching report
 together for review. The checked-in record contains only the claimed byte ranges and review metadata.

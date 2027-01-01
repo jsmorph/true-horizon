@@ -14,9 +14,10 @@ step transitions and output consistency. [Alternate-field notices](SPEC.md#alter
 changes of candidate during dwell and repeated offers. The 27 files expose 137
 distinct flight operations through 140 bindings.
 
-The [P4 glide verification statements](rv32/glide/README.md) cover nine
-linked native routines for wind, height loss, terrain margins, reach and
-alternate eligibility, plus the alert dispatcher. The statements separate
+The [P4 glide verification statements](rv32/glide/README.md) cover 25
+linked native routines for wind, height loss, terrain, reach, field
+selection and alerts, plus the dispatcher. The [composed proof](rv32/glide/Panel.lean)
+requires the panel to provide the specified calls and arguments. The statements separate
 the executable proofs, reference comparisons and open assumptions. Use
 `make -C verified core-p4-glide` from the repository root for a staged build.
 
