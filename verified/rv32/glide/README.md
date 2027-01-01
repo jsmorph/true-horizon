@@ -26,9 +26,9 @@ count, and the individual direct calls. A new link needs a fresh check.
 
 | Evidence | Checked result |
 | --- | --- |
-| Linked code | 29 native routines, the flight, grid, ray, field, rank and chooser controllers and the alert controller through dispatcher branch selection. All 74 identified direct calls are checked in both images. |
-| Proof dependencies | [75 composition and supporting theorems](Audit.lean), the individual file proofs and the dispatcher use only the allowed Lean foundations. |
-| Synthetic replay | 13,855 isolated calls, 225 selection packets, 328 terrain packets, 124 complete flight packets, 247 connected controller frames and 103 separate dispatcher frames. [The host harness](Compare.cpp) exercises the staged headers. |
+| Linked code | 29 native routines, the flight, grid, ray, field, rank and chooser controllers and the alert controller through dispatcher branch selection. All 75 identified direct calls are checked in both images. |
+| Proof dependencies | [79 composition and supporting theorems](Audit.lean), the individual file proofs and the dispatcher use only the allowed Lean foundations. |
+| Synthetic replay | 13,932 isolated calls, 225 selection packets, 328 terrain packets, 124 complete flight packets, 247 connected controller frames and 103 separate dispatcher frames. [The host harness](Compare.cpp) exercises the staged headers. |
 | Desktop regression | The repository desktop suite covers the baseline firmware. The staged P4 tests above supply separate evidence for the experimental path. |
 
 ## Calculation requirements

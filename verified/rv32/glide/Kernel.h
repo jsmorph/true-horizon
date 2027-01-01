@@ -109,11 +109,30 @@ extern "C" GLIDE_CALC void horizon_rank(U* w) {
   w[5] = glide_priority(value,w[1],w[2],w[3],1);
 }
 
-extern "C" GLIDE_CALC void horizon_choose(U* w, const U* keys) {
+// These fields live in the same storage from chooser return to alert entry.
+// The alert controller updates words 5..12 in place across observations.
+struct Watch {
+  U now = 0, margin = 0, airport = 65535, other = 0, seconds = 0;
+  U at = 0, last = 0, smooth = 0, rate = 65536;
+  U shortState = 0, shortSince = 0, shrinkState = 0, shrinkSince = 0;
+  void begin() { *this = Watch(); }
+};
+struct Selection {
+  U w[49] = {};
+  Watch watch;
+};
+static_assert(sizeof(Watch) == 13*sizeof(U) && sizeof(Selection) == 62*sizeof(U));
+
+extern "C" GLIDE_CALC void horizon_choose(Selection& packet, const U* keys) {
+  U* w = packet.w;
   const U winner = U(glide_bestScan(0,0,0,0,0,0,w[0],keys));
   const Pair vote = glide_settleChoice(winner,w[1],w[5+winner],w[5+w[1]],w[2],w[3],w[4]);
   const U selected = w[18+U(vote)];
   const U challenger = w[18+winner];
+  const U use = U(glide_thresholds(w[5+U(vote)],1));
+  packet.watch.now = w[4];
+  packet.watch.airport = 65535+(selected-65535)*use;
+  packet.watch.other = w[36+U(vote)]*use;
   w[31] = winner;
   w[32] = U(vote);
   w[33] = U(vote >> 32);

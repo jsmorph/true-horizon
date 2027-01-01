@@ -134,6 +134,15 @@ reserve R in feet, the maximum shortfall in feet is
 (4040 + 2 × (d + V) + min(d, 2000) + R) / 2000
 ```
 
+[The route theorem](RouteError.lean) derives the same bound for the
+returned minimum over arrival and **all** sampled rows. It requires a
+known height at every planned distance. Each supplied centifoot code
+must bound its reference height from above by at most one tick. It
+uses the same sample distances, a 300 ft cap on interior reserve,
+and the exact turn, acceleration and rate fractions built from the
+discrete air model. No bound on the output or stability of the minimizing
+index is assumed. The theorem excludes sampling and model error.
+
 The 4,040 ticks allow for a centifoot at each height endpoint and one
 foot for each energy debit. The remaining terms cover distance, rate and
 reserve products. This is a worst-case bound. It excludes any error from

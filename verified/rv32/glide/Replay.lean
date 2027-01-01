@@ -29,12 +29,12 @@ def packetRun (name : String) (row : List String) (index : Nat) : IO String := d
   let (addr,inputs,size,stack,fuel) := match name with
     | "flight" => (Bridge.Aircraft.address,11,15,32,Bridge.Aircraft.steps)
     | "rank" => (Bridge.Rank.address,4,6,16,Bridge.Rank.steps)
-    | "choose" => (Bridge.Choose.address,31,36,16,Bridge.Choose.steps (xs.size-36))
+    | "choose" => (Bridge.Choose.address,49,53,32,Bridge.Choose.steps (xs.size-53))
     | "grid" => (Bridge.Grid.address,5,18,16,Bridge.Grid.steps)
     | "field" => (Bridge.Field.address,7,9,16,Bridge.Field.steps (xs.size-9))
     | _ => (Bridge.Ray.address,5,6,16,Bridge.Ray.steps (xs.size-6))
   unless xs.size ≥ size && (["ray","field","choose"].contains name || xs.size == size) do throw (IO.userError "bad packet")
-  if name == "choose" && (xs[0]!.toNat != xs.size-36 || xs.size > 48 || xs[1]! > xs[0]!) then
+  if name == "choose" && (xs[0]!.toNat != xs.size-53 || xs.size > 65 || xs[1]! > xs[0]!) then
     throw (IO.userError "bad choice table")
   let base : W := if xs.size == size then 0 else 0x9000
   let bytes := 4*(xs.size-size)
@@ -48,7 +48,7 @@ def packetRun (name : String) (row : List String) (index : Nat) : IO String := d
     mem := fun a =>
       let i := (a-packet).toNat
       let j := (a-base).toNat
-      if i < 4*inputs then (xs[i/4]! >>> UInt32.ofNat (i%4*8)).toUInt8
+      if i < 4*inputs || (name == "choose" && i/4 == 50) then (xs[i/4]! >>> UInt32.ofNat (i%4*8)).toUInt8
       else if j < bytes then (xs[size+j/4]! >>> UInt32.ofNat (j%4*8)).toUInt8 else 0xef
     trace := []
     reads := 5 }

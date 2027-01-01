@@ -20,7 +20,7 @@ CONFIG = {
                dict(nearest=2, project=4, resolve=2, forward=2, wind=6,
                     quant=3, costs=4, start=3, permit=2)),
     "rank": ("RankRun", "ChoiceSpec", ".Rank", 6, 4, 10, dict(levels=2,priority=5)),
-    "choose": ("ChooseRun", "ChoiceSpec", ".Choose", 36, 4, 10, dict(bestScan=7,settleChoice=7)),
+    "choose": ("ChooseRun", "ChoiceSpec", ".Choose", 53, 8, 10, dict(bestScan=7,settleChoice=7,thresholds=2)),
     "grid": ("GridRun", "TerrainSpec", ".Grid", 18, 4, 10, dict(quant=3,cell=5,vertex=4)),
     "field": ("FieldRun", "TerrainSpec", ".Field", 9, 4, 10, dict(point=7,plan=3,fieldScan=7)),
     "ray": ("RayRun", "TerrainSpec", ".Ray", 6, 4, 10, dict(plan=3,rayScan=7)),

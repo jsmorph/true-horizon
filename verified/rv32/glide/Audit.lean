@@ -1,3 +1,4 @@
+import rv32.glide.RouteError
 import rv32.glide.Observation
 import rv32.glide.Ballot
 import rv32.glide.Survey
@@ -28,14 +29,15 @@ run_cmd do
     ``Bridge.grid_image,``Bridge.reach_image,``Bridge.clearance_image,
     ``Bridge.Rank.identical,``Bridge.Choose.identical,``Bridge.At.indexed,
     ``Bridge.ranking_image,``Bridge.selection_image,
-    ``Bridge.trip_image,``Bridge.admission_image,``Bridge.batch_image,``Bridge.picked_image,
-    ``Bridge.observation_image]
+    ``Bridge.all_errors,``Bridge.route_error,``Bridge.trip_image,``Bridge.admission_image,``Bridge.batch_image,``Bridge.picked_image,
+    ``Bridge.Choose.gate_image,``Bridge.Shared.load,``Bridge.observation_image]
   for thm in names do
     for ax in ← collectAxioms thm do
       unless #[``propext,``Classical.choice,``Quot.sound].contains ax do
         throwError "Unexpected axiom {ax} in {thm}"
   logInfo m!"Checked dependencies of {names.length} glide theorems"
 
+#print axioms Bridge.route_error
 #print axioms Bridge.observation_image
 #print axioms Bridge.ranking_image
 #print axioms Bridge.selection_image

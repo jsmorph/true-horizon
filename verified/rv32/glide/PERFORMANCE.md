@@ -58,7 +58,7 @@ the executed calls required by the accepted-path flight proof.
 
 [The build record](evidence.json) identifies the linked region and its
 proof. [Replay](Replay.lean) compares the complete packet, return address,
-stack and preserved registers on 108 synthetic cases. WAMR checks the
+stack and preserved registers on 124 synthetic cases. WAMR checks the
 shared operations. Additional tests cover ties, exponent limits, crosswind
 at the true speed and rejected paths. A [negative test](reject.py) changes
 the headwind shift from 16 to 15 in both images and rebuilds the proof.

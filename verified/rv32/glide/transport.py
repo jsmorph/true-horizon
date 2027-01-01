@@ -1,4 +1,6 @@
 """Cross-check the last 16 synthetic observations in the RV32 replay corpus."""
+from fractions import Fraction
+from math import ceil, isqrt
 from pathlib import Path
 
 ORDER = ["flight", "field", "field", "rank", "field", "rank", "choose", "notify"]
@@ -21,6 +23,28 @@ def packets():
     return [[row for _, row in rows[i:i+8]] for i in range(0, len(rows), 8)]
 
 
+def check_rounding(plane, fields):
+    # Exact arithmetic for the fixed synthetic track in TripCases.h.
+    # No RV32 rounded rate or height is used to construct the reference.
+    turn = Fraction(3569*5*90**2, 10000*1000)
+    after = 6553600+350000-100*turn
+    speed = isqrt(900**2-20**2)+50
+    rate = Fraction(607612*900, 1000*speed)
+    require(plane[11:] == [6903600-100*ceil(turn), ceil(rate), speed, 300], "performance")
+    for index, field in enumerate(fields):
+        nominal = []
+        integer = []
+        for distance, ground in [(3000, field[6]), (1000, field[9]), (2000, field[10])]:
+            reserve = min(distance, 2000)*300
+            nominal.append(2000000000 + 20*(after-ground) - 2*distance*rate - reserve)
+            integer.append(2000000000 + 20*(plane[11]-ground) - 2*distance*plane[12] - reserve)
+        budget = 4040+2*(3000+plane[12])+2000+300
+        require(field[7] == min(integer) and 0 <= min(nominal)-field[7] <= budget, "route bound")
+        if index == 0:
+            require(integer[0] == integer[2] and field[8] == 0 and
+                    nominal[2] < min(nominal[:2]), "limiting sample")
+
+
 def check(frames):
     mine, prior, since = 0, 0, 0
     history = [0, 0, 0]
@@ -30,12 +54,13 @@ def check(frames):
         for field in (current, first, last):
             require(field[:3] == [plane[11], plane[12], plane[14]], "path")
             require(field[3:6] == [1000, 2750, 3000] and len(field) == 11, "grid")
+        check_rounding(plane, [current, first, last])
         require([first[7], last[7]] == [left[0], right[0]], "margin")
         require([left[3], right[3]] == [mine == 1, mine == 3], "incumbent")
         require(vote[:4] == [3, mine, prior, since], "rival")
         require(vote[5:9] == [0, left[4], 0, right[4]], "raw")
         require(vote[18:22] == [65535, 0, 65535, 412], "identifier")
-        require(vote[36:] == [left[5], 0, right[5]], "keys")
+        require(vote[53:] == [left[5], 0, right[5]], "keys")
         mine = vote[32]
         prior = vote[31] if vote[33] else 0
         if vote[33] == 2:
@@ -43,6 +68,8 @@ def check(frames):
         require(mine in (1, 3), "missing selection")
         margin = (first if mine == 1 else last)[7]
         airport, score = (vote[34], margin) if margin >= 2000000000 else (65535, 0)
+        require(vote[36:40] == [0, first[7], 0, last[7]], "codes")
+        require([vote[49], vote[51], vote[52]] == [vote[4], airport, score], "delivery")
         require(notice[2:6] == [vote[4], current[7], airport, score], "watch")
         require(notice[7:15] == watch, "filter")
         watch = notice[20:28]
@@ -61,7 +88,8 @@ def verify():
     # A control run must pass before demanding specific failures at each boundary.
     for packet, index, boundary in [(1, 1, "path"), (3, 0, "margin"), (3, 3, "incumbent"),
                                     (6, 2, "rival"), (6, 6, "raw"), (6, 21, "identifier"),
-                                    (6, 38, "keys"), (7, 5, "watch"), (7, 8, "filter"),
+                                    (6, 55, "keys"), (6, 39, "codes"), (6, 52, "delivery"),
+                                    (7, 5, "watch"), (7, 8, "filter"),
                                     (7, 30, "dwell"), (7, 31, "history")]:
         frames[9][packet][index] ^= 1
         try:
@@ -75,4 +103,4 @@ def verify():
 
 
 if __name__ == "__main__":
-    print(f"{verify()} joined observations passed, 11 corrupted transfers rejected")
+    print(f"{verify()} joined observations passed, 13 corrupted transfers rejected")

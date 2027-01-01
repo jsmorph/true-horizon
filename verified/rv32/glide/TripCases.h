@@ -3,6 +3,7 @@
 // a skipped middle row. The watch and dispatch history persist across calls.
 void joinedCases() {
   TestWatch watch;
+  Selection packet;
   U prior = 0, since = 0, mine = 0;
   for (U frame = 0;frame < 16;++frame) {
     U now = 0xfffff000u+frame*1000;
@@ -14,7 +15,13 @@ void joinedCases() {
     std::printf("flight");
     for (U x : plane) std::printf(" %u",x);
     std::puts("");
-    U ballot[36] = {3,mine,prior,since,now};
+    auto& ballot = packet.w;
+    for (U& word : ballot) word = 0;
+    ballot[0] = 3;
+    ballot[1] = mine;
+    ballot[2] = prior;
+    ballot[3] = since;
+    ballot[4] = now;
     for (U j=0;j<=12;++j) ballot[18+j] = 65535;
     U keys[3] = {}, scores[4] = {};
     // Initially both challengers are short. Then slot 3 becomes reachable.
@@ -23,6 +30,9 @@ void joinedCases() {
                         0,6553600+(frame<2 ? 250000u : 100000u)};
     for (U slot : {0,1,3}) {
       U samples[] = {6553600,6553600+slot*10000};
+      // Exact integer tie at arrival and the second sample. The rational
+      // loss rate makes the sample limiting instead of the destination.
+      if (!slot) samples[1] = ground[0]+57700;
       U f[9] = {plane[11],plane[12],plane[14],1000,2750,3000,ground[slot]};
       horizon_field(f,samples);
       assert(f[7] >= 1800000125 && f[7] <= 2400000000u);
@@ -39,11 +49,14 @@ void joinedCases() {
       std::puts("");
       keys[slot-1] = rank[5];
       ballot[5+slot] = rank[4];
+      ballot[36+slot] = scores[slot];
       ballot[18+slot] = slot == 1 ? 0 : 412;
     }
-    horizon_choose(ballot,keys);
+    horizon_choose(packet,keys);
+    const auto& sent = packet.watch;
     std::printf("choose");
     for (U x : ballot) std::printf(" %u",x);
+    for (U x : {sent.now,sent.margin,sent.airport,sent.other}) std::printf(" %u",x);
     for (U x : keys) std::printf(" %u",x);
     std::puts("");
     mine = ballot[32];
@@ -52,8 +65,11 @@ void joinedCases() {
     assert(mine == (frame < 2 || frame >= 11 ? 1u : 3u));
     bool reachable = feet(scores[mine]) >= 0;
     uint16_t choice;
-    watch.update(feet(scores[0]),45,reachable ? ballot[34] : staged::noAirport,
-      feet(scores[mine]),now,choice,scores[0],reachable ? scores[mine] : 0);
+    assert(sent.airport == (reachable ? ballot[34] : staged::noAirport));
+    assert(sent.other == (reachable ? scores[mine] : 0));
+    packet.watch.margin = scores[0];
+    packet.watch.seconds = 45;
+    watch.observe(packet.watch,choice);
     assert(choice == staged::noAirport || (reachable && choice == ballot[34]));
   }
 }

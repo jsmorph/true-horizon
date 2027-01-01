@@ -54,11 +54,8 @@ def install(panel, replace, after):
     end = text.index("dwell::dispatch(p, now, candidate, fallback);", start)
     end += len("dwell::dispatch(p, now, candidate, fallback);")
     replace(screen, text[start:end], """        if (p.now.spare.code && isfinite(p.now.spare.ft)) {
-          auto& w = p.watch;
-          w.now = now;
+          auto& w = p.others.packet.watch;
           w.margin = p.now.spare.code;
-          w.airport = p.another ? p.other.airport : noAirport;
-          w.other = p.another ? p.other.spare.code : 0;
           w.seconds = glideKernel::hi(glideKernel::bounds(fmaxf(0,fminf(240,p.now.secondsToGo)),1));
           horizon_notify(p,w);
           p.spareFt = p.spare.update((int32_t(w.smooth)-1600000)/16.f);
@@ -97,12 +94,22 @@ def install(panel, replace, after):
     return value == glideKernel::gap ? NAN : (int32_t(value)-6553600)/100.f;
   }
 """)
+    replace(glide, "struct Chooser {", "struct Chooser {\n  glideKernel::Selection packet;")
+    replace(glide, "  Watch watch;\n", "")
+    replace(screen, "  p.watch.begin();\n", "")  # p.others reset also resets its watch
     block("    int top = -1, mine = -1;", "\n  }\n};\n\n// ---- While gliding", """    using namespace glideKernel;
     static_assert(fieldCapacity == 12);
-    U keys[fieldCapacity] = {}, w[36] = {};
+    U keys[fieldCapacity] = {};
+    auto& w = packet.w;
+    for (U& x : w) x = 0;
     for (int j = 0; j <= fieldCapacity; ++j) w[18+j] = noAirport;
     U mine = 0, prior = 0;
-    if (r.fieldCount < 0 || r.fieldCount > fieldCapacity) return -1;
+    if (r.fieldCount < 0 || r.fieldCount > fieldCapacity) {
+      packet.watch.now = now;
+      packet.watch.airport = noAirport;
+      packet.watch.other = 0;
+      return -1;
+    }
     for (int i = 0; i < r.fieldCount; ++i) {
       const auto& row = r.field[i];
       if (row.airport == noAirport || row.airport == except ||
@@ -114,6 +121,7 @@ def install(panel, replace, after):
       w[5+i+1] = rank[4];
       keys[i] = rank[5];
       w[18+i+1] = row.airport;
+      w[36+i+1] = row.spare.code;
       if (row.airport == airport) mine = i+1;
       if (row.airport == rival) prior = i+1;
     }
@@ -122,16 +130,12 @@ def install(panel, replace, after):
     w[2] = prior;
     w[3] = rivalSince;
     w[4] = now;
-    horizon_choose(w,keys);
+    horizon_choose(packet,keys);
     airport = w[34];
     rival = w[33] ? w[35] : noAirport;
     if (w[33] == 2) rivalSince = now;
     return int(w[32])-1;""")
-    block("struct Watch {", "\n};\n\n// ---- Between the cores", """struct Watch {
-  uint32_t now = 0, margin = 0, airport = noAirport, other = 0, seconds = 0;
-  uint32_t at = 0, last = 0, smooth = 0, rate = 65536;
-  uint32_t shortState = 0, shortSince = 0, shrinkState = 0, shrinkSince = 0;
-  void begin() { *this = Watch(); }""")
+    block("struct Watch {", "\n// ---- Between the cores", "using Watch = glideKernel::Watch;\n")
     replace(glide, "if (r.field[i].spare.ft >= (reaches(r.field[i].airport) ? 0 : 100)) next[count++] = r.field[i].airport;", """{
         using namespace glideKernel;
         float margin = r.field[i].spare.ft;

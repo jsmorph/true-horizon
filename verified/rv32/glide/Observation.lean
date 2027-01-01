@@ -5,6 +5,25 @@ namespace GlideRV.Bridge
 set_option maxHeartbeats 4400000
 set_option maxRecDepth 32000
 
+-- The two entries use the same object. The host may set the watched
+-- margin and seconds, but the twelve bytes below must not be clobbered.
+structure Shared (p : Platform) (σ : Nat → W) (code : Code) (b s : State) (n : Nat) : Prop where
+  address : regs s 11 = regs b 10 + 196
+  stable : ∀ t, run p σ code n b = some t → ∀ j : Nat, j = 0 ∨ j = 2 ∨ j = 3 →
+    ∀ k : W, k < 4 → s.mem ((Choose.context p σ code b).slot (49+j)+k) =
+      t.mem ((Choose.context p σ code b).slot (49+j)+k)
+
+theorem Shared.load {p σ code b s n} (h : Shared p σ code b s n) {t}
+    (ran : run p σ code n b = some t) (j : Nat) (hj : j = 0 ∨ j = 2 ∨ j = 3) :
+    (context p σ code s).input j = load32 t.mem ((Choose.context p σ code b).slot (49+j)) := by
+  have slots : (context p σ code s).slot j = (Choose.context p σ code b).slot (49+j) := by
+    rcases hj with rfl|rfl|rfl <;>
+      simp [Context.slot,context,Choose.context,h.address,UInt32.add_assoc]
+  have m := h.stable _ ran j hj
+  have m0 := m 0 (by decide)
+  rw [UInt32.add_zero] at m0
+  rw [Context.input,slots,show (context p σ code s).entry = s from rfl,load32,load32,m0,m 1 (by decide),m 2 (by decide),m 3 (by decide)]
+
 -- Only the host copies across entry points are hypotheses. The internal
 -- argument lists, register files, votes and effect on history are derived.
 structure Observation (p : Platform) (σ : Nat → W) (code : Code) where
@@ -34,14 +53,10 @@ structure Observation (p : Platform) (σ : Nat → W) (code : Code) where
   low : 1800000125 ≤ ((context p σ code notice).input 1).toNat
   high : ((context p σ code notice).input 1).toNat ≤ 2400000000
   seconds : ((context p σ code notice).input 4).toNat ≤ 240
-  now : (context p σ code notice).input 0 = (Choose.context p σ code ballot).input 4
+  shared : Shared p σ code ballot notice (Choose.steps keys.length)
   watched : current.score = some ((context p σ code notice).input 1)
-  other : let c := Choose.context p σ code ballot
-          let i := (context p σ code notice).input
-          ∀ slot id, output c (Choose.steps keys.length) 32 = some slot →
-            output c (Choose.steps keys.length) 34 = some id →
-            (i 2,i 3) = if 1600000 ≤ (c.input (5+slot.toNat)).toNat
-              then (id, codeAt margins slot) else (65535,0)
+  codes : ∀ x : W, x.toNat ≤ keys.length →
+    (Choose.context p σ code ballot).input (36+x.toNat) = codeAt margins x
 
 variable {p : Platform} {σ : Nat → W} {code : Code}
 def Observation.vote (b : Observation p σ code) := Choose.context p σ code b.ballot
@@ -70,17 +85,16 @@ theorem observation_image (b : Observation p σ code) :
   obtain ⟨r,v,h,q⟩ := selection_image p σ code b.ballot b.selection b.which b.returnPC
     b.tableMem b.keys b.array b.offers ⟨(batch_image b.admitted).1,b.rows⟩
   have saved := h.saved
-  have slot : output b.vote (Choose.steps b.keys.length) 32 = some r.vote.1 := by
-    unfold Observation.vote
-    rw [observed h.ran]
-    exact congrArg (fun l : List W => l[32]?) saved
-  have airport : output b.vote (Choose.steps b.keys.length) 34 =
-      some (identifier b.offers r.vote.1) := by
-    unfold Observation.vote
-    rw [observed h.ran,← q.2.2.1]
-    exact congrArg (fun l : List W => l[34]?) saved
-  have pass := b.other _ _ slot airport
-  rw [(b.rows _ q.2.1).1] at pass
+  have clock : (context p σ code b.notice).input 0 =
+      (Choose.context p σ code b.ballot).input 4 := by
+    rw [b.shared.load h.ran 0 (by decide)]
+    exact Option.some.inj (congrArg (fun l : List W => l[49]?) saved)
+  have pass : ((context p σ code b.notice).input 2,(context p σ code b.notice).input 3) =
+      Choose.sent (Choose.context p σ code b.ballot).input r := by
+    rw [b.shared.load h.ran 2 (by decide),b.shared.load h.ran 3 (by decide)]
+    exact Prod.ext (Option.some.inj (congrArg (fun l : List W => l[51]?) saved))
+      (Option.some.inj (congrArg (fun l : List W => l[52]?) saved))
+  rw [Choose.gate_image,(b.rows _ q.2.1).1,q.2.2.1,b.codes _ q.2.1] at pass
   have valid : Valid b.watch.input := by
     refine ⟨b.ready,b.low,b.high,?_,b.seconds⟩
     have hd := congrArg Prod.fst pass
@@ -93,7 +107,7 @@ theorem observation_image (b : Observation p σ code) :
     · rw [show b.watch.input 2 = 65535 from hd];decide
   obtain ⟨w,a,u,t,n,result⟩ := through_image p σ code b.notice b.controller b.setup b.body
     b.here b.layout b.storage b.privateRAM valid
-  refine ⟨route,r,v,w,a,u,t,n,trip,h,q,result,a.now.trans b.now,?_,?_,?_⟩
+  refine ⟨route,r,v,w,a,u,t,n,trip,h,q,result,a.now.trans clock,?_,?_,?_⟩
   · have eq := Option.some.inj (trip.result.symm.trans b.watched)
     rw [a.margin,eq];exact (levels_image (w.levels valid)).2.2
   · intro o m reachable

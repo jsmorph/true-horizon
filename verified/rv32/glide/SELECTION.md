@@ -21,9 +21,17 @@ Real elapsed time must be less than one full wrap for that interpretation.
 
 **Data dependencies.** [The index proofs](ChoiceSpec.lean) derive the two
 index bounds from the executed scan and settlement. They justify loads at
-byte offsets 20 and 72 plus four times the index, including slot zero. The
+byte offsets 20, 72 and 144 plus four times the index, including slot zero. The
 scan size is read from the packet. Its instruction count varies with length.
 The proof does not assume the winning slot, the vote or an in-bounds result.
+
+**Stored alternate.** The table retains the original score as well as
+the raw sixteenths. [The gate](ChoiceSpec.lean) reads the settled slot's
+raw level. At or above 1,600,000 it stores the ID and original score.
+Below that threshold, including slot zero, it stores 65,535 and zero.
+Words 49, 51 and 52 are the time, ID and score. Word 50 is preserved.
+[Shared.load](Observation.lean) proves the next controller reads those
+same words given the object address and byte stability between entries.
 
 **External obligations.** The host admits rows, excludes the watched
 airport, supplies runway attributes, matches airport IDs to prior slots,
@@ -33,17 +41,18 @@ justifies the key and level for each present row. Consistent identities,
 freshness, the suitability of the policy and the output devices require
 separate evidence.
 
-**Checks.** The [host tests](DecisionTests.h) exercise 105 rank and 72
+**Checks.** The [host tests](DecisionTests.h) exercise 137 rank and 88
 chooser packets, including empty, masked, tied and 12-slot lists, IDs
 distinct from indices, a zero ID, wrap and 2,999/3,000/3,001 ms. The
 [replay](Replay.lean) runs the extracted instructions and inspects memory
 and registers. [Mutation tests](reject.py) substitute runway length for
-incumbent credit and the incumbent's score for the challenger’s. The
-regenerated argument proofs must reject both.
+incumbent credit and the challenger’s score for the incumbent’s. A third
+mutation tests an ID for reachability in place of the raw level. The
+regenerated argument proofs must reject all three.
 
 ## Calls across the linked image
 
-[Site checks](Sites.lean) cover 66 single JAL calls and eight long
+[Site checks](Sites.lean) cover 70 single JAL calls and five long
 AUIPC/JALR pairs in this build. For the latter, the [model](model.py)
 adds the upper immediate shifted by 12 to the first PC. JALR adds the
 sign-extended lower immediate and clears bit zero. `longTransfer` proves

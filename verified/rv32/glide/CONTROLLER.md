@@ -55,7 +55,7 @@ excludes the nine instructions following the dispatch call. On this build
 The 13 setup instructions precede the path-dependent dwell body.
 The exact branch depends on the observed state.
 
-[Replay](Replay.lean) compares 231 synthetic controller executions with
+[Replay](Replay.lean) compares 247 synthetic controller executions with
 the staged C++ packet and WAMR dwell outputs. Checks cover rollover, a
 one-tick deficit, the 500 ft boundary, first use, reused rivals, history
 and identifier 65,534. An independent [negative test](reject.py) changes

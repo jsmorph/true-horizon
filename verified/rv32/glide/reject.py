@@ -80,10 +80,12 @@ for symbol, op, mutant, expected in (
         ("grid", 0x00300693, 0x00200693, "call6"),
         ("field", 0x01452603, 0x01852603, "call0"),
         ("ray", 0x00c42683, 0x00842683, "call1"),
-        # Read length as incumbent credit, then read the incumbent's
-        # score instead of the challenger's in the settlement call.
+        # Read length as incumbent credit, then read the challenger's
+        # score instead of the incumbent's in the settlement call.
         ("rank", 0x00c42683, 0x00842683, "call1"),
-        ("choose", 0x0144a603, 0x0147a603, "call1")):
+        ("choose", 0x0147a683, 0x01492683, "call1"),
+        # Test the selected airport ID for reachability in place of the level.
+        ("choose", 0x0144a503, 0x0484a503, "call2")):
     with TemporaryDirectory(dir="build/rv32") as tmp:
         out = Path(tmp) / app
         out.mkdir(parents=True)

@@ -40,7 +40,7 @@ data nor clearance between samples. See the [interval assumptions](Envelope.lean
 
 **Reproduction.** Run `make core-p4-glide` under `verified`. The
 [synthetic cases](TileTests.h) include seam, boundary, empty and missing
-data cases. [Replay](Replay.lean) compares 80 grid, 100 ray and 100 field
+data cases. [Replay](Replay.lean) compares 80 grid, 100 ray and 148 field
 packets with the linked instructions. [Negative checks](reject.py) regenerate
 proofs after changing a vertex index, distance load or stride load in both
 images. Each must fail at the affected handoff.

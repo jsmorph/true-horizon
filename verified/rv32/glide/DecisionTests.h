@@ -9,17 +9,21 @@ struct TestWatch : staged::Watch {
   U clock = 0, pending = 0, age = 0, reported[2048]{};
   staged::Event update(float spare,float secondsToGo,uint16_t id,float alternative,
                        U time,uint16_t& candidate,U code=0,U otherCode=0) {
-    static staged::Panel panel;
     margin = code ? code : lo(bounds(spare,2000,zero));
     airport = id;
     other = otherCode ? otherCode : id==65535 ? 0 : lo(bounds(alternative,2000,zero));
     now = time;
     seconds = hi(bounds(std::clamp(secondsToGo,0.f,240.f),1));
+    return observe(*this,candidate);
+  }
+  staged::Event observe(staged::Watch& packet,uint16_t& candidate) {
+    static staged::Panel panel;
+    const U time = packet.now;
     dwell::receiver = nullptr;
-    const staged::Watch before = *this;
-    horizon_notify(panel,*this);
+    const staged::Watch before = packet;
+    horizon_notify(panel,packet);
     std::printf("notify %u %u",unsigned(dwell::choice),unsigned(dwell::event));
-    for (const staged::Watch& w : {before,static_cast<const staged::Watch&>(*this)}) {
+    for (const staged::Watch& w : {before,packet}) {
       for (U x : {w.now,w.margin,w.airport,w.other,w.seconds,w.at,w.last,w.smooth,w.rate,
                   w.shortState,w.shortSince,w.shrinkState,w.shrinkSince}) std::printf(" %u",x);
     }
@@ -28,11 +32,11 @@ struct TestWatch : staged::Watch {
     U mask = 1u << (key & 31);
     std::printf(" %u %u %u %u",clock,pending,age,bucket);
     uint64_t dt[1], y[3];
-    assert(wasm.call<Op::phase_tick32>({clock,now},dt));
+    assert(wasm.call<Op::phase_tick32>({clock,time},dt));
     assert(wasm.call<Op::better_betterDwell>({pending,age,dt[0],key,(bucket&mask)!=0,dwell::event==2},y));
     pending = U(y[0]);
     age = U(y[1]);
-    clock = now;
+    clock = time;
     if (y[2]) bucket |= mask;
     std::printf(" %u %u %u %u\n",pending,age,bucket,y[2]==1 ? 3u : unsigned(dwell::event));
     assert(dwell::receiver == &panel && dwell::clock == time);
@@ -235,7 +239,9 @@ void decisionCases() {
 void electionCases() {
   for (U n : {0,1,2,12}) for (U scenario = 0;scenario < 6;++scenario)
     for (U dt : {2999,3000,3001}) {
-      U w[36] = {}, keys[12] = {};
+      Selection packet;
+      auto& w = packet.w;
+      U keys[12] = {};
       const U since = scenario == 5 ? 100u : 0xfffffff0u;
       w[0] = n;
       w[1] = n > 1 && scenario >= 2 ? 1 : 0;
@@ -254,10 +260,16 @@ void electionCases() {
         for (U a : r) std::printf(" %u",a);
         std::puts("");
         w[5+j] = r[4];
+        w[36+j] = code;
         keys[j-1] = r[5];
         w[18+j] = j == 1 ? 0 : 65534-j;
       }
-      horizon_choose(w,n ? keys : nullptr);
+      packet.watch.margin = 0x12345678;
+      horizon_choose(packet,n ? keys : nullptr);
+      const auto& sent = packet.watch;
+      bool pass = w[5+w[32]] >= 1600000;
+      assert(sent.now == w[4] && sent.margin == 0x12345678);
+      assert(sent.airport == (pass ? w[34] : 65535) && sent.other == (pass ? w[36+w[32]] : 0));
       const U best = !scenario || !n ? 0 : scenario == 1 ? 1 : n;
       const bool held = n > 1 && (scenario == 2 ||
         ((scenario == 3 || scenario == 5) && dt < 3000));
@@ -266,6 +278,7 @@ void electionCases() {
       assert(w[34] == (held ? 0u : w[18+best]) && w[35] == w[18+best]);
       std::printf("choose");
       for (U a : w) std::printf(" %u",a);
+      for (U a : {sent.now,sent.margin,sent.airport,sent.other}) std::printf(" %u",a);
       for (U j=0;j<n;++j) std::printf(" %u",keys[j]);
       std::puts("");
     }
