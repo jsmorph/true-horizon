@@ -14,6 +14,10 @@ step transitions and output consistency. [Alternate-field notices](SPEC.md#alter
 changes of candidate during dwell and repeated offers. The 27 files expose 137
 distinct flight operations through 140 bindings.
 
+The [Verified Glide Core (VGC)](vgc/README.md) packages the 29 native
+routines as a standalone RV32 library, with its public interface, proof
+and reference test suite. It is independently buildable without the sketch.
+
 The [P4 glide verification statements](rv32/glide/README.md) cover 29
 linked native routines for wind, height loss, terrain, reach, field
 selection and alerts. The [flight calculation](rv32/glide/PERFORMANCE.md)

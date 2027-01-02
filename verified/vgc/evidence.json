@@ -1,0 +1,447 @@
+{
+  "component": "Verified Glide Core",
+  "version": "0.1.0",
+  "abi": 1,
+  "target": "RV32IMAF / ILP32F",
+  "lean": "4.36.0",
+  "leanexe": "390be4f5d7cdc0f9cc126acb85cd29a9eaa53c34",
+  "reference_checkpoint": "f4131e09a7acc86745c789be38f52e1ddff7e03e",
+  "historical_byte_match": true,
+  "toolchain": "riscv32-esp-elf-gcc (crosstool-NG esp-14.2.0_20250730) 14.2.0",
+  "archive_sha256": "259c2b4383d81fda603d67c81dff1ee3bd21ac51f9efc847e6335e5b4128b320",
+  "fixture_elf_sha256": "0440e5fd822e583338e078ebc05ad9414d933aa9c0b8672267214200a22da3b2",
+  "assembly_sha256": "eae4795a2ffc549d55f5c26d2605555c6b67e3ea1266cf76c8a23996efda1762",
+  "machine_model_sha256": "9d8a2a9ac7955ab3af67288529383f25f7d92641f8ac5a9197d6cf6bddc4fd13",
+  "generated_proof_sha256": "a48f963db89bee65f7e33c7b4c2186e906e2cd106045f52cf122f05dacc278d7",
+  "reference_cases_sha256": "6d314b011c0544c8f5f80afd05d3f1fc023926904a4cb06ac90c301f87fa05ca",
+  "reference_rows": 6804,
+  "proof_roots": 29,
+  "linked_code_bytes": 3380,
+  "fresh_kernel_replay": "passed",
+  "mutated_function_rejections": 29,
+  "scope": "exact function entries to return in the modeled ISA, on admissible inputs",
+  "source_sha256": {
+    "rv32/Bytes.lean": "102548e1e7e44f7dd430290b944fcb9b91b79834818ecb8dd7a630984f597789",
+    "rv32/glide/Blocks.lean": "911a1b60716b64e71b5e59e0b992c8d087ec4630fe52460863f6832a8c57c254",
+    "rv32/glide/Choice.lean": "6c54f1d6d1033593a4c6602a237f40c102313e61da41e812b718dc74414bb9d6",
+    "rv32/glide/Costs.lean": "04f8f65b94be4722a2359cef2e76be78de3e65c9385dcaa113d1d8e41c6f3b76",
+    "rv32/glide/Decision.lean": "8cb0b94635b2a4acf2aaf52592f6c646de2c85ea957e10429f3adeb367e3e6c9",
+    "rv32/glide/Emit.lean": "bb8907231fab504a9aa171ed3638606f38a50163842ce106aba38a5fe915cb8e",
+    "rv32/glide/Equations.lean": "25ab78019418a30cda70df45640eba2e2f892e1ef631bfcb80908f523fec24b9",
+    "rv32/glide/FileCore.lean": "b7c22728fc08603cd843d0dd3cf8bf94ad93e89c2867477a4303f097e09dc605",
+    "rv32/glide/Filters.lean": "14a3a7ed1ee9cdd4f2a5536e261f28ea82b17d9fc681a8806f6edf518444524b",
+    "rv32/glide/Latches.lean": "bd740727cdba71d4bcb801c90141c18301e51eedc698cab114581646dc54ebc9",
+    "rv32/glide/LoopFile.lean": "9b3351414a7a44fdd68350b592fa3fda96a6043fa30507b9bfcfa7ba39f53214",
+    "rv32/glide/More.lean": "2c3b0e76013d5f798317c62e731e3a70280d8dba357eaeeb953e81fedaf8faf0",
+    "rv32/glide/Nearest.lean": "d1586dbf4ca184c167a5945047ef5cd9b4b52d38cc507ef9f630e8651b66a753",
+    "rv32/glide/Numerics.lean": "bc693cb6152c7e2c240b6b4d3edee206b1f1907969b6a39f41a95b41d0e0b52d",
+    "rv32/glide/Pipeline.lean": "d954d9829bc68b495e7ac2960bd53a1e984b620a99e0198f8c651020cbf755c4",
+    "rv32/glide/Point.lean": "59d408977452ee9e2e2128d823c4e9576f3fd675b5042c93dd0bcbd2fee8cd57",
+    "rv32/glide/Programs.lean": "ebe6a007fe041ced96e3b161bce75cfb995cbf8c210f7e8a75da39ad6e9ac123",
+    "rv32/glide/Quant.lean": "885dcc8ddd7e6936b130954203a8fc104c1f68daaaaf4face928d247341b24d3",
+    "rv32/glide/QuantProof.lean": "9ff8c428f1a6eda37562ce885a22fdd2286fd3065e754bb4796fd8485628b835",
+    "rv32/glide/Root.lean": "607a4437bc25e39b4fbeadd0a6e1fcd503332722c6f60f36a0e454f62fa642e7",
+    "rv32/glide/Rules.lean": "cee663802626b135ed96f7d4c342a2022d14fc1168752522dc271fcdd984e912",
+    "rv32/glide/Run.lean": "089260d190ed5a4eec7872e1522192e437f999bf9d2ede98be6cf8a2b2894886",
+    "rv32/glide/Scaling.lean": "55bd5fb3a616cdcad16d1f943899e4527c07b1d082c6a8a2512081b1979b660b",
+    "rv32/glide/Scan.lean": "97153cd61a790bcca6a6869c73cfb397e2472abcc945b2a3aad5d91b0fcd971b",
+    "rv32/glide/ScanProof.lean": "ae73e8514f82326d78082b404570494381f3cb256da2050aaeda012ab0e35499",
+    "rv32/glide/Stream.lean": "7d0719ed5494779b299d70a7660f90b95f646bcc68dd921636731d5bf7ef23e4",
+    "rv32/glide/Termination.lean": "a814e9c415ad2b066a874aa7b1e2f53c5e10612a5a810ff730dbe464be55a132",
+    "rv32/glide/TileProof.lean": "7bc0642cb1aa60633cfddd8270a5f7802c73a9dbed0fbd7ef33be35ca1ecd2ce",
+    "rv32/glide/Tiles.lean": "4a1561d30786b74a37aada9a86e00f7dcf84e0293cab22674ad0c5f8d62cc8f4",
+    "rv32/glide/Wind.lean": "ae8a061a5068c8c8e925c6a1ea5f24b1cc5c26caa6a2c8d070d7dccd2f577f33",
+    "rv32/glide/emit.sh": "175e641aa3079ca82b1a68818abe7b97655649be336e48d0ad1690d68cc15364",
+    "rv32/glide/model.py": "67ef3c04fa22ae539b57ec8dbfd80417f6f36297082cc8f6719425669db5ebfd",
+    "vgc/Makefile": "6260dfce267538f077361c37f0c79e698e2d3348bf9780ce81bbfebe90424225",
+    "vgc/include/vgc.h": "94aa51ec86bdf9333022bd7de9f3ed3295578a4b6ef26b3af73743f5da52ddb9",
+    "vgc/proof/Elf.lean": "4433eb34a6e6e1f0393b970da046ab4edb332deaa12ed7507e66b87a3b618465",
+    "vgc/tests/Replay.lean": "4977bb4dab86c1ab8628233fd5cb579d464d913fa1ce20dba96627ac79868bea",
+    "vgc/tests/reference.py": "7d00eeaf525f2f241ff24d8cd530b768622b81d8a992a995f4f3ff436653217c",
+    "vgc/tools/artifact.py": "fa9074114a238983683b09953cec1fef2213927e13e55dc42dce521ffc2743dc",
+    "vgc/tools/build.sh": "32c04db0bc8f83b4eaf125eb084364cbee7d9bb1b515906c09c16a55011f658a",
+    "vgc/tools/check.sh": "e3d553dcb1780eec38c85a0b933405f72a7dab70ef0d93e9535478791cf97e87",
+    "vgc/tools/negative.py": "19436c92a7dd38864b68365c7b592a843474b47fcc5d577d5f43e9c17e6532d2",
+    "vgc/tools/prove.sh": "bc79f2c51181c5e37aea434d4323a7d4a0fe2a307340b484ab54e87683f31b09",
+    "vgc/tools/record.py": "f31086a311795d19138c6a211943862f483b46eb49c5848ce2a811f30f35b93f"
+  },
+  "regions": {
+    "glide_project": {
+      "address": "0x10000",
+      "bytes": 28,
+      "sha256": "0628854b1b1364f2b8a1e360c3254985604c5ef983392d492c6dafbb84d8a77b",
+      "little_endian": "b302c5023383d502b383c502330ed50233856200b385c34167800000",
+      "theorem": "VGC.project_file",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "reference_rows": 80
+    },
+    "glide_wind": {
+      "address": "0x1001c",
+      "bytes": 128,
+      "sha256": "7e8a6e31ef8333472ac759c17dd3ceeb671d1024b05767497072a3aac712ca31",
+      "little_endian": "9302100033b3a500b383b502330ea502b30ec602b38e7e00333fde01338fe2413303e303930e1600b38ede03b38e7e00333fde013303e303b303e60033be76003303c303b383d340130e2003330e7e02333ec5013303c303b3856302b38eb702374f0900130fcf57330faf02330fdf01330f5f40335fdf0333056f0267800000",
+      "theorem": "VGC.wind_file",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "reference_rows": 528
+    },
+    "glide_costs": {
+      "address": "0x1009c",
+      "bytes": 116,
+      "sha256": "ce67d6d4bbab3a636fc1eab4455aac331f6efffd328d9fd552d2ffda91f1189d",
+      "little_endian": "b7120000938212df3723000013030371b382c202b382a202b3d3620233fe6202b383a302330eae02330e6e00130efeff335e6e02b383c301b383d3009383f3ffb302a5023383b502b382624033d5d30237b300001303f3ceb7430f0093830324b3826202b38272009382f2ffb3d5720267800000",
+      "theorem": "VGC.costs_file",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "reference_rows": 180
+    },
+    "glide_start": {
+      "address": "0x10110",
+      "bytes": 20,
+      "sha256": "d5b975651173e23f28472fae2ca04881e6d5456d0802d4a50241ff9407bd046c",
+      "little_endian": "930240063383c500330353023305654067800000",
+      "theorem": "VGC.start_file",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "reference_rows": 540
+    },
+    "glide_point": {
+      "address": "0x10124",
+      "bytes": 176,
+      "sha256": "9b11bdebbbe7d2b61c864343eb03af58492d2412b0fa6be1e038ecd53765ef54",
+      "little_endian": "930240011303007db3035502b3865602333e6600b30e6640b38ece033303d3013303e302b305b602b385b500b386b600b72209009382027c930f100033be6200b387ff40330efe02b38e6240b38ece03330fd301338fe60133836600b792357793820240b38272003385e241b7d2c307938202b0b382b200b3b25300b3825f4033bee301338ecf41b382c20333be6300930e2000338ece41b382c203930e3000338fd241330f0f03b385ee0167800000",
+      "theorem": "VGC.point_file",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "reference_rows": 376
+    },
+    "glide_smooth": {
+      "address": "0x101d4",
+      "bytes": 40,
+      "sha256": "48dee0d8aec28e2617f787f9efd0f6445514e66b6080c0d19aa55f4f24e45e4c",
+      "little_endian": "930240003303b5003303b3003303c30033535302b332b300b303b340b38353023385750067800000",
+      "theorem": "VGC.smooth_file",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "reference_rows": 64
+    },
+    "glide_eligible": {
+      "address": "0x101fc",
+      "bytes": 88,
+      "sha256": "b8c47082659da09acd5359950fe9bbfdadd8d8ac73da52802d49717c29697a54",
+      "little_endian": "375e2183130e1e60333ec601b386c603b79235779382024037430f00130303249303100033066600b3b25500b382534033b3c50033836340b3826202b382d202370301001303f3ffb3036540b38353023305730067800000",
+      "theorem": "VGC.eligible_file",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "reference_rows": 80
+    },
+    "glide_plan": {
+      "address": "0x10254",
+      "bytes": 44,
+      "sha256": "30154f5a8d1fb6cceacdc9cc6ebcac709af6a0f7fa6dadd4377f3d017a448613",
+      "little_endian": "1305f5ff3355b502b712b42c93820278b3d2c202b3d2b202b333550033035540330373023385620067800000",
+      "theorem": "VGC.plan_file",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "reference_rows": 45
+    },
+    "glide_rayScan": {
+      "address": "0x10280",
+      "bytes": 240,
+      "sha256": "f07e52ed136d2d6e4363f8a79c590589407c4d37b033d7d693b2080896002a60",
+      "little_endian": "9302400133055502b79235779382024033055500b385b5009302000013070000930710006300080c83af0800b382d2003383b202b30365401303400133836f02338e634037333101130313d033b36f00930e007db3bfd201338fd241330fff03b38eee01b38ece02372f0900130f0f7cb33fdf01330fdf41330fff03338fee01b38767023763f97e130303f033b36300930f100033836f40b38767023793357713030340330f6f00b38e6e00333fee01930f1000338fef41b387e703b33ede01930f1000b38edf41b38efe02338fe240330fdf033307e701938848001308f8ffe31408f4130507009385070067800000",
+      "theorem": "VGC.rayScan_file",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "reference_rows": 215
+    },
+    "glide_fieldScan": {
+      "address": "0x10370",
+      "bytes": 184,
+      "sha256": "697aeb6d73ca762493ec1f69e4f2d5afa27ecae3ea23dd5909ef9f6ee5a634df",
+      "little_endian": "9302400133055502b79235779382024033055500b385b50093020000930700006306080883af0800b382d2003383b202b30365401303400133836f02338e634037333101130313d033b36f00930e007db3bfd201338fd241330fff03b38eee01b38ece02372f0900130f0f7cb33fdf01330fdf41330fff03338fee01330eee41330e6e02b33eee00330fee40330fdf033307e701338ff240330fdf03b387e701938848001308f8ffe31e08f6130507009385070067800000",
+      "theorem": "VGC.fieldScan_file",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "reference_rows": 215
+    },
+    "glide_quant": {
+      "address": "0x10428",
+      "bytes": 160,
+      "sha256": "63aaa56fcd37400a462f36054b1bc2cc8aa972263219fba089488f5485657a54",
+      "little_endian": "b702008093820200b356550233755502b70280009382020033575502b3775502b38757009302000433d357023303b302b3f35702b383b30233de53023303c301b3f3530293020009b382e240130e1000b3125e00b35e530233735302330373003333600033836e0093020007b3b2e200b38e5e023335a000b303a340b383530233037500b3836e00b383d3023305d60133057540b3056600b385754067800000",
+      "theorem": "VGC.quant_file",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "reference_rows": 528
+    },
+    "glide_horizonEnd": {
+      "address": "0x104c8",
+      "bytes": 72,
+      "sha256": "072bb8bef8803240cfef928273ab3def3bf95ebda9fecd1e2feae1f945db0ec1",
+      "little_endian": "b76263009382023c33335500330555409302a000330555023355b502930f100033836f403305650213051500b742010093820288b333550033035540330373023385620067800000",
+      "theorem": "VGC.horizonEnd_file",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "reference_rows": 18
+    },
+    "glide_cell": {
+      "address": "0x10510",
+      "bytes": 68,
+      "sha256": "7580e6219c2ad13466b202358186d2c8090923ea6718a46786ccede4e9090837",
+      "little_endian": "b7020100938202003305c50033055540b3f2e202b385d500b385e500b3855540b3f5e50293022000b3525702b33255001303f0ffb3036540b38353023305730067800000",
+      "theorem": "VGC.cell_file",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "reference_rows": 500
+    },
+    "glide_vertex": {
+      "address": "0x10554",
+      "bytes": 72,
+      "sha256": "6689cfecdf9aca3e2eca3c8e52735568db61917663c3acf63a5ec0c6420750f1",
+      "little_endian": "9302200033d356023305650033f35602b3856500b3f5c5029302001033535502b3d3550233755502b3f5550233055502b385a500b702010093820200330353023305730067800000",
+      "theorem": "VGC.vertex_file",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "reference_rows": 524
+    },
+    "glide_peak": {
+      "address": "0x1059c",
+      "bytes": 152,
+      "sha256": "40705545af48641b32f296fb5bbef518d111f7ceeb49edbe39d252c02f2a1b1e",
+      "little_endian": "b332b5003383a5403303530233056500b332c5003303a6403303530233056500b332d5003383a64033035302330565009302200033555502b3055502b73200009382c2293385554037d30000130343d63333650093028014b303550293020002330555021305c5179302d0173355550233057500b7d200009382021633055500b7323101938212d0b3035540b38363023385720067800000",
+      "theorem": "VGC.peak_file",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "reference_rows": 150
+    },
+    "glide_priority": {
+      "address": "0x10634",
+      "bytes": 148,
+      "sha256": "ed986d74757509081588ca660c6da99407b6d776b7c1dde3af53325d4722034e",
+      "little_endian": "b7120000938202fab382d202b302550037731800130303a033336500930f100033836f40b793180093830394b3b3720037be1800130e0e8833bec201b383c30137ce1800130e0e7c33bec201b383c301130e3000b3037e40130ec000b383c303130e4000338ec503b383c301b383c3009383130033037302b7534c00938303b43303730233035300130313003305e30267800000",
+      "theorem": "VGC.priority_file",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "reference_rows": 160
+    },
+    "glide_bestScan": {
+      "address": "0x106c8",
+      "bytes": 68,
+      "sha256": "5778999a17c7887541a9acc64a0f58406e7aeee5b0d9a8ca4582e641164a09c1",
+      "little_endian": "130500009305000013060000630a080283af080013061600b3b2f5013303a64033035302330565003383bf4033035302b3856500938848001308f8ffe31a08fc67800000",
+      "theorem": "VGC.bestScan_file",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "reference_rows": 103
+    },
+    "glide_settleChoice": {
+      "address": "0x1070c",
+      "bytes": 148,
+      "sha256": "cded263ac0a9baf5f1feaa273de6de2898c8279575b542b7d9d48e4b19b325c6",
+      "little_endian": "b332a0003333b000b38262023303b54033336000b382620237731800130303a0b3b3660033336600930f100033836f40b3836302930f1000b3837f40b3827202b303e54033337000930f100033836f40b303f840371e0000130e8ebbb3b3c301930f1000b3837f40b3836302930f1000b3837f40b3827202b383a540b38353023305750093032000b3836340b385530267800000",
+      "theorem": "VGC.settleChoice_file",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "reference_rows": 500
+    },
+    "glide_hold": {
+      "address": "0x107a0",
+      "bytes": 144,
+      "sha256": "e5aa589cf092851d7248aa640687548c8de70d8140a76edc72c609a8e0b346c8",
+      "little_endian": "9302200033535502b3735502330eb640330e6e02b385c501330ed740330e6e02b386c601330ef840333ede00930f1000338ecf41330e7e02330ebe02930f1000b3837f40b383b302b30ef840b38e7e02b387d70193030300930f1000b3837f40b38ec303338f6340330fcf033305e30133055502b385c5413305b500b38e5e02b38e5e023305d5019385070067800000",
+      "theorem": "VGC.hold_file",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "reference_rows": 640
+    },
+    "glide_filterStep": {
+      "address": "0x10830",
+      "bytes": 216,
+      "sha256": "3241a4aabc34132829332b611f4c50bd94a03b31ffbca9264a0265b053bc3bf1",
+      "little_endian": "b7120000938282bb333e5700b3035740b383c30333837200b3836240335e5502330e7e02b3de5602b38e6e02330ede01b37e5502b38e7e0233ff5602330f6f02b38eee01333fd500b7130000938373bb338fe303b38eee01b3de5e023305de01b7420000938282a93383e24033036602b703010093830300b303770233037300b72300009383c3d433037300335353029302f0003303530293034000b3867602b38575023303d30013037300b3b365003303b3403303730233535302b702020093820200333e5300b3035340b383c303b385720067800000",
+      "theorem": "VGC.filterStep_file",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "reference_rows": 600
+    },
+    "glide_projection": {
+      "address": "0x10908",
+      "bytes": 124,
+      "sha256": "fdbe757d69c5f431a50e01c61d03bd6a2a50c476c2411c3e64b05c997a147d8d",
+      "little_endian": "93024000b30255023383c502b382620037030100130303003303c302b7b361009383038033037300b7731800938303a033357500930f10003385af40b7030100938303fcb3b575003305b502930f1000b386df403305d502b3b3620033057502b7530000938303b033037300b3b56200930f1000b385bf4067800000",
+      "theorem": "VGC.projection_file",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "reference_rows": 120
+    },
+    "glide_alert": {
+      "address": "0x10984",
+      "bytes": 76,
+      "sha256": "146e88b38291ed1c59374a57eb04c8b31f80cc54c10a5a44af1c45b69d6cd2f8",
+      "little_endian": "9302200033b35500b333560033037302b7831800938303cc33357500930f10003385af4033056502930f10003385af4013033000b335b3003336c300b383c240b383b302b305760067800000",
+      "theorem": "VGC.alert_file",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "reference_rows": 147
+    },
+    "glide_thresholds": {
+      "address": "0x109d0",
+      "bytes": 64,
+      "sha256": "c211fd23de83bc9d0ca935f7d407caf8a8def1c685605294486889ddfc72df99",
+      "little_endian": "b77218009382020437731800130303a0b3035340b383b302b38272003773180013030368b335650033355500930f10003385af40930f1000b385bf4067800000",
+      "theorem": "VGC.thresholds_file",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "reference_rows": 16
+    },
+    "glide_levels": {
+      "address": "0x10a10",
+      "bytes": 32,
+      "sha256": "b38ac657a9aff272b3416dd8abd741279d42346ac9acb9398df336033fbe1908",
+      "little_endian": "b7d2496b938202201303d0073305554033556502b3856502b385550067800000",
+      "theorem": "VGC.levels_file",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "reference_rows": 18
+    },
+    "glide_resolve": {
+      "address": "0x10a30",
+      "bytes": 100,
+      "sha256": "eef2e16d890cd9245285defedab1290c64a61442ff6483fbec2b1a72301f4806",
+      "little_endian": "b702008093820200372300001303f370b723000093830371333e5500b30ea040b38e6e00b3de7e0233557502370f0100130f0f00b38eee03330fd541330fcf033385ee0133be5500b30eb040338fd541330fcf03b385ee01b3856500b3d5750267800000",
+      "theorem": "VGC.resolve_file",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "reference_rows": 81
+    },
+    "glide_pace": {
+      "address": "0x10a94",
+      "bytes": 88,
+      "sha256": "3c5209441d995d9b287e0ef7a4ba1eb740989b069924a1b619a28d787de37d03",
+      "little_endian": "b302b5403713000013038338b3be6200338e6240330ede03b303c3011303800cb3be6300330e7340330ede03b383c30137130000130383bbb332c000338e6340330e5e023305c301330ed640330e5e02b385c60167800000",
+      "theorem": "VGC.pace_file",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "reference_rows": 60
+    },
+    "glide_forward": {
+      "address": "0x10aec",
+      "bytes": 328,
+      "sha256": "848aa733bd340514aa5e0dbb35e90b820fc6b0cd0d86a168f2aa036ba4c1f483",
+      "little_endian": "b3b2a5003303a502b383b50233037340b30253021305000037130000130303009303200033537302330e6500b30ece0333bfd201330f6f023305ee4133537302330e6500b30ece0333bfd201330f6f023305ee4133537302330e6500b30ece0333bfd201330f6f023305ee4133537302330e6500b30ece0333bfd201330f6f023305ee4133537302330e6500b30ece0333bfd201330f6f023305ee4133537302330e6500b30ece0333bfd201330f6f023305ee4133537302330e6500b30ece0333bfd201330f6f023305ee4133537302330e6500b30ece0333bfd201330f6f023305ee4133537302330e6500b30ece0333bfd201330f6f023305ee4133537302330e6500b30ece0333bfd201330f6f023305ee4133537302330e6500b30ece0333bfd201330f6f023305ee4133537302330e6500b30ece0333bfd201330f6f023305ee4167800000",
+      "theorem": "VGC.forward_file",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "reference_rows": 56
+    },
+    "glide_nearest": {
+      "address": "0x10c34",
+      "bytes": 216,
+      "sha256": "489d8afdf658892e03894466b8ae68b1a0944b9640378929e0abdf90b773af68",
+      "little_endian": "b702008093820200b35f550233755502b7028000938202003305550013060000b702008093820200b356550233755502b70280009382020033575502b3775502b38757009302000433d357023303b302b3f35702b383b30233de53023303c301b3f3530293020009b382e240130e1000b3125e00b35e530233735302330373003333600033836e0093020007b3b2e200b38e5e023335a000b303a340b383530233037500b3836e00b383d3023305d60133057540b3056600b38575409302200013051500335555023383af02330565403305654067800000",
+      "theorem": "VGC.nearest_file",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "reference_rows": 240
+    },
+    "glide_permit": {
+      "address": "0x10d0c",
+      "bytes": 40,
+      "sha256": "16ed30956cefb6cf5ec0eb65785141ed5683ce2acc66009493e34873b130fdff",
+      "little_endian": "b7c200009382123537333101130313d0b3b2550033336500b333b000338562023305750267800000",
+      "theorem": "VGC.permit_file",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "reference_rows": 20
+    }
+  }
+}

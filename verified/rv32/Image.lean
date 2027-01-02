@@ -1,4 +1,5 @@
 import Lean
+import rv32.Bytes
 import rv32.Boundary
 open LeanExe.RV32
 namespace Dwell
@@ -41,11 +42,6 @@ elab "elf_bytes%" : term => do return Lean.toExpr (← extractAt true functionPC
 
 def appBytes : List UInt8 := esp_bytes%
 def elfBytes : List UInt8 := elf_bytes%
-
-def unpack : List UInt8 → List UInt32
-  | a :: b :: c :: d :: more =>
-    UInt32.ofNat (a.toNat + 256*b.toNat + 65536*c.toNat + 16777216*d.toNat) :: unpack more
-  | _ => []
 
 def fetch (ws : List UInt32) : Code := fun pc =>
   if entry ≤ pc ∧ pc % 4 = 0 then ws[(pc.toNat - entry.toNat) / 4]? else none

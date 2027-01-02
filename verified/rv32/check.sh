@@ -26,13 +26,13 @@ python3 -B runtime/catalog.py check core build/core/$backend/p4/panel.ino.bin
 python3 -B rv32/link.py
 check rv32/Steps
 check rv32/Linked "$out/rv32/Linked.lean"
-for name in Words Memory Paths Effects Correct Entry History Boundary Image; do
+for name in Words Memory Paths Effects Correct Entry History Boundary Bytes Image; do
   check "rv32/$name"
 done
 python3 -B rv32/reject.py
 lean -s 65536 --run rv32/Replay.lean >"$out/frames"
 if [[ $backend == glide ]]; then
-  for name in Equations Rules Wind Costs Point Files Blocks Termination Scan ScanProof LoopFile More QuantProof Root Nearest TileProof Choice Latches Filters Scaling; do
+  for name in Equations Rules Wind Costs Point FileCore Files Blocks Termination Scan ScanProof LoopFile More QuantProof Root Nearest TileProof Choice Latches Filters Scaling; do
     check "rv32/glide/$name"
   done
   check rv32/glide/Linked "$out/rv32/glide/Linked.lean"

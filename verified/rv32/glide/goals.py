@@ -3,7 +3,7 @@ from pathlib import Path
 
 
 def generate(blocks):
-    src = ["import rv32.glide.More","import rv32.glide.TileProof","import rv32.glide.Scaling","import rv32.glide.Root","import rv32.glide.Nearest", "namespace GlideRV", "set_option Elab.async false",
+    src = ["import rv32.glide.Files","import rv32.glide.More","import rv32.glide.TileProof","import rv32.glide.Scaling","import rv32.glide.Root","import rv32.glide.Nearest", "namespace GlideRV", "set_option Elab.async false",
            "set_option maxRecDepth 50000", "set_option maxHeartbeats 6000000"]
     cases = []
     for name, (addr, data) in blocks.items():

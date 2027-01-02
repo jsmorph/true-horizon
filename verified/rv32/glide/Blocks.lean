@@ -1,5 +1,5 @@
 import rv32.glide.Stream
-import rv32.glide.Files
+import rv32.glide.FileCore
 open P4
 namespace GlideRV.Stream
 set_option maxHeartbeats 2000000
