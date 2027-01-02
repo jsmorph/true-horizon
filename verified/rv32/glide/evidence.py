@@ -127,6 +127,8 @@ for name, a, end in run_path("rv32/glide/continuity.py")["RANGES"]:
         claims = ["graph_image", "corridor_image", "transit_image"]
     ranges.append(("flow_"+name, a, end-a, ["Flow."+x for x in claims]))
 ranges.extend([
+    ("target_coordinates", 0x40104064, 134, ["Flow.Geo.linked", "Flow.Geo.axis", "Flow.Geo.route",
+                                              "Flow.Geo.Checkpoint.selection", "Flow.Geo.update"]),
     ("target_presence", 0x40104064, 8, ["Flow.shortcuts_code", "Flow.absent_image"]),
     ("target_latitude", 0x401040ae, 4, ["Flow.shortcuts_code", "Flow.latitude_image"]),
     ("target_fork", 0x401040e2, 8, ["Flow.lookup_code"]),
@@ -146,6 +148,9 @@ faults = run_path("rv32/glide/continuity_faults.py")
 cap_address = 0x401e1120
 for ext in ("bin", "elf"):
     blob = (app / ("panel.ino."+ext)).read_bytes()
+    pos = faults["offset"](blob, ext, 0x401e0270, 8)
+    threshold = blob[pos:pos+8]
+    link["require"](threshold == pack("<d", 1e-4), "changed coordinate limit")
     pos = faults["offset"](blob, ext, cap_address, 4)
     cap = blob[pos:pos+4]
     link["require"](cap == pack("<f", 240), "changed seconds cap")
@@ -158,12 +163,15 @@ data = dict(target="core-p4-glide", lean="4.36.0",
             wamr="47c7c85ac21f240a878026af603e032065d183fb",
             elf_sha256=digest(app / "panel.ino.elf"), app_sha256=digest(app / "panel.ino.bin"),
             checker_sha256={path: digest(path) for path in (
+                "rv32/glide/Compare.cpp", "rv32/glide/GeoCases.h", "rv32/glide/recheck.py",
                 "rv32/check.sh", "rv32/link.py", "rv32/glide/model.py", "rv32/glide/continuity.py",
                 "rv32/glide/continuity_faults.py", "rv32/glide/score_faults.py", "rv32/glide/faults.py",
                 "rv32/glide/reject.py", "rv32/glide/transport.py", "rv32/glide/evidence.py")},
             model_sha256=digest(out / "rv32/glide/Machine.lean"),
             wasm_catalog_sha256=digest("runtime/modules.sha256"),
             flow_windows_sha256=digest(out / "rv32/glide/Regions.lean"),
+            coordinate_limit=dict(address="0x401e0270", little_endian=threshold.hex(),
+                                  theorem="GlideRV.Bridge.Glue.Flow.Geo.linked"),
             screen_threshold=dict(address="0x401e0d0c", little_endian=floor.hex(),
                                   theorem="GlideRV.Bridge.Glue.Flow.guard_code"),
             seconds_cap=dict(address=hex(cap_address), little_endian=cap.hex(),
@@ -181,13 +189,19 @@ data = dict(target="core-p4-glide", lean="4.36.0",
                                  "Copy", "Capture", "Score", "RelayReplay", "Flow", "Epilogue", "Stack", "Frame",
                                  "ThroughCopy", "Append", "Linkage", "Lookup", "SearchRun", "Display", "Ingress", "ReturnReplay", "Timer", "Remember", "Corridor", "Barrier",
                                  "Seconds", "Arrival", "Transit", "Connected", "Reload", "Cycle",
+                                 "Double", "GeoMachine", "GeoRound", "GeoModel", "GeoImage", "GeoOps",
+                                 "GeoLoad", "GeoSub", "GeoSpill", "GeoAxis", "GeoBranch", "GeoRoute",
+                                 "GeoSelect", "GeoUpdate", "GeoReplay",
                                  "Issued", "History", "Sampled", "FullUpdate", "PanelReplay", "SweepReplay", "Replay")},
             calls_sha256=digest(out / "calls"), frames_sha256=digest(out / "frames"),
             staged_sha256={file: digest(app.parent / "firmware/panel" / file)
                            for file in ("Glide.h", "GlideScreen.h", "Terrain.h", "Kernel.h", "Notify.h", "Sample.h", "Glide.S", "Transfer.h", "Transfer.S")},
             direct_calls=callsites, caller_windows=windows,
             traces=["GlideRV." + name for name in
-                    ("Bridge.Glue.Flow.sampled_update", "Bridge.Glue.Flow.decision_image",
+                    ("Bridge.Glue.Flow.Geo.model_correct", "Bridge.Glue.Flow.Geo.midpoint",
+                     "Bridge.Glue.Flow.Geo.decimal_edge", "Bridge.Glue.Flow.Geo.comparison",
+                     "Bridge.Glue.Flow.Geo.route", "Bridge.Glue.Flow.Geo.decision", "Bridge.Glue.Flow.Geo.update",
+                     "Bridge.Glue.Flow.sampled_update", "Bridge.Glue.Flow.decision_image",
                      "Bridge.Glue.Flow.Scanned.rows", "Bridge.Glue.Flow.History.sources",
                      "Bridge.Glue.Flow.guard_image", "Bridge.Glue.Flow.Guarded.preserve",
                      "Bridge.Glue.Flow.issue", "Bridge.Glue.Flow.Issued.result",
@@ -221,7 +235,7 @@ data = dict(target="core-p4-glide", lean="4.36.0",
             model_comparisons=["GlideRV." + name + "_reference" for name in
                                ("wind", "costs", "start", "point", "ray", "smooth")], regions=regions)
 claims = set(data["traces"]) | {name for item in windows.values() for name in item["theorems"]}
-claims.update(item["theorem"] for item in (data["seconds_cap"], data["screen_threshold"]))
+claims.update(item["theorem"] for item in (data["seconds_cap"], data["screen_threshold"], data["coordinate_limit"]))
 data["composition_audit"] = audit_report(out, claims)
 (out / "glide-evidence.json").write_text(json.dumps(data, indent=2) + "\n")
 print("Recorded the checked regions in build/rv32/glide-evidence.json")

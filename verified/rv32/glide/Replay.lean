@@ -161,6 +161,7 @@ def main : IO Unit := do
   RelayReplay.check
   RelayReplay.returns
   PanelReplay.check linkedCode
+  GeoReplay.check
   SweepReplay.check linkedCode
   let input ← IO.getStdin
   let mut names := #[]

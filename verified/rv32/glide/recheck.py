@@ -16,7 +16,9 @@ PERMITTED = {"propext", "Classical.choice", "Quot.sound"}
 # These are explicit targets. A failed run never retries a smaller set.
 FOCUS = ["GlideRV.Bridge.Glue.Flow."+name for name in (
     "search_image", "thirteenth", "linked_limit", "enter_image", "absent_image",
-    "latitude_image", "guard_code", "shortcuts_code", "lookup_code")]
+    "latitude_image", "guard_code", "shortcuts_code", "lookup_code",
+    "Geo.midpoint", "Geo.decimal_edge", "Geo.comparison", "Geo.linked",
+    "Geo.model_correct", "Geo.route", "Geo.Checkpoint.selection")]
 
 
 def digest(path):

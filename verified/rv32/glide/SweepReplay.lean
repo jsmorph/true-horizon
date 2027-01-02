@@ -1,4 +1,4 @@
-import rv32.glide.PanelReplay
+import rv32.glide.GeoReplay
 open P4 GlideRV GlideRV.Bridge GlideRV.Bridge.Glue GlideRV.Bridge.Glue.Flow
 open RelayReplay PanelReplay
 namespace SweepReplay
@@ -82,9 +82,12 @@ def check (program : Code) : IO Unit := do
     for i in [412:496] do
       let bad := fun a => if a == pool+UInt32.ofNat i then m a ^^^ 1 else m a
       if retained m bad 2 true then throw (IO.userError "missed prefix corruption")
-    for worker in [false,true] do
+    -- These inputs are present before publication and survive all later jobs.
+    for (worker,present) in [(false,false),(false,true),(true,false),(true,true)] do
+      let flagged := store32 m (pool+896) (if present then 1 else 0)
+      let payload := GeoReplay.put (GeoReplay.put flagged (pool+904) GeoReplay.zero) (pool+912) GeoReplay.zero
       let pc := (postSite worker).pc
-      let written ← untilPC (task m pc) (pc + if worker then 16 else 8)
+      let written ← untilPC (task payload pc) (pc + if worker then 16 else 8)
       let v ← untilPC (task written.mem (Reader.site.pc-8)) (Reader.site.pc+42)
       let ptr := load32 v.mem current
       unless ptr == pool && load32 v.mem (ptr+412) == 2 do throw (IO.userError "bad take")
@@ -93,13 +96,15 @@ def check (program : Code) : IO Unit := do
         for j in [:extra] do held ← RelayReplay.post held worker (UInt32.ofNat (j+4))
         for i in [:960] do
           let a := ptr+UInt32.ofNat i
-          unless held a == m a do throw (IO.userError "acquired result changed")
-        for i in [:3] do
+          unless held a == payload a do throw (IO.userError "acquired result changed")
+        for i in [:(if present then 3 else 1)] do
           let some c := xs[i]? | throw (IO.userError "missing selected row")
           let selected := store32 (store32 held (panel+896) c.id) (panel+1244) 0xffffffff
-          let entry := if i == 2 then targetFork.pc else if i == 1 then latitudeFork.pc else absentFork.pc
-          let a := ((seed selected entry 500).setX 18 ptr).setX 24 (ptr+412)
-          let some d := display ((a.setX 20 0).setX 10 (if i == 2 then 0xffffffff else 0))
+          let lat := if i == 0 then Geo.tolerance else GeoReplay.zero
+          let lon := if i == 1 then Geo.tolerance else GeoReplay.zero
+          let a := GeoReplay.beginAt selected ptr lat lon (if i == 2 then 0 else 0xffffffff)
+          let checkpoint ← GeoReplay.enter a present (i != 0) (i != 1)
+          let some d := display checkpoint
             | throw (IO.userError "sweep display")
           let some s := reload false d | throw (IO.userError "sweep reload")
           let expected := ptr+if i == 2 then 920 else 416+UInt32.ofNat (40*i)
@@ -117,6 +122,6 @@ def check (program : Code) : IO Unit := do
           unless Board.read out.mem 4 == 500 && out.reads == 0 && out.trace.isEmpty do
             throw (IO.userError "sweep dispatch")
           n := n+1
-  unless n == 24 do throw (IO.userError "sweep coverage")
-  IO.println "24 sampled flight, field, publication and UI traces reached dispatch"
+  unless n == 32 do throw (IO.userError "sweep coverage")
+  IO.println "32 sampled flight, field, publication, coordinate and UI traces reached dispatch"
 end SweepReplay

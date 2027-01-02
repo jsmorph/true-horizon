@@ -1,3 +1,5 @@
+import rv32.glide.GeoModel
+import rv32.glide.GeoUpdate
 import rv32.glide.FullUpdate
 import rv32.glide.Ingress
 import rv32.glide.Display
@@ -66,6 +68,34 @@ run_cmd do
     ``Bridge.Glue.Flow.row_separation,``Bridge.Glue.Flow.IsolatedRow.stores,
     ``Bridge.Glue.Flow.origin_image,``Bridge.Glue.Flow.issue,``Bridge.Glue.Flow.Issued.result,
     ``Bridge.Glue.Flow.History.copies,``Bridge.Glue.Flow.Source.origin,``Bridge.Glue.Flow.History.sources,
+    ``Bridge.Glue.Flow.Geo.positive_image,``Bridge.Glue.Flow.Geo.units_lt,
+    ``Bridge.Glue.Flow.Geo.threshold,``Bridge.Glue.Flow.Geo.midpoint,
+    ``Bridge.Glue.Flow.Geo.decimal_edge,``Bridge.Glue.Flow.Geo.comparison,
+    ``Bridge.Glue.Flow.Geo.Steps.join,``Bridge.Glue.Flow.Geo.singleI,
+    ``Bridge.Glue.Flow.Geo.full_step,``Bridge.Glue.Flow.Geo.signed,
+    ``Bridge.Glue.Flow.Geo.bracketed,``Bridge.Glue.Flow.Geo.neighbors,
+    ``Bridge.Glue.Flow.Geo.optimal,``Bridge.Glue.Flow.Geo.encoded,
+    ``Bridge.Glue.Flow.Geo.model_rounded,``Bridge.Glue.Flow.Geo.model_correct,
+    ``Bridge.Glue.Flow.Geo.linked,``Bridge.Glue.Flow.Geo.instruction,
+    ``Bridge.Glue.Flow.Geo.atPC,``Bridge.Glue.Flow.Geo.Fixed.join,
+    ``Bridge.Glue.Flow.Geo.lw,``Bridge.Glue.Flow.Geo.swsp,
+    ``Bridge.Glue.Flow.Geo.lwsp,``Bridge.Glue.Flow.Geo.long_call,
+    ``Bridge.Glue.Flow.Geo.sub_return,``Bridge.Glue.Flow.Geo.less_return,
+    ``Bridge.Glue.Flow.Geo.spilled,``Bridge.Glue.Flow.Geo.Inputs.move,
+    ``Bridge.Glue.Flow.Geo.load_args,``Bridge.Glue.Flow.Geo.mask_reg,
+    ``Bridge.Glue.Flow.Geo.prepare,``Bridge.Glue.Flow.Geo.subtract,
+    ``Bridge.Glue.Flow.Geo.magnitude,``Bridge.Glue.Flow.Geo.restore,
+    ``Bridge.Glue.Flow.Geo.compare_call,``Bridge.Glue.Flow.Geo.axis,
+    ``Bridge.Glue.Flow.Geo.Frame.join,``Bridge.Glue.Flow.Geo.frame_spill,
+    ``Bridge.Glue.Flow.Geo.Map.limit_loaded,``Bridge.Glue.Flow.Geo.Frame.word,
+    ``Bridge.Glue.Flow.Geo.Frame.pair,``Bridge.Glue.Flow.Geo.longitude,
+    ``Bridge.Glue.Flow.Geo.presence,``Bridge.Glue.Flow.Geo.sign_branch,
+    ``Bridge.Glue.Flow.Geo.hit,``Bridge.Glue.Flow.Geo.route,
+    ``Bridge.Glue.Flow.Geo.from_slot,``Bridge.Glue.Flow.Geo.from_post,
+    ``Bridge.Glue.Flow.Geo.panel_id,``Bridge.Glue.Flow.Geo.Checkpoint.selection,
+    ``Bridge.Glue.Flow.Geo.only_target,``Bridge.Glue.Flow.Geo.retained,
+    ``Bridge.Glue.Flow.Geo.at_reader,``Bridge.Glue.Flow.Geo.Config.advance,
+    ``Bridge.Glue.Flow.Geo.decision,``Bridge.Glue.Flow.Geo.update,
     ``Bridge.Glue.Flow.Scanned.rows,``Bridge.Glue.Flow.decision_image,``Bridge.Glue.Flow.sampled_update,
     ``Bridge.Glue.Flow.primary_image,``Bridge.Glue.Flow.ui_image,``Bridge.Glue.Flow.picked_image,``Bridge.Glue.Flow.choice_image,
     ``Bridge.Glue.Flow.display_image,``Bridge.Glue.Flow.not_judged,``Bridge.Glue.Flow.entry_image,
@@ -122,6 +152,12 @@ run_cmd do
   IO.FS.writeFile "build/rv32/glide-axioms.tsv" report
   logInfo m!"Checked dependencies of {names.length} glide declarations"
 
+#print axioms Bridge.Glue.Flow.Geo.model_correct
+#print axioms Bridge.Glue.Flow.Geo.decimal_edge
+#print axioms Bridge.Glue.Flow.Geo.linked
+#print axioms Bridge.Glue.Flow.Geo.route
+#print axioms Bridge.Glue.Flow.Geo.Checkpoint.selection
+#print axioms Bridge.Glue.Flow.Geo.update
 #print axioms Bridge.Glue.Flow.guard_image
 #print axioms Bridge.Glue.Flow.sampled_update
 #print axioms Bridge.Glue.Flow.decision_image

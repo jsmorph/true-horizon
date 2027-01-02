@@ -75,7 +75,10 @@ if [[ $backend == glide ]]; then
   check rv32/glide/Flow
   python3 -B rv32/glide/continuity.py
   check rv32/glide/Regions "$out/rv32/glide/Regions.lean"
-  for name in Epilogue Stack Frame ThroughCopy Append ReturnReplay Timer Remember Corridor Barrier Seconds Arrival Transit Connected Reload Cycle Linkage Lookup SearchRun Display Ingress Issued History Sampled FullUpdate PanelReplay SweepReplay; do
+  for name in Epilogue Stack Frame ThroughCopy Append ReturnReplay Timer Remember Corridor Barrier Seconds Arrival Transit Connected Reload Cycle Linkage Lookup SearchRun Display Ingress Issued History Sampled FullUpdate PanelReplay; do
+    check "rv32/glide/$name"
+  done
+  for name in Double GeoMachine GeoRound GeoModel GeoImage GeoOps GeoLoad GeoSub GeoSpill GeoAxis GeoBranch GeoRoute GeoSelect GeoUpdate GeoReplay SweepReplay; do
     check "rv32/glide/$name"
   done
   check rv32/glide/Audit

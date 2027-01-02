@@ -1,20 +1,21 @@
 # From sampled flight calculations to the glide dispatch branch
 
 **Verification statement.** For the [recorded experimental P4 build](evidence.json),
-[sampled_update](FullUpdate.lean) covers one fully sampled sweep whose
+[Geo.update](GeoUpdate.lean) covers one fully sampled sweep whose
 publication the panel acquires. It starts with a zero row count. Every
 listed row in the acquired result has a matching flight and terrain
 execution with the same integer margin. Its stored seconds also survive
-publication. If the panel
-selects the separate destination, that field must also have been sampled.
+publication. A nonzero destination byte requires a sampled destination.
+The [linked coordinate test](COORDINATES.md) derives the choice between
+that field and the list from the acquired bytes and original panel state.
 Under the conditions below, an accepted watch input reaches the dispatch
 continuation with the [judged update guarantees](OBSERVATION.md).
 The proof derives the row count, score origins, timer update and retained
 watch words. No separate assertion of their values is required.
 
-**Decision rules.** The [UI proof](Ingress.lean) covers three entries into
-the target decision. It searches the held result or uses the
-separate destination. A miss or failed display comparison clears the
+**Decision rules.** The [branch proof](GeoRoute.lean) supplies the entry
+to the [UI proof](Ingress.lean). The program searches the held result or
+uses the separate destination. A miss or failed display comparison clears the
 judged flag and exits at 0x401039be. On a hit the program prepares the
 alternate table and runs the chooser. A watched score outside the inclusive
 range 1,800,000,125 through 2,400,000,000 clears the two target inputs
@@ -41,6 +42,7 @@ proof from a complete ESP32-P4 implementation to these models.
 | G29 | Each later sampled calculation must preserve the count and every completed row up to its next copy. | [guard_image and Guarded.preserve](Issued.lean) start at the flight entry and derive the copy count from the earlier count. They use the execution write sets and the address and external write conditions below. |
 | G30 | Derive the final count bound and a calculation for every listed row, including excluded rows. | [History.sources](History.lean) follows each copy to the published offset. [Scanned.rows](Sampled.lean) derives the bound of twelve, the sources and the evidence required for all admitted scores. |
 | G31 | Deliver this result through an uninterrupted post and take. Retain it during any finite sequence of modeled later posts. Use the matched calculation in the decision. | [sampled_update](FullUpdate.lean) composes the [publication theorem](Capture.lean) with [decision_image](Sampled.lean). It covers either producer site and both selection routes. |
+| G32 | Decide destination eligibility from the acquired coordinates, presence and original panel inputs. | [Geo.update](GeoUpdate.lean) derives the entry, comparison sign and selected offset. [Verification statement](COORDINATES.md) gives the exact tie rule, instruction range and ROM conditions. |
 
 ## Which updates qualify
 
@@ -94,16 +96,13 @@ such a score.
 ## Entry conditions and exclusions
 
 - The result is coherent, still held and belongs to the intended update.
-  The fully sampled proof establishes the required count bound. The destination
-  comparison, field identity, prior history, clock validity and freshness
-  are host obligations. No proof selects the correct geographic target.
-- The UI segment covers three entries. At 0x40104064 a zero byte at
-  result offset 896 sends the panel directly to the list, regardless of
-  x10. At 0x401040ae a nonnegative signed x10 from the latitude comparison
-  also selects the list. At 0x401040e2 a negative signed x10 from the
-  longitude comparison selects the destination and any other result
-  selects the list. The ROM comparisons and their argument preparation
-  are outside these segments. Both earlier fallthroughs are excluded.
+  The fully sampled proof establishes the count bound. Field identity,
+  prior history, clock validity and freshness are host obligations.
+- [Geo.update](GeoUpdate.lean) starts before the presence load at 0x40104064.
+  It requires the [ROM and memory conditions](COORDINATES.md). It covers
+  both coordinate fallthroughs. The earlier [sampled_update](FullUpdate.lean)
+  remains available for clients that already supply one of the three branch
+  states and evidence that any selected destination was sampled.
 - Register x18 points to the result, x24 to its count, x27 to the panel
   and x9 holds the clock. The search, display comparison and record
   loads are projections in the same proof. Only the alternate chooser
@@ -128,7 +127,7 @@ Run `make -C verified core-p4-glide-check` against the matching build.
 The [sweep replay](SweepReplay.lean) uses two synthetic sets of flight
 and terrain inputs. It computes both listed scores and a destination
 score, runs the copies, posts and takes the result, then continues on the
-same memory to dispatch. The 24 cases vary the selected field, producer
+same memory to dispatch. The 32 cases vary the coordinate outcome, producer
 and number of later posts. They compare all 960 bytes at acquisition or
 after three more posts. They also check prefix preservation during the
 next calculation. Changing each byte of a two-row prefix in turn checks
@@ -140,11 +139,12 @@ the 44 branch schedules over 1,020 protected bytes, 16 quantizer cases,
 91 searches on legal counts, three malformed or absent cases and six
 display comparisons. The 64 connected executions cover all three entries
 with 32 dispatches and 32 rejections. Two negative cases check that
-fallthrough to the ROM sequences is outside the entry contract.
-[Paired mutations](continuity_faults.py) change both file views at 21 sites, re-read
+fallthrough to the ROM sequences is outside the older entry contract.
+The [coordinate tests](GeoReplay.lean) exercise both sequences separately.
+[Paired mutations](continuity_faults.py) change both file views at 35 sites, re-read
 them and require the named proof to reject the change. Each proof group
 also runs on an unchanged image. These tests cover selected defects.
-The [dependency audit](Audit.lean) covers 249 theorems and
+The [dependency audit](Audit.lean) covers 305 theorems and
 [one definition](Interpret.lean) that constructs a frame and its
 interpretation. [External replay](README.md#external-proof-replay)
 checks their exported dependencies separately.

@@ -8,6 +8,11 @@ from tempfile import TemporaryDirectory
 # (file, last declaration excluded, claim, address and bit to flip).
 # The two checks of each reader/writer cover both compiled instances.
 TESTS = [
+    ("GeoImage", "theorem instruction", "linked", [
+        (0x4010406c, 20), (0x40104086, 20), (0x4010408e, 20), (0x4010409c, 7),
+        (0x401040a0, 4), (0x401040aa, 21), (0x401040ba, 20), (0x401040c6, 20),
+        (0x401040d6, 2), (0x401040de, 21), (0x401040e2, 12), (0x401040e6, 20),
+        (0x401e0270, 0), (0x401e0274, 8)]),
     ("Epilogue", "def returnPC", "return_code", [(0x40104bd4, 10), (0x40104be6, 6)]),
     ("Reload", "def dataStep", "read_code", [(0x40103716, 21), (0x40104144, 22)]),
     ("Timer", "-- SH", "timer_code", [(0x40104524, 9), (0x40104184, 8)]),
@@ -31,7 +36,7 @@ def offset(image, ext, address, size):
         stride, count = unpack_from("<HH", image, 42)
         for i in range(count):
             kind, pos, base, _, n, _, flags = unpack_from("<7I", image, ph+i*stride)
-            if kind == 1 and bool(flags & 1) == (address not in (0x401e1120, 0x401e0d0c)):
+            if kind == 1 and bool(flags & 1) == (address not in (0x401e1120, 0x401e0d0c, 0x401e0270, 0x401e0274)):
                 segments.append((pos, base, n))
     else:
         pos = 24
@@ -56,11 +61,16 @@ def check():
         script = Path(tmp) / "Broken.lean"
         for module, end, theorem, cases in TESTS:
             src = Path(f"rv32/glide/{module}.lean").read_text()
-            claim = regions + src[src.index("open P4"):src.index(end)]
+            if module == "GeoImage":
+                # Re-elaborate both file views, including both data words.
+                claim = src[:src.index(end)]
+            else:
+                claim = regions + src[src.index("open P4"):src.index(end)]
             if module == "Seconds":
                 claim = claim.replace("def cap :", "def stop : W := 0x401042ae\ndef cap :")
             line = claim[:claim.index("decide +kernel", claim.index("theorem "+theorem))].count("\n")+1
-            script.write_text(claim+"\nend GlideRV.Bridge.Glue.Flow\n")
+            scope = "GlideRV.Bridge.Glue.Flow" + (".Geo" if module == "GeoImage" else "")
+            script.write_text(claim+"\nend "+scope+"\n")
             for addr, bit in [(0, 0)]+cases:
                 for ext, blob in images.items():
                     image = bytearray(blob)

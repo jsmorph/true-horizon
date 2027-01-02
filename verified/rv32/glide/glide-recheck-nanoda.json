@@ -1,10 +1,10 @@
 {
   "format": "3.1.0",
   "roots": {
-    "theorem": 9
+    "theorem": 16
   },
-  "sha256": "c54e5de346af20a87f6b8ca1f6724cb37de126498d8647fdf24f4add6e7e5b21",
-  "evidence_sha256": "76c2476c640f23ee353a52d6054142b205e98c4f05fe55d77ef5d2264f6badd1",
+  "sha256": "9113139bebab996d368afcb6222effcae72a12e236ca119e0cbf196cfae2ad05",
+  "evidence_sha256": "61695b70e2eace574935238685f199d7aa0c619716fe99274a3a72da821eff08",
   "checker": "nanoda_bin",
   "permitted_axioms": [
     "Classical.choice",
@@ -21,6 +21,13 @@
     "GlideRV.Bridge.Glue.Flow.latitude_image",
     "GlideRV.Bridge.Glue.Flow.guard_code",
     "GlideRV.Bridge.Glue.Flow.shortcuts_code",
-    "GlideRV.Bridge.Glue.Flow.lookup_code"
+    "GlideRV.Bridge.Glue.Flow.lookup_code",
+    "GlideRV.Bridge.Glue.Flow.Geo.midpoint",
+    "GlideRV.Bridge.Glue.Flow.Geo.decimal_edge",
+    "GlideRV.Bridge.Glue.Flow.Geo.comparison",
+    "GlideRV.Bridge.Glue.Flow.Geo.linked",
+    "GlideRV.Bridge.Glue.Flow.Geo.model_correct",
+    "GlideRV.Bridge.Glue.Flow.Geo.route",
+    "GlideRV.Bridge.Glue.Flow.Geo.Checkpoint.selection"
   ]
 }

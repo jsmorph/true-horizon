@@ -21,6 +21,7 @@ void dispatch(staged::Panel& p, uint32_t now, uint16_t airport, staged::Event fa
 #include <cassert>
 #include <cstdio>
 #include <initializer_list>
+#include "GeoCases.h"
 #include <algorithm>
 #include <thread>
 #include <chrono>
@@ -323,6 +324,7 @@ void boundaries() {
 }  // namespace glideKernel
 
 int main() {
+  checkCoordinates();
   using namespace glideKernel;
   assert(wasm.begin());
   scenarios();
