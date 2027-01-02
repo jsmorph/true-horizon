@@ -1,0 +1,128 @@
+{
+  "component": "VSIM pairing",
+  "version": "0.1.0",
+  "abi": 1,
+  "target": "RV32IM ILP32F, little-endian",
+  "toolchain": {
+    "lean": "4.36.0",
+    "leanexe": "390be4f5d7cdc0f9cc126acb85cd29a9eaa53c34",
+    "esp_gcc": "14.2.0_20250730",
+    "binutils": "2.43.1"
+  },
+  "reference": {
+    "repo": "jsmorph/imu",
+    "revision": "f184377aaf8ab6288cc94a53ad41b8ed9545a82e",
+    "git_blobs": {
+      "Imu/Deadline.lean": "e93371d6ebeebccaba0c691d145e19a1639d0f9e",
+      "host/ubx.mjs": "3ccdf614cff16cd09c5eee8eb76d88c25b227c27",
+      "host/replay.mjs": "ed85760e45e26c49b6ad05a4d38d386e465a969c",
+      "host/schedule.mjs": "b5388f907b6e24b384ea3dcf8f073d8cd35ec540",
+      "examples/turn.json": "d44aa4b981411ac04c0ce28b2f924f1d50021cc5"
+    }
+  },
+  "sha256": {
+    "dist/libvsimpair.a": "a1ff432466bf40ecbe061863b9dd71dd8533be7ca31f73ae236d42de90d829d3",
+    "dist/pair.hex": "d956da535305f1d0194044219e8df6b4e876c0f59b0741799526b7f2ae225fb2",
+    "vsim_pair.h": "53a86467af6eeaf93897630b7a6d6af61f08c3c08d47d130f27f38b9a129a997",
+    "profile.json": "4d8f88c528911ac9c71d00300d4f003a29e5818e918ede488f2dd98d0a2b7fec"
+  },
+  "linked": {
+    "elf_sha256": "89d84e5c7a50e5a94ef575930a112e40f69077e175ab4b885e5a4d7416991e51",
+    "entries": {
+      "vsim_pair_init": {
+        "address": "0x10000",
+        "bytes": 648,
+        "instructions": 162,
+        "sha256": "c592dcd9ea1de08808479985f4b8d8689ad1e6ea3ab8559ae084150c2eaf3fcb",
+        "theorem": "VSIM.Pair.Linked.vsim_pair_init_file"
+      },
+      "vsim_pair_step": {
+        "address": "0x10288",
+        "bytes": 6840,
+        "instructions": 1710,
+        "sha256": "b8e9f6fa3541f0bbd411aecbbc2344c82136a2878080ef43123f7aa6ce0450ff",
+        "theorem": "VSIM.Pair.Linked.vsim_pair_step_file"
+      }
+    }
+  },
+  "slots": 2,
+  "deadline_us": 250000,
+  "context_bytes": 1744,
+  "retained_bytes": 148,
+  "event_bytes": 36,
+  "scratch_bytes": 1560,
+  "stack_bytes": 0,
+  "device_accesses": 0,
+  "fresh_kernel_replay": "vsim.pair.proof.Audit",
+  "allowed_axioms": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "roots": [
+    "Imu.Deadline.observation_eligible_iff",
+    "Imu.Deadline.observation_withheld_iff",
+    "VSIM.Pair.Linked.program",
+    "VSIM.Pair.Linked.reject_vsim_pair_init",
+    "VSIM.Pair.Linked.reject_vsim_pair_step",
+    "VSIM.Pair.Linked.result",
+    "VSIM.Pair.Linked.vsim_pair_init_file",
+    "VSIM.Pair.Linked.vsim_pair_step_file",
+    "VSIM.Pair.Program.closure",
+    "VSIM.Pair.Program.late_append",
+    "VSIM.Pair.Program.lifetime",
+    "VSIM.Pair.Program.no_double",
+    "VSIM.Pair.Program.pending",
+    "VSIM.Pair.Program.progress",
+    "VSIM.Pair.Program.promised",
+    "VSIM.Pair.Program.separate",
+    "VSIM.Pair.Program.stable",
+    "VSIM.Pair.Program.sticky",
+    "VSIM.Pair.broken_promise",
+    "VSIM.Pair.full",
+    "VSIM.Pair.invariant",
+    "VSIM.Pair.isolation",
+    "VSIM.Pair.output_mask",
+    "VSIM.Pair.quarantine"
+  ],
+  "tests": {
+    "calls": {
+      "vsim_pair_init": 732,
+      "vsim_pair_step": 5134,
+      "withheld": 903,
+      "eligible": 176,
+      "exhaustive_logs": 585,
+      "interleavings": 120,
+      "reused_epochs": 240
+    },
+    "imu": {
+      "duplicate+249999": [
+        "duplicate-packet"
+      ],
+      "watermark+249999": [
+        "pending"
+      ],
+      "duplicate+250000": [
+        "duplicate-packet"
+      ],
+      "watermark+250000": [
+        "eligible"
+      ],
+      "duplicate+250001": [
+        "eligible"
+      ],
+      "watermark+250001": [
+        "eligible"
+      ],
+      "week-transition": [
+        "eligible",
+        "eligible"
+      ]
+    },
+    "c_caller": {
+      "249999": "pass",
+      "250000": "pass",
+      "250001": "pass"
+    }
+  }
+}

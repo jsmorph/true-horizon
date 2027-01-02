@@ -4,7 +4,7 @@ import json,struct,sys,subprocess,re,hashlib
 ROOT=Path('build/rv32/vsim/proof')
 OUT=Path('build/vsim')
 def sha(b):return hashlib.sha256(b).hexdigest()
-def regions(path):
+def regions(path, expected=None):
     b=Path(path).read_bytes()
     if b[:7]!=b'\x7fELF\x01\x01\x01' or struct.unpack_from('<HH',b,16)!=(2,243) or struct.unpack_from('<I',b,36)[0]&6!=2:
         raise ValueError('expected little-endian RV32 ILP32F')
@@ -26,7 +26,7 @@ def regions(path):
         [(v,data,offset)]=[(v,data,offset) for v,data,offset in seg if v<a+n and a<v+len(data)]
         if not v<=a<=a+n<=v+len(data):raise ValueError(name)
         entries[name]=(a,data[a-v:a-v+n],offset+a-v)
-    expected={'vsim_init':'Init','vsim_step':'Gate'}
+    if expected is None:expected={'vsim_init':'Init','vsim_step':'Gate'}
     if set(entries)!=set(expected):raise ValueError(list(entries))
     ranges=sorted((a,a+len(b)) for a,b,_ in entries.values())
     if any(e>c for (_,e),(c,_) in zip(ranges,ranges[1:])):raise ValueError('overlap')

@@ -1,6 +1,8 @@
 # Verified Sensor Integrity Monitor (VSIM)
 
-**0.1.0 · experimental native RV32 component**
+**Single-stream gate 0.1.0 · experimental native RV32 component**
+
+For two-part satellite navigation observations see [Bounded observation pairing](pair/README.md) and its [native executable verification statement](pair/ASSURANCE.md).
 
 VSIM answers two questions for one stream and one use. May a consumer start work on this observation? May it still use the result now? A result carries the receipt issued for its original input. If the stream loses qualification, recovery creates a new generation. An old result cannot regain permission, even if the new measurement has exactly the same value.
 
@@ -55,4 +57,4 @@ make -C verified/vsim verify
 
 This rebuilds the model, circuits, native archive and linked fixture, compares the archive with the checked-in copy, checks the exact ELF, rejects two mutated instruction streams, runs the independent oracle and adapter harness and replays the proofs in a fresh kernel. Allow several minutes for the replay. The [Intel HEX image](dist/vsim.hex) contains exactly the two linked code regions with their load addresses and entry point. The linked fixture at `verified/build/vsim/vsim.elf` has no startup code. Call its routines through the ABI. Relinking requires checking the final addresses and bytes again.
 
-For the integration use the [Horizon build and replay instructions](HORIZON.md). This release covers the single-stream gate. Pairing multi-part messages, deriving clock or inertial evidence from raw streams, fusing multiple sources and qualifying installed hardware are separate tasks.
+For the integration use the [Horizon build and replay instructions](HORIZON.md). This experiment uses the single-stream gate. Deriving clock or inertial evidence from raw streams, fusing multiple sources and qualifying installed hardware remain separate tasks.

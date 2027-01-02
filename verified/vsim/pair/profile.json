@@ -1,0 +1,19 @@
+{
+  "name": "VSIM pairing",
+  "version": "0.1.0",
+  "abi": 1,
+  "status": "experimental IMU replay profile",
+  "identity": ["receiver", "boot", "expanded GPS week", "time of week in ms"],
+  "week_ms_exclusive": 604800000,
+  "time": "unsigned 64-bit local microseconds, low word first, frozen mapping",
+  "required_parts": ["PVT", "COV"],
+  "valid_value": 1,
+  "count_per_kind": 1,
+  "early_matching_record": "withhold",
+  "arrival_window_us_inclusive": [0, 250000],
+  "close": "trusted inclusive completeness through the deadline",
+  "slots": 2,
+  "overflow": "lock instance, preserve pending slots and suppress delivery until reset",
+  "example_period_us": 200000,
+  "opening_lead_plus_drain_delay_us_exclusive_at_example_period": 150000
+}
