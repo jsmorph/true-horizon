@@ -49,7 +49,7 @@ def prepare():
     (OUT / "VGC.S").write_text(".option push\n.option norvc\n.option norelax\n" + "".join(selected) + ".option pop\n")
 
 
-def symbols(path):
+def symbols(path, *, expected=None):
     """Locate exact global function symbols and file-backed executable segments."""
     b = Path(path).read_bytes()
     require(b[:7] == b"\x7fELF\x01\x01\x01" and len(b) >= 52, "Not ELF32 LE")
@@ -89,14 +89,17 @@ def symbols(path):
             v, data = overlap[0]
             require(v <= a and a+n <= v+len(data), f"Truncated function {symbol}")
             found[symbol] = (a, data[a-v:a-v+n])
-    require(set(found) == set(names), "Missing VGC symbols")
+    # Existing release/final-image checks require all exports. An isolated
+    # benchmark can explicitly declare the exact subset retained by GC.
+    required = set(names) if expected is None else set(expected)
+    require(required and required <= set(names) and set(found) == required, "Unexpected VGC symbol inventory")
     spans = sorted((a,a+len(data)) for a,data in found.values())
     require(all(hi <= lo for (_,hi),(lo,_) in zip(spans,spans[1:])), "Overlapping VGC functions")
-    return {n:found["glide_"+n] for n in ENTRIES}
+    return {n:found["glide_"+n] for n in ENTRIES if "glide_"+n in required}
 
 
-def goals(path, output, *, compare=True):
-    rows = symbols(path)
+def goals(path, output, *, compare=True, expected=None):
+    rows = symbols(path, expected=expected)
     old = recorded()
     src = ["import vgc.proof.Elf", "import rv32.glide.More", "import rv32.glide.TileProof",
            "import rv32.glide.Scaling", "import rv32.glide.Root", "import rv32.glide.Nearest",

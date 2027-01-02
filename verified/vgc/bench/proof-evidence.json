@@ -1,0 +1,132 @@
+{
+  "scope": "Actual combined benchmark ELF retained VGC entry-to-return proofs; not correctness of benchmark C++ or stock, instruction simulator, or timing.",
+  "elf_sha256": "71fc8ba05bdd9d517891bc6653b6eb7f87eaeb1d19eb3374e9105ffcadfdf2cf",
+  "measurements_sha256": "ee2192150cb5414a8f4d4a5a47e0dd3e09728c53b3ff59c55c4f8a7f0f6fb9f2",
+  "archive_sha256": "259c2b4383d81fda603d67c81dff1ee3bd21ac51f9efc847e6335e5b4128b320",
+  "lean_version": "4.36.0",
+  "expected_symbols": [
+    "glide_bestScan",
+    "glide_costs",
+    "glide_fieldScan",
+    "glide_forward",
+    "glide_horizonEnd",
+    "glide_levels",
+    "glide_nearest",
+    "glide_permit",
+    "glide_plan",
+    "glide_point",
+    "glide_priority",
+    "glide_project",
+    "glide_quant",
+    "glide_rayScan",
+    "glide_resolve",
+    "glide_settleChoice",
+    "glide_start",
+    "glide_thresholds",
+    "glide_wind"
+  ],
+  "proof_source_sha256": "9046839c546f69f1fb84f2c64d5d5f8b7d3990d5852a0ac21e19d086a437a592",
+  "proof_module_sha256": "2d0dde4fe6b9f8ed76e915aa25186e94833ff7b4b1c5b66ee199445a0ae5de83",
+  "theorem_axioms": {
+    "VGC.project_file": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+    ],
+    "VGC.wind_file": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+    ],
+    "VGC.costs_file": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+    ],
+    "VGC.start_file": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+    ],
+    "VGC.point_file": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+    ],
+    "VGC.plan_file": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+    ],
+    "VGC.rayScan_file": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+    ],
+    "VGC.fieldScan_file": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+    ],
+    "VGC.quant_file": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+    ],
+    "VGC.horizonEnd_file": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+    ],
+    "VGC.priority_file": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+    ],
+    "VGC.bestScan_file": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+    ],
+    "VGC.settleChoice_file": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+    ],
+    "VGC.thresholds_file": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+    ],
+    "VGC.levels_file": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+    ],
+    "VGC.resolve_file": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+    ],
+    "VGC.forward_file": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+    ],
+    "VGC.nearest_file": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+    ],
+    "VGC.permit_file": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+    ]
+  },
+  "kernel_check_exit_code": 0,
+  "fresh_kernel_replay_exit_code": 0,
+  "proof_log_sha256": "4ed8ffb01fc2febeba476b9770b147907343b0efd4c33fee1033b7943f414674",
+  "fresh_log_sha256": "641afe575f21e3c9d751d77ff59407687dad8314d1118fee568dcd612337652b",
+  "artifact_reader_sha256": "b5d24d8e743116f767dcb3d46a41d919aceb8ca540f66034db3bc009a9300045"
+}
