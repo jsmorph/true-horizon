@@ -7,33 +7,13 @@
 // Direct calls to leaf functions emitted by Lean. Under ILP32 a uint64_t
 // return puts the low word in a0 and the high word in a1.
 namespace glideKernel {
+// Two host test intermediates are not exported by VGC.
+#ifndef __riscv
 extern "C" {
-U glide_priority(U,U,U,U,U);
-Pair glide_bestScan(U,U,U,U,U,U,U,const U*);
-Pair glide_settleChoice(U,U,U,U,U,U,U);
-Pair glide_pace(U,U,U,U);
-Pair glide_hold(U,U,U,U,U,U,U);
-Pair glide_filterStep(U,U,U,U,U);
-Pair glide_projection(U,U,U,U);
-Pair glide_levels(U,U);
-Pair glide_resolve(U,U);
-Pair glide_thresholds(U,U);
-Pair glide_alert(U,U,U);
-U glide_plan(U, U, U);
-Pair glide_rayScan(U, U, U, U, U, U, U, const U*);
-Pair glide_fieldScan(U, U, U, U, U, U, U, const U*);
-Pair glide_project(U, U, U, U);
-U glide_forward(U,U);
-U glide_permit(U,U);
-Pair glide_wind(U, U, U, U, U, U);
-Pair glide_costs(U, U, U, U);
-U glide_start(U, U, U);
-Pair glide_point(U, U, U, U, U, U, U);
 Pair glide_limit(U, U, U, U);
 Pair glide_advance(U, U, U);
-U glide_smooth(U, U, U);
-U glide_eligible(U, U, U, U);
 }
+#endif
 constexpr U zero = 2000000000u;
 inline float feet(U margin) { return float(int64_t(margin) - zero) / 2000; }
 inline bool height(float h) { return h >= -65536 && h <= 134464; }

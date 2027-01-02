@@ -5,7 +5,11 @@ backend=$1
 scope=${SCOPE:-runtime}
 [[ $scope == core || $scope == runtime ]]
 out="$PWD/build/$scope"
-if [[ $backend == glide ]]; then bash rv32/glide/emit.sh; fi
+if [[ $backend == glide && ${VGC_HORIZON:-0} != 1 ]]; then bash rv32/glide/emit.sh; fi
+if [[ ${VGC_HORIZON:-0} == 1 ]]; then
+  [[ $backend == glide && $scope == core ]]
+  python3 -B vgc/tools/horizon_image.py archive
+fi
 python3 -B runtime/stage.py "$backend"
 fw="$out/$backend/firmware"
 app="$out/$backend/p4"
@@ -24,11 +28,18 @@ if [[ $backend != native ]]; then
   bash runtime/wasm.sh "$props"
   cp "$out"/{wasm_export,lib_export}.h "$fw/panel/"
   grep -q '^build.extra_libs=$' "$props"
-  options+=(--build-property "build.extra_libs=\"$out/libwamr-p4.a\"")
+  if [[ ${VGC_HORIZON:-0} == 1 ]]; then
+    options+=(--build-property "build.extra_libs=\"$out/libwamr-p4.a\" \"$PWD/vgc/dist/libvgc.a\"")
+  else
+    options+=(--build-property "build.extra_libs=\"$out/libwamr-p4.a\"")
+  fi
 fi
 arduino-cli compile "${options[@]}" --jobs "${P4_JOBS:-2}" --build-path "$app" "$fw/panel"
 if [[ $backend == dwell ]]; then
   bash rv32/check.sh
+elif [[ $backend == glide && ${VGC_HORIZON:-0} == 1 ]]; then
+  python3 -B runtime/catalog.py check "$scope" "$app/panel.ino.bin"
+  python3 -B vgc/tools/horizon_image.py image
 elif [[ $backend == glide ]]; then
   GLIDE_P4=1 bash rv32/check.sh
 elif [[ $backend != native ]]; then

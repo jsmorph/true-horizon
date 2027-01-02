@@ -1,5 +1,6 @@
 """Install the upstream routines in the staged panel and keep the dwell handoff."""
 from pathlib import Path
+from os import environ
 from shutil import copyfile
 from hashlib import sha256
 
@@ -10,7 +11,12 @@ def install(panel, replace, after):
         raise SystemExit("Review changed glide source before staging the P4 implementation")
     copyfile("rv32/glide/Sample.h", panel / "Sample.h")
     copyfile("rv32/glide/Kernel.h", panel / "Kernel.h")
-    copyfile("build/rv32/Glide.S", panel / "Glide.S")
+    copyfile("vgc/include/vgc.h", panel / "vgc.h")
+    if environ.get("VGC_HORIZON") == "1":
+        # Do not compile a second copy of the released archive's symbols.
+        (panel / "Glide.S").unlink(missing_ok=True)
+    else:
+        copyfile("build/rv32/Glide.S", panel / "Glide.S")
     for file in ("Transfer.S", "Transfer.h"):
         copyfile("rv32/glide/" + file, panel / file)
     glide = panel / "Glide.h"

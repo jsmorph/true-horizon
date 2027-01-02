@@ -17,7 +17,10 @@ core = scope == "core"
 if backend in ("dwell", "glide") and not core:
     raise SystemExit(f"The {backend} build requires SCOPE=core")
 build = Path("build") / scope
-root = build / backend
+sim = environ.get("VGC_SIM", "0") == "1"
+if sim and (backend != "glide" or environ.get("VGC_HORIZON") != "1"):
+    raise SystemExit("VGC_SIM requires the VGC glide backend")
+root = build / ("vgc-demo" if sim else backend)
 panel = root / "firmware/panel"
 sources = check_output(["git", "-C", "..", "ls-files", "-z", "--", "firmware/panel",
                         "firmware/libraries/PodLink", "firmware/libraries/CabinV2",
@@ -149,3 +152,13 @@ if core:
         raise SystemExit("Review forced flight states in the renderer")
     text = text.replace(save, save + " const auto shadowWas = chooserShadow::core.flight;")
     scenes.write_text(text.replace(restore, restore + " chooserShadow::core.flight = shadowWas;"))
+
+if sim:
+    # Preserve declarations and the WAMR observer; only substitute the native
+    # asm-goto continuation block, which is specific to the target compiler.
+    path = panel / "Decide.h"
+    text = path.read_text()
+    anchor = "__attribute__((noipa, aligned(4)"
+    if text.count(anchor) != 1:
+        raise SystemExit("Review desktop dwell dispatcher")
+    path.write_text(text[:text.index(anchor)] + Path("vgc/sim/Decide.inc").read_text())

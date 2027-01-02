@@ -79,3 +79,11 @@ library is an engineering artifact for simulated/testing use. Its
 verification is not operational authorization, certification, or a
 claim that aircraft performance, terrain data or the host application
 are correct.
+
+## Horizon integration and hardware-free demonstration
+
+The [Horizon integration record](HORIZON.md) describes the complete
+ESP32-P4 panel application linking this release and the independent
+flash and direct-call checks. The [desktop demo](sim/README.md) runs
+the actual panel renderer and flight model with the exact VGC
+instruction bytes; it is not a whole-device emulator.

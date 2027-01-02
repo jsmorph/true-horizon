@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Horizon · VGC desktop demonstration</title>
+<style>
+:root{color-scheme:dark;font:16px/1.45 system-ui,sans-serif;background:#0b1119;color:#e5e9ef}
+*{box-sizing:border-box}body{max-width:1400px;padding:24px;margin:auto}
+header{display:flex;align-items:baseline;justify-content:space-between;gap:20px;margin-bottom:16px;flex-wrap:wrap}
+h1{font-size:24px;font-weight:630;letter-spacing:-.025em;margin:0}.muted{color:#a6b6c7;font-size:13px}
+.layout{display:grid;grid-template-columns:minmax(0,1024px) 290px;gap:20px;align-items:start}
+#panel{display:block;width:100%;aspect-ratio:1024/600;border:1px solid #31404f;border-radius:4px;cursor:pointer;touch-action:manipulation;background:#080c12}
+aside{border:1px solid #273545;border-radius:8px;background:#111c29;padding:16px;display:flex;flex-direction:column;gap:12px}
+h2{font-size:13px;letter-spacing:.09em;text-transform:uppercase;margin:0;color:#9cb4c8;font-weight:600}
+button{font:inherit;text-align:left;padding:10px 12px;background:#1a2938;border:1px solid #34465a;color:#eff4fa;border-radius:5px;cursor:pointer}
+button:hover{background:#263d50}button:disabled{opacity:.45;cursor:default}button.primary{border-color:#60a7bc;background:#163745;color:#bce9f7}
+button.danger{color:#ffd179;border-color:#7a6333;background:#2c271c}
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:6px}.controls button{font-size:13px}
+label{font-size:13px;color:#bbc7d3}input[type=range]{width:100%;accent-color:#8cd6e9}
+dl{font-size:13px;display:grid;grid-template-columns:1fr auto;gap:6px;margin:0}dd{margin:0;font-variant-numeric:tabular-nums;color:#c1edf8}
+hr{border:0;border-top:1px solid #263545;width:100%;margin:0}
+#status{font-size:13px;color:#ffc86e;min-height:20px}.caption{display:flex;justify-content:space-between;gap:10px;margin-top:10px;flex-wrap:wrap}
+small{font-size:12px;color:#a6b6c7;overflow-wrap:anywhere}
+@media(max-width:980px){.layout{grid-template-columns:1fr}aside{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}hr{display:none}}
+</style>
+</head>
+<body>
+<header><h1>Horizon <span style="color:#92d8e9">/</span> Verified Glide Core</h1><span class="muted">Desktop demonstration · simulated inputs · not for navigation</span></header>
+<div class="layout">
+<main>
+<img id="panel" src="/frame.png" alt="Actual Horizon 1024 by 600 panel framebuffer. Click to operate Horizon controls.">
+<div class="caption"><span class="muted">Click the panel to use its controls.</span><span id="status" role="status">Connecting…</span></div>
+</main>
+<aside>
+<h2>Glide scenario</h2>
+<div class="controls"><button data-op="reset">Reset cruise</button><button data-op="fields">Fields in reach</button><button class="primary" data-op="glide">Declare glide</button><button class="danger" data-op="short">Lose margin</button><button data-op="map">Glide map</button><button data-op="terrain">Synthetic ridge</button></div>
+<label for="altitude">Scenario altitude: <span id="altValue">9,500</span> ft</label>
+<input id="altitude" type="range" min="1500" max="15000" step="100" value="9500">
+<hr><h2>Flight model</h2>
+<div class="controls"><button data-op="flight">Start simulated flight</button><button class="danger" data-op="poweroff">Engine idle</button><button data-op="tick">Advance 1 s</button><button id="run">Run</button></div>
+<hr><h2>Execution evidence</h2>
+<dl><dt>VGC calls</dt><dd id="calls">—</dd><dt>RV32 instructions</dt><dd id="insns">—</dd><dt>Glide margin</dt><dd id="margin">—</dd><dt>WAMR faults</dt><dd id="faults">—</dd><dt>Dwell differences</dt><dd id="dwell">—</dd></dl>
+<small id="sha"></small>
+<small>Exact VGC machine instructions from the linked panel ELF. Other panel code runs as a native desktop build; hardware timing, sensors and audio are not emulated.</small>
+</aside>
+</div>
+<script>
+const token="__TOKEN__", panel=document.querySelector("#panel"), status=document.querySelector("#status");
+let busy=false, running=false, version=0, current=null;
+const el=id=>document.getElementById(id), fmt=n=>n.toLocaleString();
+function update(s){
+ current=s;
+ el("calls").textContent=fmt(s.calls);el("insns").textContent=fmt(s.instructions);
+ el("margin").textContent=s.margin_ft===null?"—":fmt(Math.round(s.margin_ft))+" ft";
+ el("faults").textContent=s.wamr_faults;el("dwell").textContent=s.dwell_differences;
+ el("sha").textContent="Panel ELF SHA-256: "+s.elf_sha256;
+ el("altValue").textContent=fmt(Math.round(s.altitude_ft/100)*100);
+ el("altitude").value=Math.round(s.altitude_ft/100)*100;el("altitude").disabled=s.flight_model;
+ status.textContent=s.flight_model?"Flight model active":s.synthetic_terrain?"Synthetic ridge — not a real terrain database":"Deterministic sensor fixture";
+ panel.src="/frame.png?v="+(++version);
+}
+async function send(op,more={}){
+ if(busy)return;
+ busy=true;
+ try{
+ const r=await fetch("/command",{method:"POST",headers:{"Content-Type":"application/json","X-Demo-Token":token},body:JSON.stringify({op,...more})});
+ if(!r.ok)throw new Error(await r.text());
+ update(await r.json());
+ }catch(e){running=false;el("run").textContent="Run";status.textContent=e.message;}
+ finally{busy=false;}
+}
+document.querySelectorAll("[data-op]").forEach(b=>b.onclick=()=>{running=false;el("run").textContent="Run";send(b.dataset.op)});
+el("altitude").oninput=e=>el("altValue").textContent=fmt(+e.target.value);
+el("altitude").onchange=e=>send("altitude",{ft:+e.target.value});
+panel.onclick=e=>{
+ if(!current)return;
+ const r=panel.getBoundingClientRect(),x=Math.floor((e.clientX-r.left)/r.width*current.width),y=Math.floor((e.clientY-r.top)/r.height*current.height);
+ send("tap",{x,y});
+};
+el("run").onclick=()=>{running=!running;el("run").textContent=running?"Pause":"Run"};
+setInterval(()=>{if(running)send("tick")},1000);
+fetch("/status").then(r=>r.json()).then(update).catch(e=>status.textContent=e.message)
+</script>
+</body>
+</html>

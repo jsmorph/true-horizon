@@ -6,14 +6,8 @@
 namespace glideKernel {
 using U = uint32_t;
 using Pair = uint64_t;
-extern "C" {
-U glide_nearest(U,U);
-Pair glide_quant(U,U,U);
-Pair glide_cell(U,U,U,U,U);
-Pair glide_vertex(U,U,U,U);
-Pair glide_peak(U,U,U,U);
-U glide_horizonEnd(U,U);
-}
+// C linkage is unchanged; use the released public declarations in this adapter.
+#include "vgc.h"
 inline U lo(Pair x) { return U(x); }
 inline U hi(Pair x) { return U(x >> 32); }
 constexpr U gap = 20000001;

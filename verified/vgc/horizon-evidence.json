@@ -1,0 +1,703 @@
+{
+  "target": "ESP32-P4",
+  "vgc_version": "0.1.0",
+  "archive_sha256": "259c2b4383d81fda603d67c81dff1ee3bd21ac51f9efc847e6335e5b4128b320",
+  "elf_sha256": "09fb4b69966db5dd319acfbbfe1f2940c559742678a905dee18f2db2eb52e531",
+  "app_sha256": "e81821c24338fd4df9f99d8fdf1584aeebc9147c40d2157d06a5b3853f1f50a0",
+  "app_bytes": 5575728,
+  "regions": {
+    "glide_project": {
+      "address": "0x40133c28",
+      "sha256": "0628854b1b1364f2b8a1e360c3254985604c5ef983392d492c6dafbb84d8a77b",
+      "bytes": 28,
+      "theorem": "VGC.project_file"
+    },
+    "glide_wind": {
+      "address": "0x40133c44",
+      "sha256": "7e8a6e31ef8333472ac759c17dd3ceeb671d1024b05767497072a3aac712ca31",
+      "bytes": 128,
+      "theorem": "VGC.wind_file"
+    },
+    "glide_costs": {
+      "address": "0x40133cc4",
+      "sha256": "ce67d6d4bbab3a636fc1eab4455aac331f6efffd328d9fd552d2ffda91f1189d",
+      "bytes": 116,
+      "theorem": "VGC.costs_file"
+    },
+    "glide_start": {
+      "address": "0x40133d38",
+      "sha256": "d5b975651173e23f28472fae2ca04881e6d5456d0802d4a50241ff9407bd046c",
+      "bytes": 20,
+      "theorem": "VGC.start_file"
+    },
+    "glide_point": {
+      "address": "0x40133d4c",
+      "sha256": "9b11bdebbbe7d2b61c864343eb03af58492d2412b0fa6be1e038ecd53765ef54",
+      "bytes": 176,
+      "theorem": "VGC.point_file"
+    },
+    "glide_smooth": {
+      "address": "0x40133dfc",
+      "sha256": "48dee0d8aec28e2617f787f9efd0f6445514e66b6080c0d19aa55f4f24e45e4c",
+      "bytes": 40,
+      "theorem": "VGC.smooth_file"
+    },
+    "glide_eligible": {
+      "address": "0x40133e24",
+      "sha256": "b8c47082659da09acd5359950fe9bbfdadd8d8ac73da52802d49717c29697a54",
+      "bytes": 88,
+      "theorem": "VGC.eligible_file"
+    },
+    "glide_plan": {
+      "address": "0x40133e7c",
+      "sha256": "30154f5a8d1fb6cceacdc9cc6ebcac709af6a0f7fa6dadd4377f3d017a448613",
+      "bytes": 44,
+      "theorem": "VGC.plan_file"
+    },
+    "glide_rayScan": {
+      "address": "0x40133ea8",
+      "sha256": "f07e52ed136d2d6e4363f8a79c590589407c4d37b033d7d693b2080896002a60",
+      "bytes": 240,
+      "theorem": "VGC.rayScan_file"
+    },
+    "glide_fieldScan": {
+      "address": "0x40133f98",
+      "sha256": "697aeb6d73ca762493ec1f69e4f2d5afa27ecae3ea23dd5909ef9f6ee5a634df",
+      "bytes": 184,
+      "theorem": "VGC.fieldScan_file"
+    },
+    "glide_quant": {
+      "address": "0x40134050",
+      "sha256": "63aaa56fcd37400a462f36054b1bc2cc8aa972263219fba089488f5485657a54",
+      "bytes": 160,
+      "theorem": "VGC.quant_file"
+    },
+    "glide_horizonEnd": {
+      "address": "0x401340f0",
+      "sha256": "072bb8bef8803240cfef928273ab3def3bf95ebda9fecd1e2feae1f945db0ec1",
+      "bytes": 72,
+      "theorem": "VGC.horizonEnd_file"
+    },
+    "glide_cell": {
+      "address": "0x40134138",
+      "sha256": "7580e6219c2ad13466b202358186d2c8090923ea6718a46786ccede4e9090837",
+      "bytes": 68,
+      "theorem": "VGC.cell_file"
+    },
+    "glide_vertex": {
+      "address": "0x4013417c",
+      "sha256": "6689cfecdf9aca3e2eca3c8e52735568db61917663c3acf63a5ec0c6420750f1",
+      "bytes": 72,
+      "theorem": "VGC.vertex_file"
+    },
+    "glide_peak": {
+      "address": "0x401341c4",
+      "sha256": "40705545af48641b32f296fb5bbef518d111f7ceeb49edbe39d252c02f2a1b1e",
+      "bytes": 152,
+      "theorem": "VGC.peak_file"
+    },
+    "glide_priority": {
+      "address": "0x4013425c",
+      "sha256": "ed986d74757509081588ca660c6da99407b6d776b7c1dde3af53325d4722034e",
+      "bytes": 148,
+      "theorem": "VGC.priority_file"
+    },
+    "glide_bestScan": {
+      "address": "0x401342f0",
+      "sha256": "5778999a17c7887541a9acc64a0f58406e7aeee5b0d9a8ca4582e641164a09c1",
+      "bytes": 68,
+      "theorem": "VGC.bestScan_file"
+    },
+    "glide_settleChoice": {
+      "address": "0x40134334",
+      "sha256": "cded263ac0a9baf5f1feaa273de6de2898c8279575b542b7d9d48e4b19b325c6",
+      "bytes": 148,
+      "theorem": "VGC.settleChoice_file"
+    },
+    "glide_hold": {
+      "address": "0x401343c8",
+      "sha256": "e5aa589cf092851d7248aa640687548c8de70d8140a76edc72c609a8e0b346c8",
+      "bytes": 144,
+      "theorem": "VGC.hold_file"
+    },
+    "glide_filterStep": {
+      "address": "0x40134458",
+      "sha256": "3241a4aabc34132829332b611f4c50bd94a03b31ffbca9264a0265b053bc3bf1",
+      "bytes": 216,
+      "theorem": "VGC.filterStep_file"
+    },
+    "glide_projection": {
+      "address": "0x40134530",
+      "sha256": "fdbe757d69c5f431a50e01c61d03bd6a2a50c476c2411c3e64b05c997a147d8d",
+      "bytes": 124,
+      "theorem": "VGC.projection_file"
+    },
+    "glide_alert": {
+      "address": "0x401345ac",
+      "sha256": "146e88b38291ed1c59374a57eb04c8b31f80cc54c10a5a44af1c45b69d6cd2f8",
+      "bytes": 76,
+      "theorem": "VGC.alert_file"
+    },
+    "glide_thresholds": {
+      "address": "0x401345f8",
+      "sha256": "c211fd23de83bc9d0ca935f7d407caf8a8def1c685605294486889ddfc72df99",
+      "bytes": 64,
+      "theorem": "VGC.thresholds_file"
+    },
+    "glide_levels": {
+      "address": "0x40134638",
+      "sha256": "b38ac657a9aff272b3416dd8abd741279d42346ac9acb9398df336033fbe1908",
+      "bytes": 32,
+      "theorem": "VGC.levels_file"
+    },
+    "glide_resolve": {
+      "address": "0x40134658",
+      "sha256": "eef2e16d890cd9245285defedab1290c64a61442ff6483fbec2b1a72301f4806",
+      "bytes": 100,
+      "theorem": "VGC.resolve_file"
+    },
+    "glide_pace": {
+      "address": "0x401346bc",
+      "sha256": "3c5209441d995d9b287e0ef7a4ba1eb740989b069924a1b619a28d787de37d03",
+      "bytes": 88,
+      "theorem": "VGC.pace_file"
+    },
+    "glide_forward": {
+      "address": "0x40134714",
+      "sha256": "848aa733bd340514aa5e0dbb35e90b820fc6b0cd0d86a168f2aa036ba4c1f483",
+      "bytes": 328,
+      "theorem": "VGC.forward_file"
+    },
+    "glide_nearest": {
+      "address": "0x4013485c",
+      "sha256": "489d8afdf658892e03894466b8ae68b1a0944b9640378929e0abdf90b773af68",
+      "bytes": 216,
+      "theorem": "VGC.nearest_file"
+    },
+    "glide_permit": {
+      "address": "0x40134934",
+      "sha256": "16ed30956cefb6cf5ec0eb65785141ed5683ce2acc66009493e34873b130fdff",
+      "bytes": 40,
+      "theorem": "VGC.permit_file"
+    }
+  },
+  "scope": "VGC entry-to-return proofs; actual flash bytes equal ELF; direct call transfers only, not caller-domain or all-Horizon proofs",
+  "leaf_proof_roots": 29,
+  "app_equality_roots": 29,
+  "direct_call_roots": 74,
+  "leaf_fresh_kernel_replay": "passed",
+  "app_call_fresh_kernel_replay": "passed",
+  "host_compare_rows": 16665,
+  "leaf_machine_replay_rows": 15369,
+  "leaf_replay_per_function": {
+    "nearest": 1170,
+    "project": 144,
+    "resolve": 192,
+    "forward": 184,
+    "wind": 494,
+    "quant": 3310,
+    "costs": 286,
+    "start": 430,
+    "permit": 162,
+    "horizonEnd": 158,
+    "plan": 307,
+    "point": 2296,
+    "rayScan": 125,
+    "fieldScan": 161,
+    "bestScan": 98,
+    "settleChoice": 106,
+    "thresholds": 355,
+    "levels": 1170,
+    "priority": 839,
+    "pace": 265,
+    "filterStep": 367,
+    "hold": 606,
+    "projection": 367,
+    "alert": 397,
+    "eligible": 285,
+    "cell": 203,
+    "peak": 96,
+    "vertex": 732,
+    "smooth": 64
+  },
+  "host_other_rows": 1296,
+  "desktop_interpreter_reference_rows": 6804,
+  "desktop_interpreter_horizon_rows": 15369,
+  "demo": {
+    "width": 1024,
+    "height": 600,
+    "calls": 61240,
+    "instructions": 2195857,
+    "altitude_ft": 9494,
+    "synthetic_terrain": false,
+    "terrain_checked": false,
+    "flight_model": true,
+    "glide_active": false,
+    "judged": false,
+    "margin_ft": null,
+    "wamr_faults": 0,
+    "dwell_differences": 0,
+    "elf_sha256": "09fb4b69966db5dd319acfbbfe1f2940c559742678a905dee18f2db2eb52e531"
+  },
+  "desktop_http_controls": "passed",
+  "screens": {
+    "01-cruise": "45363c942fe0ec16fea43b2debe15a44f5f21ad7cf563decd7ad891dd5fe436f",
+    "02-fields": "90ebb3847ebe1f0c2026fa939ee5431f8fc93e0247bd15655342f8ccebd68f4a",
+    "03-glide": "86ba0593d78b998ac1e2d951b41152d28f4aaa789920b8f27a80c4140faedbac",
+    "04-out-of-reach": "166110bcaf57c61b4f006d65c4dc60e960dce69ef2b68ccf8773e9e707b4f09f",
+    "05-map": "92c159909149d976a6435dbcff6a398a0af8c8a2ef9418a7796dc6046da53f8d",
+    "06-synthetic-terrain": "0620347da1feb074fad1fde4e0cdb36660f879c3c3864c45ab8218c08cc2a8e8",
+    "07-flight-model": "8ff9d28aa5b1afbbcc55872a45e83aa3c0036b30336cbc6dc73fae561b19add9",
+    "08-flight-model-engine-idle": "ed00897c6fc519f7f72411e75d164e8b276f4010fd66026f6b354a7fb9673671"
+  },
+  "direct_sites": [
+    {
+      "pc": "0x4001d0f0",
+      "target": "quant",
+      "caller": "horizon_grid",
+      "instruction": "0xf60080e700117097"
+    },
+    {
+      "pc": "0x4001d108",
+      "target": "quant",
+      "caller": "horizon_grid",
+      "instruction": "0xf48080e700117097"
+    },
+    {
+      "pc": "0x4001d124",
+      "target": "cell",
+      "caller": "horizon_grid",
+      "instruction": "0x14080e700117097"
+    },
+    {
+      "pc": "0x4001d140",
+      "target": "vertex",
+      "caller": "horizon_grid",
+      "instruction": "0x3c080e700117097"
+    },
+    {
+      "pc": "0x4001d170",
+      "target": "vertex",
+      "caller": "horizon_grid",
+      "instruction": "0xc080e700117097"
+    },
+    {
+      "pc": "0x4001d1a0",
+      "target": "vertex",
+      "caller": "horizon_grid",
+      "instruction": "0xfdc080e700117097"
+    },
+    {
+      "pc": "0x4001d1d0",
+      "target": "vertex",
+      "caller": "horizon_grid",
+      "instruction": "0xfac080e700117097"
+    },
+    {
+      "pc": "0x4001d238",
+      "target": "nearest",
+      "caller": "horizon_flight",
+      "instruction": "0x624080e700117097"
+    },
+    {
+      "pc": "0x4001d24c",
+      "target": "nearest",
+      "caller": "horizon_flight",
+      "instruction": "0x610080e700117097"
+    },
+    {
+      "pc": "0x4001d264",
+      "target": "nearest",
+      "caller": "horizon_flight",
+      "instruction": "0x5f8080e700117097"
+    },
+    {
+      "pc": "0x4001d27c",
+      "target": "nearest",
+      "caller": "horizon_flight",
+      "instruction": "0x5e0080e700117097"
+    },
+    {
+      "pc": "0x4001d294",
+      "target": "project",
+      "caller": "horizon_flight",
+      "instruction": "0x994080e700117097"
+    },
+    {
+      "pc": "0x4001d29c",
+      "target": "resolve",
+      "caller": "horizon_flight",
+      "instruction": "0x3bc080e700117097"
+    },
+    {
+      "pc": "0x4001d2b4",
+      "target": "nearest",
+      "caller": "horizon_flight",
+      "instruction": "0x5a8080e700117097"
+    },
+    {
+      "pc": "0x4001d2c4",
+      "target": "forward",
+      "caller": "horizon_flight",
+      "instruction": "0x450080e700117097"
+    },
+    {
+      "pc": "0x4001d2d8",
+      "target": "nearest",
+      "caller": "horizon_flight",
+      "instruction": "0x584080e700117097"
+    },
+    {
+      "pc": "0x4001d300",
+      "target": "wind",
+      "caller": "horizon_flight",
+      "instruction": "0x944080e700117097"
+    },
+    {
+      "pc": "0x4001d31c",
+      "target": "quant",
+      "caller": "horizon_flight",
+      "instruction": "0xd34080e700117097"
+    },
+    {
+      "pc": "0x4001d334",
+      "target": "quant",
+      "caller": "horizon_flight",
+      "instruction": "0xd1c080e700117097"
+    },
+    {
+      "pc": "0x4001d34c",
+      "target": "quant",
+      "caller": "horizon_flight",
+      "instruction": "0xd04080e700117097"
+    },
+    {
+      "pc": "0x4001d370",
+      "target": "costs",
+      "caller": "horizon_flight",
+      "instruction": "0x954080e700117097"
+    },
+    {
+      "pc": "0x4001d38c",
+      "target": "quant",
+      "caller": "horizon_flight",
+      "instruction": "0xcc4080e700117097"
+    },
+    {
+      "pc": "0x4001d39c",
+      "target": "start",
+      "caller": "horizon_flight",
+      "instruction": "0x99c080e700117097"
+    },
+    {
+      "pc": "0x4001d3b4",
+      "target": "quant",
+      "caller": "horizon_flight",
+      "instruction": "0xc9c080e700117097"
+    },
+    {
+      "pc": "0x4001d3c8",
+      "target": "permit",
+      "caller": "horizon_flight",
+      "instruction": "0x56c080e700117097"
+    },
+    {
+      "pc": "0x4001d450",
+      "target": "point",
+      "caller": "horizon_field",
+      "instruction": "0x8fc080e700117097"
+    },
+    {
+      "pc": "0x4001d468",
+      "target": "plan",
+      "caller": "horizon_field",
+      "instruction": "0xa14080e700117097"
+    },
+    {
+      "pc": "0x4001d490",
+      "target": "fieldScan",
+      "caller": "horizon_field",
+      "instruction": "0xb08080e700117097"
+    },
+    {
+      "pc": "0x4001d4dc",
+      "target": "horizonEnd",
+      "caller": "horizon_ray",
+      "instruction": "0xc14080e700117097"
+    },
+    {
+      "pc": "0x4001d4ec",
+      "target": "plan",
+      "caller": "horizon_ray",
+      "instruction": "0x990080e700117097"
+    },
+    {
+      "pc": "0x4001d514",
+      "target": "rayScan",
+      "caller": "horizon_ray",
+      "instruction": "0x994080e700117097"
+    },
+    {
+      "pc": "0x4001d550",
+      "target": "levels",
+      "caller": "horizon_rank",
+      "instruction": "0xe8080e700117097"
+    },
+    {
+      "pc": "0x4001d56c",
+      "target": "priority",
+      "caller": "horizon_rank",
+      "instruction": "0xcf0080e700117097"
+    },
+    {
+      "pc": "0x4001d5d4",
+      "target": "bestScan",
+      "caller": "horizon_choose",
+      "instruction": "0xd1c080e700117097"
+    },
+    {
+      "pc": "0x4001d608",
+      "target": "settleChoice",
+      "caller": "horizon_choose",
+      "instruction": "0xd2c080e700117097"
+    },
+    {
+      "pc": "0x4001d630",
+      "target": "thresholds",
+      "caller": "horizon_choose",
+      "instruction": "0xfc8080e700117097"
+    },
+    {
+      "pc": "0x4001dc58",
+      "target": "quant",
+      "caller": "_ZN5glide5Sweep5judgeINS_8NoGroundEEENS_5FieldERT_tdds.isra.0",
+      "instruction": "0x3f8080e700116097"
+    },
+    {
+      "pc": "0x4001dcae",
+      "target": "point",
+      "caller": "_ZN5glide5Sweep5judgeINS_8NoGroundEEENS_5FieldERT_tdds.isra.0",
+      "instruction": "0x9e080e700116097"
+    },
+    {
+      "pc": "0x4001dcfe",
+      "target": "quant",
+      "caller": "_ZN5glide5Sweep5judgeINS_8NoGroundEEENS_5FieldERT_tdds.isra.0",
+      "instruction": "0x352080e700116097"
+    },
+    {
+      "pc": "0x4001df5e",
+      "target": "quant",
+      "caller": "_ZN5glide8spareForERK8WaypointPb",
+      "instruction": "0xf2080e700116097"
+    },
+    {
+      "pc": "0x4001df98",
+      "target": "quant",
+      "caller": "_ZN5glide8spareForERK8WaypointPb",
+      "instruction": "0xb8080e700116097"
+    },
+    {
+      "pc": "0x4001dfae",
+      "target": "point",
+      "caller": "_ZN5glide8spareForERK8WaypointPb",
+      "instruction": "0xd9e080e700116097"
+    },
+    {
+      "pc": "0x400a0728",
+      "target": "levels",
+      "caller": "horizon_notify",
+      "instruction": "0x711930ef"
+    },
+    {
+      "pc": "0x400a0740",
+      "target": "pace",
+      "caller": "horizon_notify",
+      "instruction": "0x77d930ef"
+    },
+    {
+      "pc": "0x400a0754",
+      "target": "filterStep",
+      "caller": "horizon_notify",
+      "instruction": "0x505930ef"
+    },
+    {
+      "pc": "0x400a0774",
+      "target": "thresholds",
+      "caller": "horizon_notify",
+      "instruction": "0x685930ef"
+    },
+    {
+      "pc": "0x400a07a4",
+      "target": "hold",
+      "caller": "horizon_notify",
+      "instruction": "0x425930ef"
+    },
+    {
+      "pc": "0x400a07cc",
+      "target": "projection",
+      "caller": "horizon_notify",
+      "instruction": "0x565930ef"
+    },
+    {
+      "pc": "0x400a07f8",
+      "target": "hold",
+      "caller": "horizon_notify",
+      "instruction": "0x3d1930ef"
+    },
+    {
+      "pc": "0x400a0814",
+      "target": "alert",
+      "caller": "horizon_notify",
+      "instruction": "0x599930ef"
+    },
+    {
+      "pc": "0x400a0830",
+      "target": "levels",
+      "caller": "horizon_notify",
+      "instruction": "0x609930ef"
+    },
+    {
+      "pc": "0x400a0844",
+      "target": "eligible",
+      "caller": "horizon_notify",
+      "instruction": "0x5e0930ef"
+    },
+    {
+      "pc": "0x400f8f0e",
+      "target": "peak",
+      "caller": "_ZN11glideKernel11terrainCodeIZNK7terrain11GlideGround9glideCodeEffEUlmmmE_EEmllfflT_",
+      "instruction": "0x2b63b0ef"
+    },
+    {
+      "pc": "0x40103662",
+      "target": "quant",
+      "caller": "_Z9stepGlidem",
+      "instruction": "0x1ef300ef"
+    },
+    {
+      "pc": "0x4010378e",
+      "target": "levels",
+      "caller": "_Z9stepGlidem",
+      "instruction": "0x6ab300ef"
+    },
+    {
+      "pc": "0x40103824",
+      "target": "nearest",
+      "caller": "_Z9stepGlidem",
+      "instruction": "0x38310ef"
+    },
+    {
+      "pc": "0x40103830",
+      "target": "nearest",
+      "caller": "_Z9stepGlidem",
+      "instruction": "0x2c310ef"
+    },
+    {
+      "pc": "0x4010383c",
+      "target": "nearest",
+      "caller": "_Z9stepGlidem",
+      "instruction": "0x20310ef"
+    },
+    {
+      "pc": "0x40103846",
+      "target": "smooth",
+      "caller": "_Z9stepGlidem",
+      "instruction": "0x5b6300ef"
+    },
+    {
+      "pc": "0x401038f8",
+      "target": "thresholds",
+      "caller": "_Z9stepGlidem",
+      "instruction": "0x501300ef"
+    },
+    {
+      "pc": "0x40103912",
+      "target": "quant",
+      "caller": "_Z9stepGlidem",
+      "instruction": "0x73e300ef"
+    },
+    {
+      "pc": "0x40103fc6",
+      "target": "quant",
+      "caller": "_ZN5glide7spareToIN7terrain11GlideGroundEEENS_5SpareERKNS_3AskEPT_ffff",
+      "instruction": "0x8a300ef"
+    },
+    {
+      "pc": "0x4010402a",
+      "target": "point",
+      "caller": "_ZN5glide7spareToIN7terrain11GlideGroundEEENS_5SpareERKNS_3AskEPT_ffff",
+      "instruction": "0x5232f0ef"
+    },
+    {
+      "pc": "0x401040a4",
+      "target": "quant",
+      "caller": "_ZN5glide7spareToIN7terrain11GlideGroundEEENS_5SpareERKNS_3AskEPT_ffff",
+      "instruction": "0x7ad2f0ef"
+    },
+    {
+      "pc": "0x401040d8",
+      "target": "quant",
+      "caller": "_ZN5glide7spareToIN7terrain11GlideGroundEEENS_5SpareERKNS_3AskEPT_ffff",
+      "instruction": "0x7792f0ef"
+    },
+    {
+      "pc": "0x4010411a",
+      "target": "plan",
+      "caller": "_ZN5glide7spareToIN7terrain11GlideGroundEEENS_5SpareERKNS_3AskEPT_ffff",
+      "instruction": "0x5632f0ef"
+    },
+    {
+      "pc": "0x40104140",
+      "target": "quant",
+      "caller": "_ZN5glide7spareToIN7terrain11GlideGroundEEENS_5SpareERKNS_3AskEPT_ffff",
+      "instruction": "0x7112f0ef"
+    },
+    {
+      "pc": "0x40104554",
+      "target": "quant",
+      "caller": "_ZN5glide10reachAlongIN7terrain11GlideGroundEEEfRKNS_3AskERT_ff",
+      "instruction": "0x2fd2f0ef"
+    },
+    {
+      "pc": "0x40104592",
+      "target": "horizonEnd",
+      "caller": "_ZN5glide10reachAlongIN7terrain11GlideGroundEEEfRKNS_3AskERT_ff",
+      "instruction": "0x35f2f0ef"
+    },
+    {
+      "pc": "0x4010459c",
+      "target": "plan",
+      "caller": "_ZN5glide10reachAlongIN7terrain11GlideGroundEEEfRKNS_3AskERT_ff",
+      "instruction": "0xe12f0ef"
+    },
+    {
+      "pc": "0x40104d8c",
+      "target": "nearest",
+      "caller": "_ZN5glide5Sweep4stepIN7terrain11GlideGroundEEEbRKNS_3AskERT_iRNS_6ResultE",
+      "instruction": "0x2d12f0ef"
+    },
+    {
+      "pc": "0x40104d9a",
+      "target": "nearest",
+      "caller": "_ZN5glide5Sweep4stepIN7terrain11GlideGroundEEEbRKNS_3AskERT_iRNS_6ResultE",
+      "instruction": "0x2c32f0ef"
+    },
+    {
+      "pc": "0x40104da6",
+      "target": "nearest",
+      "caller": "_ZN5glide5Sweep4stepIN7terrain11GlideGroundEEEbRKNS_3AskERT_iRNS_6ResultE",
+      "instruction": "0x2b72f0ef"
+    },
+    {
+      "pc": "0x40104db0",
+      "target": "smooth",
+      "caller": "_ZN5glide5Sweep4stepIN7terrain11GlideGroundEEEbRKNS_3AskERT_iRNS_6ResultE",
+      "instruction": "0x4c2f0ef"
+    }
+  ],
+  "linked_proof_sha256": "9c981464d62d56622fa55ac226a66c41d0f976323438da531e4033308bc6f84f",
+  "horizon_proof_sha256": "9093bf87b8277d24fee7c2a4bc6f75f1463494473d273ff8404e491655cb0778",
+  "horizon_calls_sha256": "ccc8b6f732caf94bc57c3092156134d83a67f6c7befa659dbc091d2da31a2bc0",
+  "horizon_leaves_sha256": "e673d6f9167c548cae6a20982fdf7b3dbf6558dcedb7651ff2cb06f6b9f5dc2c"
+}

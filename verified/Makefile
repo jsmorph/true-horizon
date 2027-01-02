@@ -248,7 +248,7 @@ glide-compare: dwell-compare
 	cmp rv32/glide/Sample.h $(RT)/glide/firmware/panel/Sample.h
 	cmp build/rv32/Glide.S $(RT)/glide/firmware/panel/Glide.S
 	cp $(RT)/glide/firmware/panel/Glide.h build/rv32/StagedGlide.h
-	$(CXX) $(RTFLAGS) -pthread -Iruntime -Ibuild/rv32 -Irv32/glide rv32/glide/Compare.cpp $(RT)/Wamr.o $(RTLINK) -o $(RT)/glide-replay
+	$(CXX) $(RTFLAGS) -pthread -Iruntime -Ibuild/rv32 -Irv32/glide -Ivgc/include rv32/glide/Compare.cpp $(RT)/Wamr.o $(RTLINK) -o $(RT)/glide-replay
 	$(RT)/glide-replay >build/rv32/calls
 	python3 -B rv32/glide/transport.py
 	LEAN_PATH="$(CURDIR)/build/rv32" lean -s 65536 --run rv32/glide/Replay.lean <build/rv32/calls
@@ -266,3 +266,12 @@ glide-compare: dwell-compare
 	$(CXX) -std=c++17 -O2 -fno-fast-math -frounding-math -ffp-contract=off rv32/glide/FiniteCompare.cpp -o build/core/finite-compare
 	build/core/finite-compare >build/rv32/finite-cases
 	LEAN_PATH="$(CURDIR)/build/rv32" lean -s 65536 --run rv32/glide/FiniteReplay.lean <build/rv32/finite-cases
+
+# VGC first-class archive, actual final P4 ELF/flash and hardware-free demo.
+.PHONY: horizon-vgc horizon-vgc-demo
+horizon-vgc:
+	bash vgc/tools/horizon_check.sh
+
+# After horizon-vgc: rebuild/check just the desktop demo.
+horizon-vgc-demo:
+	bash vgc/sim/build.sh
