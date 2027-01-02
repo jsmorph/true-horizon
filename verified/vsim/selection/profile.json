@@ -1,0 +1,20 @@
+{
+  "name": "VSIM multiple dependencies and source selection",
+  "version": "0.1.0",
+  "abi": 1,
+  "status": "experimental",
+  "preferred": "A",
+  "gate_sessions": ["A gyro", "A acceleration", "B gyro", "B acceleration", "shared aiding"],
+  "required_ports": {"A": [0, 1], "B": [3, 4]},
+  "additional_port_if_corrected": {"A": 2, "B": 5},
+  "port_session_indices": [0, 1, 4, 2, 3, 4],
+  "use_kind": 3,
+  "maximum_step_gap_us_inclusive": 500000,
+  "return_delay_us": 3000000,
+  "unit": "centidegree",
+  "bank": {"offset": 18000, "maximum": 36000, "max_width": 400, "tolerance": 800},
+  "pitch": {"offset": 9000, "maximum": 18000, "max_width": 200, "tolerance": 400},
+  "basis": ["unknown", "comparable", "independent exclusion of A", "independent exclusion of B"],
+  "observation": ["absent", "rejected", "accepted"],
+  "resolution": "agreement or independent exclusion"
+}

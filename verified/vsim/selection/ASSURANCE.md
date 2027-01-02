@@ -1,0 +1,42 @@
+# VSIM source selection verification statement
+
+**Claim.** Under the machine conditions below, the [identified RV32 instructions](evidence.json) implement the [specified selection rule](proof/Spec.lean) for every input word pattern and every finite serialized history from initialization. Every step returns either zero with the selection cleared, or exactly one source with its own bundle, generation and observation mode. A release requires an intact alignment, passing required use reports and both field limits. An unresolved conflict prohibits release, even after one source disappears. A failed required dependency prevents that generation from returning. With both sources admissible and agreeing, the preferred source replaces the backup after three continuous seconds of agreement on the same alignments.
+
+**Receipt claim.** For reports faithfully copied from current executions of the [native VSIM gate](../ASSURANCE.md) on the original issued receipts, the required conjunction holds exactly when the required streams meet their session, time, continuity and unexpired-use conditions. A correction requires aiding. A rejected observation contributes no dependency to an independent prediction. The selector checks the reports. The host establishes their provenance and the estimate's actual dependencies.
+
+**Scope.** This is a conditional software result for an [experimental profile](profile.json). It cannot establish physical correctness, independence of sensors, validity of an alignment or isolation decision, adequacy of uncertainty bounds or safety for flight.
+
+## Review path
+
+Start at [`VSIM.Selection.Linked.result`](proof/Audit.lean). Given initialization, preceding calls, loaded code and the current entry state, this theorem proves execution through return, the full transition, the actual register result, session bindings, the history timer and the release alternatives. [`Release`](proof/Wiring.lean) states what a positive decision entails. Its report requirement is unconditional. Its link to native gate histories quantifies over matching execution witnesses. [`Evidence`](proof/Gate.lean) spells out every host assumption in that link.
+
+| ID | Requirement and failure response | Principal evidence |
+|---|---|---|
+| S1 | Bind five distinct nonzero gate sessions. Lock on invalid initialization, binding, serial, clock or basis. Remain locked until reset. | [Wiring](proof/Wiring.lean) `Program.bound`, `Program.alias_lock` and [History](proof/History.lean) `Program.sticky` |
+| S2 | Require both inertial receipts and, for corrections, the aiding receipt. Check the use kind, role and both timestamp words. Keep a rejected observation out of the prediction. | [Gate](proof/Gate.lean) `port_exact`, `receipts_exact` and [Decision](proof/Decision.lean) `prediction`, `qualified` |
+| S3 | Break propagation on lost required evidence or exclusion. An interval over 500,000 µs prevents ordinary continuation. Require successful realignment at a higher generation. | [History](proof/History.lean) `contaminated`, `Program.no_reuse`, `Program.realign` and [Dwell](proof/Dwell.lean) `missed_iff` |
+| S4 | Enforce ordered, bounded bank and pitch intervals with separate widths. Classify all-pairs agreement and no-pair disagreement using natural-number distances. Withhold inconclusive pairs. | [Bounds](proof/Bounds.lean) `within_iff`, `residual`, `comparison`, `exclusive` and [Audit](proof/Audit.lean) `classification` |
+| S5 | Neither disagreement nor disappearance identifies a culprit. Block until agreement or independently supplied exclusion. Never release the excluded source. | [Decision](proof/Decision.lean) `conflict`, `isolation`, `failover` and [History](proof/History.lean) `Program.ambiguity` |
+| S6 | Retain backup preference through withdrawal. Restart the delay on interrupted agreement or a new alignment. Use unbounded elapsed time, including across low-word carry and near the end of 64-bit time. | [Audit](proof/Audit.lean) `latch` and [Dwell](proof/Dwell.lean) `elapsed`, `Program.dwell`, `Program.hysteresis` |
+| S7 | Return one whole bundle or clear all selection fields. Implement all 25 retained words and 18 reason bits. Preserve event and surrounding memory. | [Decision](proof/Decision.lean) `together`, [Reasons](proof/Reasons.lean) `diagnosis`, [Correct](proof/Correct.lean), [Native](proof/Native.lean) and [Machine](../proof/Machine.lean) `Checked` |
+
+## Executable identity and assumptions
+
+| Routine | Entry | Code | Instructions through return | Context span |
+|---|---:|---:|---:|---:|
+| `vsim_selection_init` | `0x10000` | 1,288 B | 322 | 87 words |
+| `vsim_selection_step` | `0x10508` | 7,656 B | 1,914 | 119 words |
+
+The selector uses 100 bytes of retained data, 216 bytes of event data and 160 bytes of scratch. Both paths are straight-line with zero stack, no device accesses, no calls and no allocation. Only x5, x6 and x10 may change among the integer registers. Counts exclude the five gate contexts, separate use queries, caller and estimator. No target latency was measured.
+
+The machine requires unchanged code at the named entry, an even return address in x1, exclusive aligned ordinary RAM in x10, mapped throughout the context with no address wrap, and separate code and data. Retain words 0–24 between calls. Event and scratch values can change arbitrarily. The trust boundary includes the specification, Lean kernel, ELF reader, loader and [LeanExe-derived processor model](../../rv32/glide/model.py).
+
+The [reproduction command](README.md#reproduce) rebuilds the archives. Python proposes symbol ranges. Lean reads the linked ELF segments and checks fetch, decoding, the rewritten temporary allocation and execution against the full transition. The negative controls remove a result store from each routine. Lean proves the mutated regions fail their image predicates. The audit checks 42 roots against the allowed axioms `propext`, `Classical.choice` and `Quot.sound`. A fresh kernel replays the audit and dependencies. An independent parser compares the distributed [Intel HEX](dist/selection.hex) with the ELF bytes.
+
+The selector and gate are separate linked fixtures. Composition assumes accurate copying, original grants attached to the actual dependencies, current serialized queries, no intervening revocation, immutable bundle lookup and immediate consumption. The caller must handle missing events, clock extension, withdrawal and reset. An old positive report replayed at the same timestamp can be indistinguishable from a fresh one. Fabricated reports, hidden dependencies and unauthorized realignments are outside the guarantee. The host, C caller, estimator, final firmware link, display and scheduling remain outside the proof. Each consuming link needs its own byte checks.
+
+## Independent execution evidence
+
+- The [history oracle](tests/oracle.py) checked 889 initializations and 1,849 steps in the RV32 interpreter. It compared all retained words, the return value, input preservation, guards, stack use and instruction counts. Coverage includes all 576 six-port and mode combinations, corruptions of each of 30 report fields, 216 three-event scripts, threshold neighbors, expired continuity, malformed headers, generation exhaustion, carry and rollback.
+- The [compiled C caller](tests/caller.c) exercised 12 more calls. The selector routines matched the proved addresses and bytes. The [handoff test](tests/handoff.py) ran 63 gate calls and 18 selector calls. At 300,000 µs both corrections lost their shared dependency. A separately tested rejected observation left the prediction usable. Inertial revocation moved selection from A to B and then to neither. In a deliberate contract violation at 300,004 µs, replacing a revoked verdict with a cached positive at the same timestamp selected A. A new session with new gate bindings rejected that copy.
+- The [Horizon comparison](tests/horizon.cpp) ran the fork's attitude chooser on a level pod and a panel at 25° bank without GPS arbitration. At 5 s Horizon kept the pod and flagged disagreement. At 5.02 s the panel disappeared, Horizon kept the pod and cleared the disagreement flag. The selector withheld at both times. Independent exclusion of B then released A in the selector test. The same reports fit either a faulty pod or a faulty panel. This illustrates the availability cost of withholding and supplies no ground truth about the correct bank.

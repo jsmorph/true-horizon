@@ -56,14 +56,36 @@ class T:
 def begin(first):
     global start,rows,seen,names
     start,rows,seen,names=first,[],{},[]
-def build(name,values):
+def reuse_slots(ops, first):
+    # Inputs are permanent. Recycle a temporary after both reads in its
+    # last consuming row. The native proof checks the rewritten schedule.
+    last = {v:i for i,(_,_,a,b) in enumerate(ops) for v in (a,b)}
+    loc = {i:i for i in range(first)}
+    free, result, space = [], [], first
+    for i,(k,d,a,b) in enumerate(ops):
+        x,y = loc[a],loc[b]
+        for v in sorted({a,b}):
+            if v >= first and last[v] == i:
+                free.append(loc.pop(v))
+        if d >= first:
+            if free:
+                loc[d] = free.pop()
+            else:
+                loc[d] = space
+                space += 1
+        result.append((k,loc[d],x,y))
+    return result,space
+
+def build(name,values,*,reuse=False):
     # Stage all outputs before overwriting any input, even when an output is a direct copy.
     values=[wire(v) for v in values]
     z=lit(0)
     temp=[emit('copy',v.slot,z.slot) if v.slot<start else v.slot for v in values]
     space=start+len(rows)
-    assert space<=512
     for i,s in enumerate(temp): rows.append(('copy',i,s,z.slot))
+    if reuse:
+        rows[:],space = reuse_slots(rows,start)
+    assert space<=512
     body=',\n    '.join(f'⟨.{k},{d},{a},{b}⟩' for k,d,a,b in rows)
     var=''.join(f'  let {k} : W := {v}\n' for k,v in names)
     args=',\n   '.join(v.text for v in values)

@@ -2,12 +2,13 @@
 
 **Single-stream gate 0.1.0 · experimental native RV32 component**
 
-Two companion components supply evidence upstream of the use gate.
+Pairing and integrity supply evidence to the use gate. Source selection combines current gate decisions for two estimates.
 
 | Component | Role | Native executable proof |
 |---|---|---|
 | [Bounded observation pairing](pair/README.md) | Select a position and covariance pair at the arrival deadline | [Verification statement](pair/ASSURANCE.md) |
 | [Clock and stream integrity](integrity/README.md) | Monitor clock disagreement, packet gaps, raw repetition and clipping | [Verification statement](integrity/ASSURANCE.md) |
+| [Multiple dependencies and source selection](selection/README.md) | Choose one complete attitude estimate or withhold both | [Verification statement](selection/ASSURANCE.md) |
 
 VSIM answers two questions for one stream and one use. May a consumer start work on this observation? May it still use the result now? A result carries the receipt issued for its original input. If the stream loses qualification, recovery creates a new generation. An old result cannot regain permission, even if the new measurement has exactly the same value.
 
@@ -62,4 +63,4 @@ make -C verified/vsim verify
 
 This rebuilds the model, circuits, native archive and linked fixture, compares the archive with the checked-in copy, checks the exact ELF, rejects two mutated instruction streams, runs the independent oracle and adapter harness and replays the proofs in a fresh kernel. Allow several minutes for the replay. The [Intel HEX image](dist/vsim.hex) contains exactly the two linked code regions with their load addresses and entry point. The linked fixture at `verified/build/vsim/vsim.elf` has no startup code. Call its routines through the ABI. Relinking requires checking the final addresses and bytes again.
 
-For the integration use the [Horizon build and replay instructions](HORIZON.md). This experiment uses the single-stream gate. The integrity monitor has a separate synthetic handoff test with the gate. The panel experiment does not yet consume its evidence. Fusing multiple sources and qualifying installed hardware remain separate tasks.
+For the integration use the [Horizon build and replay instructions](HORIZON.md). This experiment uses the single-stream gate. The integrity monitor and source selector each have synthetic handoff tests with the native gate. The panel experiment does not consume their decisions. Each companion has its own verification command and evidence package.

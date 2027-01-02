@@ -1,0 +1,131 @@
+{
+  "component": "VSIM multiple dependencies and source selection",
+  "version": "0.1.0",
+  "abi": 1,
+  "target": "RV32IM ILP32F, little-endian",
+  "toolchain": {
+    "lean": "4.36.0",
+    "leanexe": "390be4f5d7cdc0f9cc126acb85cd29a9eaa53c34",
+    "esp_gcc": "14.2.0_20250730",
+    "binutils": "2.43.1"
+  },
+  "sha256": {
+    "dist/libvsimselection.a": "38251ae31952b8b33c196753db9d4a9a386aee8891a0930fa647255ebaccbf40",
+    "dist/selection.hex": "7ee47e9cfb52a0aad574da40d72d971d4c94ea81b23abca312a4162a84e99da1",
+    "vsim_selection.h": "06b9fee57d8874be6690165b8d5e8e29f94246a49099b12467c9a9129732a45d",
+    "profile.json": "fb68f0d974922a59570cba2fbe0191e2f10bf3e53c5a9c7397685d96ceb2e825"
+  },
+  "linked": {
+    "elf_sha256": "1ac967ac64aaabaff09e91b00950fe0b3bec14ac163789a47d77227f414f5501",
+    "entries": {
+      "vsim_selection_init": {
+        "address": "0x10000",
+        "bytes": 1288,
+        "instructions": 322,
+        "sha256": "ca052bf7d192270358c5a3443c194a81972b46ae9b649f0d38dbe63da0198d79",
+        "theorem": "VSIM.Selection.Linked.vsim_selection_init_file"
+      },
+      "vsim_selection_step": {
+        "address": "0x10508",
+        "bytes": 7656,
+        "instructions": 1914,
+        "sha256": "0727680eef7a037013bbf793aa60bad75020b3bfadbebdb779c0d53c771d0062",
+        "theorem": "VSIM.Selection.Linked.vsim_selection_step_file"
+      }
+    }
+  },
+  "context_bytes": 476,
+  "retained_bytes": 100,
+  "event_bytes": 216,
+  "scratch_bytes": 160,
+  "stack_bytes": 0,
+  "device_accesses": 0,
+  "fresh_kernel_replay": "vsim.selection.proof.Audit",
+  "allowed_axioms": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "roots": [
+    "VSIM.Selection.Linked.program",
+    "VSIM.Selection.Linked.reject_vsim_selection_init",
+    "VSIM.Selection.Linked.reject_vsim_selection_step",
+    "VSIM.Selection.Linked.result",
+    "VSIM.Selection.Linked.vsim_selection_init_file",
+    "VSIM.Selection.Linked.vsim_selection_step_file",
+    "VSIM.Selection.Program.alias_lock",
+    "VSIM.Selection.Program.ambiguity",
+    "VSIM.Selection.Program.bound",
+    "VSIM.Selection.Program.dwell",
+    "VSIM.Selection.Program.hysteresis",
+    "VSIM.Selection.Program.no_reuse",
+    "VSIM.Selection.Program.realign",
+    "VSIM.Selection.Program.sticky",
+    "VSIM.Selection.classification",
+    "VSIM.Selection.comparison",
+    "VSIM.Selection.conflict",
+    "VSIM.Selection.contaminated",
+    "VSIM.Selection.diagnosis",
+    "VSIM.Selection.elapsed",
+    "VSIM.Selection.exclusive",
+    "VSIM.Selection.failover",
+    "VSIM.Selection.gate",
+    "VSIM.Selection.isolation",
+    "VSIM.Selection.latch",
+    "VSIM.Selection.limits",
+    "VSIM.Selection.locked",
+    "VSIM.Selection.missed_iff",
+    "VSIM.Selection.port_exact",
+    "VSIM.Selection.prediction",
+    "VSIM.Selection.preference",
+    "VSIM.Selection.qualified",
+    "VSIM.Selection.receipts_exact",
+    "VSIM.Selection.release",
+    "VSIM.Selection.residual",
+    "VSIM.Selection.result_cases",
+    "VSIM.Selection.retirement",
+    "VSIM.Selection.selected",
+    "VSIM.Selection.together",
+    "VSIM.Selection.waiting_iff",
+    "VSIM.Selection.withhold",
+    "VSIM.Selection.within_iff"
+  ],
+  "tests": {
+    "oracle": {
+      "vsim_selection_init": 889,
+      "vsim_selection_step": 1849
+    },
+    "port_mode_combinations": 576,
+    "corrupted_report_fields": 30,
+    "three_event_scripts": 216,
+    "compiled_c_calls": 12,
+    "comparison": {
+      "horizon": [
+        "5000 pod level disagree",
+        "5020 pod level alone"
+      ],
+      "selector": [
+        "withhold",
+        "withhold"
+      ],
+      "independent_exclusion_of_b": "release A"
+    },
+    "handoff": {
+      "gate_calls": 63,
+      "selector_calls": 18,
+      "gate_instances": 5,
+      "shared_expiry_us": 300000,
+      "both_corrections_withheld": true,
+      "rejected_observation_prediction": 101,
+      "revocation_path": [
+        1,
+        2,
+        2,
+        0
+      ],
+      "out_of_contract_cached_verdict_selected": "A",
+      "after_rebinding_cached_verdict_selected": "none"
+    },
+    "gate_elf_sha256": "54319bb21ee88cd41802279a4d0c5a3463f51ac736b545e3186d2d3352c378e8"
+  }
+}
