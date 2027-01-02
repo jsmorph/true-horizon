@@ -1,5 +1,44 @@
 # Horizon with Verified Glide Core
 
+## For Horizon developers
+
+VGC (Verified Glide Core) is an alternative computational engine for
+Horizon’s glide functions, not a replacement flight instrument or a new
+terrain database. The experiment retains Horizon's navigation, terrain
+reader, worker scheduling, panel logic, renderer and simulator. It changes
+specific calculations behind the existing glide interface.
+
+| Familiar Horizon area | What changes in the VGC build |
+| --- | --- |
+| `Glide.h`: flight model and wind | Horizon supplies its TAS, bearing, configuration and wind; VGC computes fixed-point ground progress, turn/speed loss and energy available. |
+| `Glide.h` / `Terrain.h`: glide area and fields | Horizon samples terrain and supplies height/distance codes; VGC computes sampled clearance, reach and margin. Missing terrain is unjudged, not assumed clear. |
+| Field selection and alerts | VGC computes ranking, thresholds, filtering and latch transitions. Horizon retains the enclosing state, presentation and alert dispatch. |
+| Other navigation, sensor, UI and simulator functionality | Remains Horizon. |
+
+In the normal VGC integration the stock tree under `firmware/panel/`
+is not modified. The staging script
+[`rv32/glide/stage.py`](../rv32/glide/stage.py) generates a panel variant
+under `verified/build/core/glide/firmware/panel/`.
+The adapter [`Kernel.h`](../rv32/glide/Kernel.h) converts and passes
+inputs to [`vgc.h`](include/vgc.h); the P4 build links
+[`libvgc.a`](dist/libvgc.a). VGC is **native RISC-V code**, not a
+WebAssembly interpreter. WAMR is retained independently in the experimental
+integration for reference/shadow comparisons; the VGC library itself
+requires no runtime.
+
+The difference from ordinary test-only integration is that VGC's exact
+linked machine instructions have proofs against explicit integer
+[contracts](CONTRACTS.md), not just tests of the programming-language
+source. Those proofs cover the component's entry-to-return behavior under
+the documented assumptions. They do not certify Horizon, its sensor or
+terrain data, its C++ caller, or flight operations.
+
+**Where to start:** [build and reproduce](#build-and-reproduce),
+[benchmark versus stock Horizon](bench/README.md),
+[hardware-free desktop demo](sim/README.md), and
+[VGC itself](README.md). The comparison fixtures below demonstrate both
+the more conservative missing-data behavior and numerical differences.
+
 ## Integration statement
 
 Horizon can be built as a complete ESP32-P4 panel application that
