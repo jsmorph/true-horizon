@@ -1,3 +1,4 @@
+import rv32.glide.WorkerTimeEnd
 import rv32.glide.SpanCase
 import rv32.glide.ScreenUpdate
 import rv32.glide.GeoModel
@@ -107,6 +108,51 @@ run_cmd do
     ``Bridge.Glue.Flow.Resume.tick,``Bridge.Glue.Flow.Resume.sw,
     ``Bridge.Glue.Flow.Resume.lhu,``Bridge.Glue.Flow.Resume.executed,
     ``Bridge.Glue.Flow.transit_via,
+    ``Bridge.Glue.Flow.FP32.units_lt,
+    ``Bridge.Glue.Flow.FP32.grid_lt,
+    ``Bridge.Glue.Flow.FP32.bracketed,
+    ``Bridge.Glue.Flow.FP32.neighbors,
+    ``Bridge.Glue.Flow.FP32.optimal,
+    ``Bridge.Glue.Flow.FP32.encoded,
+    ``Bridge.Glue.Flow.FP32.rounded,
+    ``Bridge.Glue.Flow.FP32.ordinary,
+    ``Bridge.Glue.Flow.FP32.integer,
+    ``Bridge.Glue.Flow.FP32.signed,
+    ``Bridge.Glue.Flow.FP32.mul_correct,
+    ``Bridge.Glue.Flow.FP32.div_correct,
+    ``Bridge.Glue.Flow.FP32.Lower,
+    ``Bridge.Glue.Flow.FP32.Upper,
+    ``Bridge.Glue.Flow.FP32.exactGrid,
+    ``Bridge.Glue.Flow.FP32.uint32_finite,
+    ``Bridge.Glue.Flow.FP32.ground_speed,
+    ``Bridge.Glue.Flow.WorkerTime.linked,
+    ``Bridge.Glue.Flow.WorkerTime.exactWords,
+    ``Bridge.Glue.Flow.WorkerTime.lookupWord,
+    ``Bridge.Glue.Flow.WorkerTime.lookupOp,
+    ``Bridge.Glue.Flow.WorkerTime.Steps.join,
+    ``Bridge.Glue.Flow.WorkerTime.fetched,
+    ``Bridge.Glue.Flow.WorkerTime.loadConstant,
+    ``Bridge.Glue.Flow.WorkerTime.loadFloat,
+    ``Bridge.Glue.Flow.WorkerTime.first,
+    ``Bridge.Glue.Flow.WorkerTime.prepared_pc,
+    ``Bridge.Glue.Flow.WorkerTime.test_register,
+    ``Bridge.Glue.Flow.WorkerTime.testOperands,
+    ``Bridge.Glue.Flow.WorkerTime.prepared_test,
+    ``Bridge.Glue.Flow.WorkerTime.prepared_speed,
+    ``Bridge.Glue.Flow.WorkerTime.prepared_distance,
+    ``Bridge.Glue.Flow.WorkerTime.prepared_stack,
+    ``Bridge.Glue.Flow.WorkerTime.prepared_field,
+    ``Bridge.Glue.Flow.WorkerTime.prepared_mem,
+    ``Bridge.Glue.Flow.WorkerTime.prepared,
+    ``Bridge.Glue.Flow.WorkerTime.branch,
+    ``Bridge.Glue.Flow.WorkerTime.finite_run,
+    ``Bridge.Glue.Flow.WorkerTime.infinite_run,
+    ``Bridge.Glue.Flow.WorkerTime.store_run,
+    ``Bridge.Glue.Flow.WorkerTime.speed_gate,
+    ``Bridge.Glue.Flow.WorkerTime.finite_values,
+    ``Bridge.Glue.Flow.WorkerTime.infinite_values,
+    ``Bridge.Glue.Flow.WorkerTime.completed,
+    ``Bridge.Glue.Flow.WorkerTime.complete,
     ``Bridge.Glue.Flow.Span.linked,
     ``Bridge.Glue.Flow.Span.write,
     ``Bridge.Glue.Flow.Span.registers,
@@ -287,4 +333,8 @@ run_cmd do
 #print axioms Bridge.Glue.Flow.Span.complete
 #print axioms Bridge.Glue.Flow.Span.attached
 #print axioms Bridge.Glue.Flow.Span.retained
+#print axioms Bridge.Glue.Flow.FP32.optimal
+#print axioms Bridge.Glue.Flow.FP32.ground_speed
+#print axioms Bridge.Glue.Flow.WorkerTime.linked
+#print axioms Bridge.Glue.Flow.WorkerTime.complete
 end GlideRV

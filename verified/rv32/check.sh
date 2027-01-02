@@ -81,7 +81,7 @@ if [[ $backend == glide ]]; then
   for name in Double GeoMachine GeoRound GeoModel GeoImage GeoOps GeoLoad GeoSub GeoSpill GeoAxis GeoBranch GeoRoute GeoSelect GeoUpdate GeoReplay; do
     check "rv32/glide/$name"
   done
-  for name in ListedMachine ListedStart ListedRows ListedFind ListedSelect ListedRun GuardMachine GuardImage GuardTest GuardLoad GuardAccept GuardBind GuardResult Resume CommitMachine CommitOps CommitTimer CommitResult CommitLink ClampFloat ClampMachine ClampArgs ClampLink ClampBridge SpanDecode SpanCPU SpanCheck SpanRegs SpanSafe SpanRun SpanCase SpanAttach SpanRetain Actual ScreenUpdate ListedReplay GuardReplay CommitReplay ClampReplay SpanReplay SweepReplay; do
+  for name in ListedMachine ListedStart ListedRows ListedFind ListedSelect ListedRun GuardMachine GuardImage GuardTest GuardLoad GuardAccept GuardBind GuardResult Resume CommitMachine CommitOps CommitTimer CommitResult CommitLink ClampFloat ClampMachine ClampArgs ClampLink ClampBridge SpanDecode SpanCPU SpanCheck SpanRegs SpanSafe SpanRun SpanCase SpanAttach SpanRetain FP32Grid FP32Round FP32Ops FP32Bounds WorkerTimeMachine WorkerTimeProof WorkerTimeResult WorkerTimeEnd WorkerTimeReplay Actual ScreenUpdate ListedReplay GuardReplay CommitReplay ClampReplay SpanReplay SweepReplay; do
     check "rv32/glide/$name"
   done
   rm -f "$out/glide-axioms.tsv"

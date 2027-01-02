@@ -131,6 +131,8 @@ for name, a, end in run_path("rv32/glide/continuity.py")["RANGES"]:
                   "Span.inconsistent", "Span.attached", "Span.retained", "screen_update"]
     ranges.append(("flow_"+name, a, end-a, ["Flow."+x for x in claims]))
 ranges.extend([
+    ("worker_time", 0x40104fe0, 52, ["Flow.WorkerTime.linked", "Flow.WorkerTime.complete", "Flow.WorkerTime.speed_gate"]),
+    ("worker_time_no_speed", 0x4010504e, 10, ["Flow.WorkerTime.linked", "Flow.WorkerTime.complete"]),
     ("target_coordinates", 0x40104064, 134, ["Flow.Geo.linked", "Flow.Geo.axis", "Flow.Geo.route",
                                               "Flow.Geo.Checkpoint.selection", "Flow.Geo.update"]),
     ("target_presence", 0x40104064, 8, ["Flow.shortcuts_code", "Flow.absent_image"]),
@@ -163,13 +165,25 @@ for ext in ("bin", "elf"):
     pos = faults["offset"](blob, ext, 0x401e0d0c, 4)
     floor = blob[pos:pos+4]
     link["require"](floor == pack("<f", -90000), "changed screen threshold")
+worker_literals = []
+for address, expected in [(0x401e0ae4, 10.), (0x401e08c8, 1.),
+                          (0x401e0cd4, 3600.), (0x401e0928, float("inf"))]:
+    literal = pack("<f", expected)
+    for ext in ("bin", "elf"):
+        blob = (app / ("panel.ino."+ext)).read_bytes()
+        pos = faults["offset"](blob, ext, address, 4)
+        link["require"](blob[pos:pos+4] == literal, "changed worker time literal")
+    worker_literals.append(dict(address=hex(address), little_endian=literal.hex(),
+                              theorem="GlideRV.Bridge.Glue.Flow.WorkerTime.linked"))
+fp32_cases = out / "fp32-cases"
+link["require"](len(fp32_cases.read_text().splitlines()) == 5777, "missing worker time corpus")
 joined, rejected = run_path("rv32/glide/transport.py")["verify"]()
 data = dict(target="core-p4-glide", lean="4.36.0",
             leanexe="390be4f5d7cdc0f9cc126acb85cd29a9eaa53c34",
             wamr="47c7c85ac21f240a878026af603e032065d183fb",
             elf_sha256=digest(app / "panel.ino.elf"), app_sha256=digest(app / "panel.ino.bin"),
             checker_sha256={path: digest(path) for path in (
-                "rv32/glide/Compare.cpp", "rv32/glide/GeoCases.h", "rv32/glide/recheck.py",
+                "rv32/glide/Compare.cpp", "rv32/glide/FP32Compare.cpp", "Makefile", "rv32/glide/GeoCases.h", "rv32/glide/recheck.py",
                 "rv32/check.sh", "rv32/link.py", "rv32/glide/model.py", "rv32/glide/continuity.py",
                 "rv32/glide/continuity_faults.py", "rv32/glide/score_faults.py", "rv32/glide/faults.py",
                 "rv32/glide/reject.py", "rv32/glide/transport.py", "rv32/glide/evidence.py")},
@@ -182,6 +196,9 @@ data = dict(target="core-p4-glide", lean="4.36.0",
                                   theorem="GlideRV.Bridge.Glue.Flow.guard_code"),
             seconds_cap=dict(address=hex(cap_address), little_endian=cap.hex(),
                              theorem="GlideRV.Bridge.Glue.Flow.seconds_code"),
+            worker_time_literals=worker_literals,
+            worker_time_reference=dict(rows=5777, traces=11554, denied_mappings=492,
+                                       sha256=digest(fp32_cases)),
             copy_windows_sha256=digest(out / "rv32/glide/Scatter.lean"),
             owner_windows_sha256=digest(out / "rv32/glide/Pins.lean"),
             caller_windows_sha256=digest(out / "rv32/glide/Windows.lean"),
@@ -205,13 +222,17 @@ data = dict(target="core-p4-glide", lean="4.36.0",
                                  "ClampFloat", "ClampMachine", "ClampArgs", "ClampLink", "ClampBridge", "ClampReplay",
                                  "SpanDecode", "SpanCPU", "SpanCheck", "SpanRegs", "SpanSafe", "SpanRun",
                                  "SpanCase", "SpanAttach", "SpanRetain", "SpanReplay",
+                                 "FP32Grid", "FP32Round", "FP32Ops", "FP32Bounds",
+                                 "WorkerTimeMachine", "WorkerTimeProof", "WorkerTimeResult", "WorkerTimeEnd", "WorkerTimeReplay",
                                  "Issued", "History", "Sampled", "FullUpdate", "PanelReplay", "SweepReplay", "Replay")},
             calls_sha256=digest(out / "calls"), frames_sha256=digest(out / "frames"),
             staged_sha256={file: digest(app.parent / "firmware/panel" / file)
                            for file in ("Glide.h", "GlideScreen.h", "Terrain.h", "Kernel.h", "Notify.h", "Sample.h", "Glide.S", "Transfer.h", "Transfer.S")},
             direct_calls=callsites, caller_windows=windows,
             traces=["GlideRV." + name for name in
-                    ("Bridge.Glue.Flow.Commit.handoff", "Bridge.Glue.Flow.screen_update", "Bridge.Glue.Flow.screen_image",
+                    ("Bridge.Glue.Flow.FP32.optimal", "Bridge.Glue.Flow.FP32.ground_speed",
+                     "Bridge.Glue.Flow.WorkerTime.complete", "Bridge.Glue.Flow.WorkerTime.speed_gate",
+                     "Bridge.Glue.Flow.Commit.handoff", "Bridge.Glue.Flow.screen_update", "Bridge.Glue.Flow.screen_image",
                      "Bridge.Glue.Flow.Listed.select", "Bridge.Glue.Flow.Guard.delivered",
                      "Bridge.Glue.Flow.Resume.executed", "Bridge.Glue.Flow.Geo.model_correct", "Bridge.Glue.Flow.Geo.midpoint",
                      "Bridge.Glue.Flow.Geo.decimal_edge", "Bridge.Glue.Flow.Geo.comparison",
@@ -251,6 +272,7 @@ data = dict(target="core-p4-glide", lean="4.36.0",
                                ("wind", "costs", "start", "point", "ray", "smooth")], regions=regions)
 claims = set(data["traces"]) | {name for item in windows.values() for name in item["theorems"]}
 claims.update(item["theorem"] for item in (data["seconds_cap"], data["screen_threshold"], data["coordinate_limit"]))
+claims.update(item["theorem"] for item in worker_literals)
 data["composition_audit"] = audit_report(out, claims)
 (out / "glide-evidence.json").write_text(json.dumps(data, indent=2) + "\n")
 print("Recorded the checked regions in build/rv32/glide-evidence.json")

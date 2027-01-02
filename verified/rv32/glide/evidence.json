@@ -7,18 +7,20 @@
   "app_sha256": "c91c09d9b2e1836ece77272aa5cc12ade3c737a150cb5ac60ed6b22876e2660c",
   "checker_sha256": {
     "rv32/glide/Compare.cpp": "7308d8f5d2dac802ea068b80590456faa69b033e3de9ccee2d10e79faba713bc",
+    "rv32/glide/FP32Compare.cpp": "2ecedc194885a519c24214e3938dbe5f3b490d309d2baf7d78f78e23a17c8a96",
+    "Makefile": "1ae4e48e6d82267cc65afd3b27349d43d194ada377ef7ca8ba7eb058b27534c7",
     "rv32/glide/GeoCases.h": "57a5b58e1aa21e693575d28cdfcdc904a735596c17c1d2330010bf145f2abb54",
-    "rv32/glide/recheck.py": "e5c9fbd88d0779bf0b059f404ecdda9af63c0d9b78016bdd359fb0770682ebb1",
-    "rv32/check.sh": "d361cf7f5994c1a429fbf6e381eba054c3e3ee123142d6674171fcb339e13d4a",
+    "rv32/glide/recheck.py": "078e92d30908f1db8a0558caa0dcf14eb4eb45b4198831090d05605207080df8",
+    "rv32/check.sh": "74b91a39e2b15e145526ddb938c3762e354b7cfa28cedb9d542fea63c44836df",
     "rv32/link.py": "60c2828ff5ebe9239f9795b17f33ee65f7a2030b73b0830187e74ab431a3bd08",
     "rv32/glide/model.py": "67ef3c04fa22ae539b57ec8dbfd80417f6f36297082cc8f6719425669db5ebfd",
     "rv32/glide/continuity.py": "548557cc0b6caf411a4955cd47f5a381b7361791389ff8a55057a3aea53ada74",
-    "rv32/glide/continuity_faults.py": "544b8aabdc49b51e2659cc47b9db39f46fd7cda8a1c354dfb861173bbd2e189d",
+    "rv32/glide/continuity_faults.py": "ba27374ad44699cc66e474e36d805eb5cdabf2be623a490a6a8d85865b9ab2a0",
     "rv32/glide/score_faults.py": "26a2a8e75ee0d7ac8d68a1104dafb9bcb983bc1026cde3b69bf3fce91458174b",
     "rv32/glide/faults.py": "dc7790f399c022fdef2a205570a81418d1db362cbcd28aab7edcf583c3632953",
     "rv32/glide/reject.py": "4d80a8b3f233c07ba9b3d4171a43aebb24ff18e39cd5dcb7d57b9b3b48aa8807",
     "rv32/glide/transport.py": "5861682b6902350ca7b552a641fe2b92a16daf0f35ead10039abcb10b74f20c5",
-    "rv32/glide/evidence.py": "3d3f7d89d952cd36b34cf167caea7ef0445ba47cefea1c7bf153e980ae2a7e54"
+    "rv32/glide/evidence.py": "3b53775c4fb82cf371ca9111f2e18c03e97892ba2da9bd2955ef9a0b58db3ace"
   },
   "model_sha256": "9d8a2a9ac7955ab3af67288529383f25f7d92641f8ac5a9197d6cf6bddc4fd13",
   "wasm_catalog_sha256": "796615dd27a436b1a2b09753c45ff4b703159c2b6be2f129ea3fd542d6a12023",
@@ -38,6 +40,34 @@
     "little_endian": "00007043",
     "theorem": "GlideRV.Bridge.Glue.Flow.seconds_code"
   },
+  "worker_time_literals": [
+    {
+      "address": "0x401e0ae4",
+      "little_endian": "00002041",
+      "theorem": "GlideRV.Bridge.Glue.Flow.WorkerTime.linked"
+    },
+    {
+      "address": "0x401e08c8",
+      "little_endian": "0000803f",
+      "theorem": "GlideRV.Bridge.Glue.Flow.WorkerTime.linked"
+    },
+    {
+      "address": "0x401e0cd4",
+      "little_endian": "00006145",
+      "theorem": "GlideRV.Bridge.Glue.Flow.WorkerTime.linked"
+    },
+    {
+      "address": "0x401e0928",
+      "little_endian": "0000807f",
+      "theorem": "GlideRV.Bridge.Glue.Flow.WorkerTime.linked"
+    }
+  ],
+  "worker_time_reference": {
+    "rows": 5777,
+    "traces": 11554,
+    "denied_mappings": 492,
+    "sha256": "0e1a5d2c14a2d4187d6ebead75af75446dd06dc10f418e0c883cd48fa654fd34"
+  },
   "copy_windows_sha256": "cc3a76ebeace80d78e48841717ad3a1e51a6f5e70173b21d070b64bf007cab68",
   "owner_windows_sha256": "adf354e65e5254947d7cbb2ece73e9651a7dee09b4ce4a916848d2ebae8e392e",
   "caller_windows_sha256": "6dcdaf053ce3532fcbf3c670c1eddd963f2379746239e4d6c0085c85b3947f06",
@@ -50,7 +80,7 @@
     "Batch": "895f58b4e9139b684bb1a8a0635b0484f29ed26f6e0a183f20331c138a4857b0",
     "Observation": "f6ee542ad185cfa276d46a39d68b02fb5e9f9b17de04b44a7510dfa7a5ed097e",
     "Series": "ec56bb161fc6cd5acbfc751e98b2f12962ea988d19a87a896790aa6f0903ff3d",
-    "Audit": "5b699531f41157918cfc4ded0671f6f0a90ae3fc9fdaf35113e7f83c813714bd",
+    "Audit": "61adf0d5e4a488a2390082de44743cc49e7452f6be46464cdaa43976ab177fa7",
     "Wire": "7ed414684d76d28b3034aa6b7d211502d3d8edb26e2afc12a22ef8cbf7cda51d",
     "Channel": "1a67f9f5d25985e6adf73f9671af7bbcfec88fd1a06006d32a08059c7e817fbc",
     "Atomic": "59d5ece929e757af76767868a809008301c80cbfb200f62f1b76dfaba92e08a3",
@@ -160,6 +190,15 @@
     "SpanAttach": "2b47750043d455aacb8aae4cea872f94c6696207d683dcf2d19619f144dce136",
     "SpanRetain": "5738caace9f202b43c0e7bcc6131658b5029fc5113e1eec99c0e717ac3f0e092",
     "SpanReplay": "96547bab47aa20c33d8af92e75cdaee0f9f53886aa7b85ca034b737a5f8051c9",
+    "FP32Grid": "0fec280b6f6cef4e65f6a4f7a61c56b27652dedba78ac0216a130e3100e92aad",
+    "FP32Round": "bdd2e75a59a1fa8c24c69cc71c7d317b4ff75dae960c82a5d9db4936a2f050b0",
+    "FP32Ops": "58654227ca50ddaf9ffbe609423abf1bf5c6b5293333b88ea4608a20fae92efe",
+    "FP32Bounds": "c6713606462f19ff8b9f47e0419e29c819db005fb48b870a4e997469dac722e7",
+    "WorkerTimeMachine": "0e1ea255dfccbada67ceb26e1d048e8096a2a012354b62c54702ba1d274f63db",
+    "WorkerTimeProof": "da52f2933641d18a32d7d31c30b2269bb5b720da129e0a84590f62731e81e48e",
+    "WorkerTimeResult": "d63df2317c5d00b3b452d3b6851b4713f6575e3296e7ba68102d7ee03f3ec83e",
+    "WorkerTimeEnd": "7f436c97ccb80282759e536e38afd020aedafbd3c51cb8f194f49747548db187",
+    "WorkerTimeReplay": "a885d8ef8fec15533ef55f858da88c7984adc04a0d49ac484976ae8085d78952",
     "Issued": "f6d124ce6fbacc5afe3111d62185ff31d0fec72a7041adaef57ba4a517d25bac",
     "History": "c06d00e1b7b26198db85c0c5efcf4fd1ade7fbf52a692ceda8407999a8aa11d2",
     "Sampled": "f244ae254963b342cc2e00e8e66b0e4ab6bd00fe3a79cfa6a2f7c6d4683923ac",
@@ -1195,6 +1234,27 @@
         "GlideRV.Bridge.Glue.Flow.screen_update"
       ]
     },
+    "worker_time": {
+      "address": "0x40104fe0",
+      "bytes": 52,
+      "little_endian": "a64737171e40872647aed3f717d0b7171e4007a7878cd3f7d718d317f7a0a1cbd377f418b7171e4007a747cdd3f7e710be405cec",
+      "sha256": "638f321531d5b18fbd349b93ee1f2b2e382f30ce9d354083b49d2c6ffcb077a2",
+      "theorems": [
+        "GlideRV.Bridge.Glue.Flow.WorkerTime.linked",
+        "GlideRV.Bridge.Glue.Flow.WorkerTime.complete",
+        "GlideRV.Bridge.Glue.Flow.WorkerTime.speed_gate"
+      ]
+    },
+    "worker_time_no_speed": {
+      "address": "0x4010504e",
+      "bytes": 10,
+      "little_endian": "b7171e4087a787926dbf",
+      "sha256": "f98dfef9ae7eae8ee0dde9f68cac9db73d20de20b191d438ef2ec9953826e8b0",
+      "theorems": [
+        "GlideRV.Bridge.Glue.Flow.WorkerTime.linked",
+        "GlideRV.Bridge.Glue.Flow.WorkerTime.complete"
+      ]
+    },
     "target_coordinates": {
       "address": "0x40104064",
       "bytes": 134,
@@ -1277,6 +1337,10 @@
     }
   },
   "traces": [
+    "GlideRV.Bridge.Glue.Flow.FP32.optimal",
+    "GlideRV.Bridge.Glue.Flow.FP32.ground_speed",
+    "GlideRV.Bridge.Glue.Flow.WorkerTime.complete",
+    "GlideRV.Bridge.Glue.Flow.WorkerTime.speed_gate",
     "GlideRV.Bridge.Glue.Flow.Commit.handoff",
     "GlideRV.Bridge.Glue.Flow.screen_update",
     "GlideRV.Bridge.Glue.Flow.screen_image",
@@ -1789,7 +1853,7 @@
     }
   },
   "composition_audit": {
-    "count": 399,
+    "count": 444,
     "groups": [
       {
         "kind": "definition",
@@ -1867,6 +1931,17 @@
           "GlideRV.Bridge.Glue.Flow.Commit.sh",
           "GlideRV.Bridge.Glue.Flow.Commit.step",
           "GlideRV.Bridge.Glue.Flow.Commit.write_time",
+          "GlideRV.Bridge.Glue.Flow.FP32.div_correct",
+          "GlideRV.Bridge.Glue.Flow.FP32.encoded",
+          "GlideRV.Bridge.Glue.Flow.FP32.ground_speed",
+          "GlideRV.Bridge.Glue.Flow.FP32.integer",
+          "GlideRV.Bridge.Glue.Flow.FP32.mul_correct",
+          "GlideRV.Bridge.Glue.Flow.FP32.neighbors",
+          "GlideRV.Bridge.Glue.Flow.FP32.optimal",
+          "GlideRV.Bridge.Glue.Flow.FP32.ordinary",
+          "GlideRV.Bridge.Glue.Flow.FP32.rounded",
+          "GlideRV.Bridge.Glue.Flow.FP32.signed",
+          "GlideRV.Bridge.Glue.Flow.FP32.uint32_finite",
           "GlideRV.Bridge.Glue.Flow.Geo.Config.advance",
           "GlideRV.Bridge.Glue.Flow.Geo.Map.limit_loaded",
           "GlideRV.Bridge.Glue.Flow.Geo.atPC",
@@ -1959,6 +2034,20 @@
           "GlideRV.Bridge.Glue.Flow.Transit.judged",
           "GlideRV.Bridge.Glue.Flow.Transit.reject",
           "GlideRV.Bridge.Glue.Flow.Transit.saved",
+          "GlideRV.Bridge.Glue.Flow.WorkerTime.Steps.join",
+          "GlideRV.Bridge.Glue.Flow.WorkerTime.branch",
+          "GlideRV.Bridge.Glue.Flow.WorkerTime.complete",
+          "GlideRV.Bridge.Glue.Flow.WorkerTime.fetched",
+          "GlideRV.Bridge.Glue.Flow.WorkerTime.finite_run",
+          "GlideRV.Bridge.Glue.Flow.WorkerTime.first",
+          "GlideRV.Bridge.Glue.Flow.WorkerTime.infinite_run",
+          "GlideRV.Bridge.Glue.Flow.WorkerTime.linked",
+          "GlideRV.Bridge.Glue.Flow.WorkerTime.loadConstant",
+          "GlideRV.Bridge.Glue.Flow.WorkerTime.loadFloat",
+          "GlideRV.Bridge.Glue.Flow.WorkerTime.lookupOp",
+          "GlideRV.Bridge.Glue.Flow.WorkerTime.lookupWord",
+          "GlideRV.Bridge.Glue.Flow.WorkerTime.speed_gate",
+          "GlideRV.Bridge.Glue.Flow.WorkerTime.store_run",
           "GlideRV.Bridge.Glue.Flow.absent_image",
           "GlideRV.Bridge.Glue.Flow.arrival_image",
           "GlideRV.Bridge.Glue.Flow.at_offset",
@@ -2143,6 +2232,12 @@
           "GlideRV.Bridge.Glue.Flow.Clamp.Steps.join",
           "GlideRV.Bridge.Glue.Flow.Commit.Fixed.join",
           "GlideRV.Bridge.Glue.Flow.Commit.Steps.join",
+          "GlideRV.Bridge.Glue.Flow.FP32.Lower",
+          "GlideRV.Bridge.Glue.Flow.FP32.Upper",
+          "GlideRV.Bridge.Glue.Flow.FP32.bracketed",
+          "GlideRV.Bridge.Glue.Flow.FP32.exactGrid",
+          "GlideRV.Bridge.Glue.Flow.FP32.grid_lt",
+          "GlideRV.Bridge.Glue.Flow.FP32.units_lt",
           "GlideRV.Bridge.Glue.Flow.Geo.Checkpoint.selection",
           "GlideRV.Bridge.Glue.Flow.Geo.Fixed.join",
           "GlideRV.Bridge.Glue.Flow.Geo.Frame.join",
@@ -2185,6 +2280,19 @@
           "GlideRV.Bridge.Glue.Flow.Listed.value",
           "GlideRV.Bridge.Glue.Flow.Span.Fixed.join",
           "GlideRV.Bridge.Glue.Flow.Span.write",
+          "GlideRV.Bridge.Glue.Flow.WorkerTime.completed",
+          "GlideRV.Bridge.Glue.Flow.WorkerTime.finite_values",
+          "GlideRV.Bridge.Glue.Flow.WorkerTime.infinite_values",
+          "GlideRV.Bridge.Glue.Flow.WorkerTime.prepared",
+          "GlideRV.Bridge.Glue.Flow.WorkerTime.prepared_distance",
+          "GlideRV.Bridge.Glue.Flow.WorkerTime.prepared_field",
+          "GlideRV.Bridge.Glue.Flow.WorkerTime.prepared_mem",
+          "GlideRV.Bridge.Glue.Flow.WorkerTime.prepared_pc",
+          "GlideRV.Bridge.Glue.Flow.WorkerTime.prepared_speed",
+          "GlideRV.Bridge.Glue.Flow.WorkerTime.prepared_stack",
+          "GlideRV.Bridge.Glue.Flow.WorkerTime.prepared_test",
+          "GlideRV.Bridge.Glue.Flow.WorkerTime.testOperands",
+          "GlideRV.Bridge.Glue.Flow.WorkerTime.test_register",
           "GlideRV.Bridge.Glue.Flow.capped",
           "GlideRV.Bridge.Glue.Flow.field_apart",
           "GlideRV.Bridge.Glue.Flow.first_match",
@@ -2229,6 +2337,7 @@
         ],
         "names": [
           "GlideRV.Bridge.Glue.Flow.Clamp.unordered",
+          "GlideRV.Bridge.Glue.Flow.WorkerTime.exactWords",
           "GlideRV.Bridge.Glue.Flow.under_limit",
           "GlideRV.Bridge.body_image"
         ]

@@ -1,4 +1,4 @@
-"""Replay all glide audit roots with Lean and a declared subset with Nanoda."""
+"""Replay all glide audit roots with Lean and declared subsets with Nanoda."""
 from argparse import ArgumentParser
 from collections import Counter
 from hashlib import sha256
@@ -23,6 +23,11 @@ FOCUS = ["GlideRV.Bridge.Glue.Flow."+name for name in (
     "Guard.threshold", "Guard.display", "Guard.delivered", "Resume.executed", "Commit.refinement",
     "Clamp.linked", "Clamp.exact_clamp", "Clamp.setup", "Clamp.complete",
     "Span.registers", "Span.tracked", "Span.quiet", "Span.fixed", "Span.reaches")]
+
+
+WORKER_FOCUS = ["GlideRV.Bridge.Glue.Flow."+name for name in (
+    "FP32.optimal", "FP32.mul_correct", "FP32.div_correct", "FP32.ground_speed",
+    "WorkerTime.linked", "WorkerTime.complete")]
 
 
 def digest(path):
@@ -85,9 +90,8 @@ def check_export(path, record, wanted):
     return dict(format=metadata["format"]["version"], roots=dict(totals), sha256=digest(path))
 
 
-def reject_bad_proof(path, checker, cfg, env):
+def reject_bad_proof(path, checker, cfg, env, root):
     """Require the type checker to reject exactly one damaged proof term."""
-    root = "GlideRV.Bridge.Glue.Flow.Listed.overrun"
     names, changed = {0: ""}, 0
     broken = path.with_name("broken.ndjson")
     with path.open("rb") as source, broken.open("wb") as out:
@@ -119,7 +123,7 @@ def reject_bad_proof(path, checker, cfg, env):
 
 def main():
     parser = ArgumentParser(description=__doc__)
-    parser.add_argument("checker", choices=["lean", "nanoda", "nanoda-all"])
+    parser.add_argument("checker", choices=["lean", "nanoda", "nanoda-worker-time", "nanoda-all"])
     mode = parser.parse_args().checker
     summary = OUT / f"glide-recheck-{mode}.json"
     summary.unlink(missing_ok=True)
@@ -127,6 +131,8 @@ def main():
     record = json.loads(report.read_text())
     inputs = {f"rv32/glide/{name}.lean": value for name, value in record["composition_sha256"].items()}
     inputs.update(record["checker_sha256"])
+    if "worker_time_reference" in record:
+        inputs[str(OUT / "fp32-cases")] = record["worker_time_reference"]["sha256"]
     for ext, key in (("elf", "elf_sha256"), ("bin", "app_sha256")):
         inputs[f"build/core/glide/p4/panel.ino.{ext}"] = record[key]
     for path, expected in inputs.items():
@@ -135,6 +141,8 @@ def main():
     order = roots(record)
     if mode == "nanoda":
         order = FOCUS
+    elif mode == "nanoda-worker-time":
+        order = WORKER_FOCUS
     env = dict(os.environ, LEAN_PATH=str(OUT.resolve()), RUST_MIN_STACK=str(512*1024*1024))
     # Deep generated terms exceed the usual process stack on Linux.
     soft, hard = resource.getrlimit(resource.RLIMIT_STACK)
@@ -156,10 +164,11 @@ def main():
                                          nat_extension=True, string_extension=True, print_success_message=True,
                                          pp_to_stdout=True, pp_declars=[])))
             run([checker, str(cfg)], env=env, check=True)
-            if mode == "nanoda":
-                result["negative_control"] = reject_bad_proof(path, checker, cfg, env)
+            if mode in ("nanoda", "nanoda-worker-time"):
+                bad = "GlideRV.Bridge.Glue.Flow." + ("Listed.overrun" if mode == "nanoda" else "FP32.optimal")
+                result["negative_control"] = reject_bad_proof(path, checker, cfg, env, bad)
         result.update(evidence_sha256=digest(report), checker=checker, permitted_axioms=sorted(PERMITTED),
-                      scope=mode, selected=FOCUS if mode == "nanoda" else "all audited declarations")
+                      scope=mode, selected=order if mode in ("nanoda", "nanoda-worker-time") else "all audited declarations")
         summary.write_text(json.dumps(result, indent=2)+"\n")
         print(summary.read_text(), end="")
 

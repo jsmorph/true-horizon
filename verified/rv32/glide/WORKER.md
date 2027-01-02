@@ -24,6 +24,7 @@ respect the stated limits.
 | G19 | Copy the destination from sp + 112 to result byte 920. | [Destination.copy_image](scatter.py) checks the 60 bytes starting at 0x40105b10. Both copies require x8 to point to the intended live result, a readable, separate stack record and mapped destination addresses. |
 | G20 | Keep all ten words in order, including the score at byte 24. Limit stores to the specified record and count. | [Stored.result](Copy.lean) proves the word and byte conditions for arbitrary contents. [listed_member and destination](Capture.lean) recover the fields at post entry if this record remains intact. Membership additionally requires the final count to include this row and be at most 12. |
 | G21 | Preserve the integer score through the post and take. | [listed_score and destination_score](Score.lean) use the same physical word at the end of G17 and start of G18 or G19. [at_post](Capture.lean) starts with the worker's actual memory and derives the held bytes for an uninterrupted take. [relay_image](Relay.lean) handles replacement, in which case the latest result wins. |
+| G22a | Execute the time calculation, including the low-speed branch, saved-link load and exact time-word store. | [Worker time](WORKER_TIME.md) proves the linked instructions after the path call under its explicit input and rounding-mode conditions. Its result is not yet composed with G22. |
 | G22 | Recover the copy entry, result pointer and integer score through the two returns. | [through_copy](ThroughCopy.lean) composes the field call, both projected returns and the two linked copies. It derives score retention from the saved frame and call footprint. |
 
 ### What happens before the copies
@@ -37,7 +38,10 @@ result pointer from the saved x8 and returns to the listed or destination
 copy. [The stack proof](Stack.lean) shows that the time store at field
 offset 28 and the three other stores leave the word at offset 24 intact.
 
-The projection permits arbitrary floating-point store values. It covers
+The projection permits arbitrary floating-point store values. A separate
+[linked worker time theorem](WORKER_TIME.md) now proves the time word
+from its raw distance and ground speed inputs. It does not discharge
+this projection yet. It covers
 ordinary completion of both branches without asserting which one executes.
 The call to `Ask::path` must return normally with its saved registers
 restored. Within the 416 live bytes above the call stack pointer it may

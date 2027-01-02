@@ -8,6 +8,11 @@ from tempfile import TemporaryDirectory
 # (file, last declaration excluded, claim, address and bit to flip).
 # The two checks of each reader/writer cover both compiled instances.
 TESTS = [
+    ("WorkerTimeMachine", "def quietCalls", "linked", [
+        (0x40104fe0, 2), (0x40104fe6, 20), (0x40104fea, 20),
+        (0x40104ff6, 20), (0x40104ffa, 12), (0x40104ffe, 2),
+        (0x4010500c, 20), (0x40105012, 2), (0x40105056, 2),
+        (0x401e0ae4, 0), (0x401e08c8, 0), (0x401e0cd4, 0), (0x401e0928, 0)]),
     ("SpanCheck", "end GlideRV", "linked", [
         (0x4010419a, 9), (0x4010419c, 10), (0x401041a0, 21), (0x401041d0, 21),
         (0x401041d8, 12), (0x401041fc, 31), (0x40104286, 27), (0x40104778, 26),
@@ -55,7 +60,7 @@ def offset(image, ext, address, size):
         stride, count = unpack_from("<HH", image, 42)
         for i in range(count):
             kind, pos, base, _, n, _, flags = unpack_from("<7I", image, ph+i*stride)
-            if kind == 1 and bool(flags & 1) == (address not in (0x401e1120, 0x401e0d0c, 0x401e0270, 0x401e0274)):
+            if kind == 1 and bool(flags & 1) == (address not in (0x401e1120, 0x401e0d0c, 0x401e0270, 0x401e0274, 0x401e0ae4, 0x401e08c8, 0x401e0cd4, 0x401e0928)):
                 segments.append((pos, base, n))
     else:
         pos = 24
@@ -114,6 +119,9 @@ def check():
                     lines.append(line)
                 anchor = src.index("def first" if module == "CommitMachine" else "def words")
                 claim = src[:anchor]+"\n".join(lines)+"\n"+src[anchor:src.index(end)]
+            elif module == "WorkerTimeMachine":
+                scope += ".WorkerTime"
+                claim = src[:src.index(end)]
             elif module == "GeoImage":
                 scope += ".Geo"
                 # Re-elaborate both file views, including both data words.

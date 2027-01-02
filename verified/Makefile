@@ -252,3 +252,6 @@ glide-compare: dwell-compare
 	$(RT)/glide-replay >build/rv32/calls
 	python3 -B rv32/glide/transport.py
 	LEAN_PATH="$(CURDIR)/build/rv32" lean -s 65536 --run rv32/glide/Replay.lean <build/rv32/calls
+	$(CXX) -std=c++17 -O2 -fno-fast-math -frounding-math -ffp-contract=off rv32/glide/FP32Compare.cpp -o build/core/fp32-compare
+	build/core/fp32-compare >build/rv32/fp32-cases
+	LEAN_PATH="$(CURDIR)/build/rv32" lean -s 65536 --run rv32/glide/WorkerTimeReplay.lean <build/rv32/fp32-cases
