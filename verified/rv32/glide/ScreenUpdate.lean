@@ -20,17 +20,17 @@ theorem screen_update {lib : Geo.ROM} {base : W} {worker dest : Bool} {b : Chann
       (sizeWord (Work.capture s.mem)).toNat ≤ 12 ∧
       ∀ js : List Job, (∀ j ∈ js, Producer p code j.atCall j.worker) →
         ∃ n, Writes p σ code v.mem js n ∧
-          ∀ (a : State) (f : Guard.FP) (e : Environment),
+          ∀ (a : State) (f : Guard.FP) (e : Environment) (c : Span.Calls) (g : Guard.FP),
             (∀ i : W, i.toNat < 960 → a.mem (load32 v.mem current+i) = n (load32 v.mem current+i)) →
-            ScreenInputs p σ code lib f e a (load32 v.mem current) (Work.capture s.mem) →
-            ∃ x, Guard.Execution p σ code lib f a x (Work.capture s.mem) ∧ Actual p σ code e v.mem s.mem a x := by
+            ScreenInputs p σ code lib f e c g a (load32 v.mem current) (Work.capture s.mem) →
+            ∃ x, Guard.Execution p σ code lib f a x (Work.capture s.mem) ∧ Actual p σ code e c g v.mem s.mem a x := by
   obtain ⟨t,v,pub,stop,take,done,held,later⟩ :=
     Work.at_post σ reader region ok w control index r pc global
   refine ⟨t,v,pub,stop,take,done,held,history.rows.1,?_⟩
   intro js inputs
   obtain ⟨n,writes,stable⟩ := later js inputs
   refine ⟨n,writes,?_⟩
-  intro a f env unchanged cfg
+  intro a f env c g unchanged cfg
   exact screen_image arith history flag held (fun i hi => (unchanged i hi).trans (stable a i hi)) cfg
 
 end GlideRV.Bridge.Glue.Flow

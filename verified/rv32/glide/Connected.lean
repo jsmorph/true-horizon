@@ -10,7 +10,7 @@ variable {p : Platform} {σ : Nat → W} {code : Code} {s a u z w : State}
 
 -- Recover the precise interval needed by the observation proof. In
 -- particular no vote equality or second snapshot is a caller premise.
-theorem Transit.interval (h : Transit p σ code e m r s off a ys os u z w)
+theorem Transit.interval {via : State → State → Prop} (h : Transit p σ code e m r s off a ys os u z w via)
     {d : State} (mem : d.mem = w.mem) (base : regs d 10 = regs w 21) :
     Interval p σ code u d (Choose.steps (ys.map Fill.Cell.key).length) := by
   refine ⟨base.trans h.base,?_⟩
@@ -27,7 +27,7 @@ theorem Transit.interval (h : Transit p σ code e m r s off a ys os u z w)
       h.same _ (by rcases hi with rfl|rfl|rfl <;> decide),
       h.same _ (by rcases hi with rfl|rfl|rfl <;> decide)]
 
-theorem Transit.saved (h : Transit p σ code e m r s off a ys os u z w)
+theorem Transit.saved {via : State → State → Prop} (h : Transit p σ code e m r s off a ys os u z w via)
     (selected : Choose.Installed code) (memory : SourceMemory p σ code s (load32 m current)) :
     let i := (Choose.context p σ code u).input
     let addr := regs s 27+1244
@@ -64,7 +64,7 @@ theorem Transit.saved (h : Transit p σ code e m r s off a ys os u z w)
 
 def InRange (v : W) := 1800000125 ≤ v.toNat ∧ v.toNat ≤ 2400000000
 
-theorem Transit.reject (h : Transit p σ code e m r s off a ys os u z w)
+theorem Transit.reject {via : State → State → Prop} (h : Transit p σ code e m r s off a ys os u z w via)
     (held : Held m b r) (place : Place r off)
     (args : WatchArgs.Loaded code) (program : WatchCode code)
     (watch : WatchMemory p σ code w (load32 m current) (load32 r (UInt32.ofNat off+24)))
@@ -74,7 +74,7 @@ theorem Transit.reject (h : Transit p σ code e m r s off a ys os u z w)
   exact (held_target (σ:=σ) held h.source args h.pc program off place h.field watch.source).2
     (fun ok => bad ⟨ok.1,ok.2.1⟩)
 
-theorem Transit.judged (h : Transit p σ code e m r s off a ys os u z w)
+theorem Transit.judged {via : State → State → Prop} (h : Transit p σ code e m r s off a ys os u z w via)
     (held : Held m b r) (place : Place r off)
     (args : WatchArgs.Loaded code) (program : WatchCode code)
     (watch : WatchMemory p σ code w (load32 m current) (load32 r (UInt32.ofNat off+24)))
@@ -87,7 +87,7 @@ theorem Transit.judged (h : Transit p σ code e m r s off a ys os u z w)
     ∃ (obs : Observation p σ code) (i t : State),
       obs.current = trip ∧ obs.keys = ys.map Fill.Cell.key ∧ obs.ballot = u ∧
       Path p σ code s obs.ballot ∧ run p σ code (Choose.steps obs.keys.length) obs.ballot = some z ∧
-      Between p σ code e z w ∧ Path p σ code w t ∧ Judged obs i t := by
+      via z w ∧ Path p σ code w t ∧ Judged obs i t := by
   obtain ⟨d,n,mem,base,entry,delivered,path,_⟩ := (held_target (σ:=σ) held h.source args h.pc
     program off place h.field watch.source).1 ⟨ok.1,ok.2,h.time.2.2⟩
   have origin : Fill.Origins (Fill.context p σ code (entered (gate false).post a)) (fields r) := by

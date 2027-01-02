@@ -10,6 +10,8 @@ controllers. It derives the internal calls and results from linked code.
 For a [fully sampled sweep](CONTINUITY.md), the proof derives every listed
 score from a flight and terrain execution through publication and use.
 Selected C++ paths use projections of the compiled instructions.
+The [verification ledger](ASSURANCE.md) identifies the remaining
+executable and system requirements for each stage.
 External writes, supplied data and scheduling are explicit conditions. The experimental build has no demonstrated operational approval.
 
 | Stage | Proved from executable instructions | External condition or evidence |
@@ -21,7 +23,7 @@ External writes, supplied data and scheduling are explicit conditions. The exper
 | Publication | [Post and take](PUBLICATION.md) cover both producer stores, empty polls, intervening posts, acquisition of the latest pending 960-byte result and retention through later posts. | Single producer and consumer, completed worker payload, platform visibility, memory layout and isolation. |
 | Packet and admission | [Assembly](ASSEMBLY.md) derives count, accepted rows, original scores, indices and keys from bytes and checks both paths to the chooser. [The target branch](TargetGate.lean) clears invalid inputs or reaches notification. | Correct held pointers, input state, metadata, field designation and the source of binary32 seconds. |
 | Destination | [Coordinates](COORDINATES.md) derives the destination or listed search from the presence byte and both binary64 pairs, including exact tie handling and the final branch. | ROM arithmetic, return and memory contracts, location identity and a sampled destination for a nonzero flag. |
-| Compiled caller | [Search and display](SCREEN.md) check the first match, field loads, alternate history reload and both chooser writebacks. [Continuity](CONTINUITY.md) covers intervening writes, the seconds clamp and linked quantizer. | Normal completion, separated memory, shadow and clock call footprints, floating semantics and the entry conditions of each segment. |
+| Compiled caller | [Search and display](SCREEN.md) check the first match, field loads, alternate history reload and both chooser writebacks. [Comparison](COMPARISON.md) executes the intervening caller and preserves the live state. [Watch time](SECONDS.md) covers the seconds clamp and linked quantizer. | Normal completion, separated memory, shadow and clock call footprints, floating semantics and the entry conditions of each segment. |
 | Selection and alert | [Judged observations](OBSERVATION.md) link the selected row to its own flight and samples, the shared watch words and dispatch. [Repeated decisions](Series.lean) preserve history and rule out a repeat Better branch for a recorded key. | Route provenance, clock validity and storage between updates. The alternate trace derives the three shared words. The claim ends before peripheral effects. |
 
 **Review guide.** The [component statements](CHAIN.md) give the scan,
@@ -44,7 +46,7 @@ link needs a fresh check.
 | Evidence | Checked result |
 | --- | --- |
 | Linked code | 29 native routines, the flight, grid, ray, field, rank and chooser controllers and the alert controller through dispatcher branch selection. The four additional native entries cover publication, take, table assembly and watched input. All 89 identified direct calls are checked in both images. |
-| Proof dependencies | [367 theorems and one definition](Audit.lean), the individual file proofs and the dispatcher use only the allowed Lean foundations. |
+| Proof dependencies | [398 theorems and one definition](Audit.lean), the individual file proofs and the dispatcher use only the allowed Lean foundations. |
 | Synthetic replay | 15,369 isolated calls, 225 selection packets, 361 terrain packets, 125 complete flight packets, 338 additional packet and publication calls, 247 connected controller frames and 103 separate dispatcher frames. [The host harness](Compare.cpp) exercises the staged headers. |
 | Desktop regression | The repository desktop suite covers the baseline firmware. The staged P4 tests above supply separate evidence for the experimental path. |
 
@@ -52,7 +54,7 @@ The replay includes 16 [joined updates](OBSERVATION.md) spanning clock wrap,
 a skipped row and a dwell deadline. All 34 deliberate transfer or output
 changes failed their designated checks. The recorded evidence includes
 hashes of the composition proofs, checker scripts, generated call windows
-and both replay inputs. The composition audit groups the 368 declarations
+and both replay inputs. The composition audit groups the 399 declarations
 by kind and actual axiom dependencies. Evidence generation fails if a
 caller or trace claim is missing from that audit.
 The [additional mutation tests](faults.py) change both images at 45
@@ -60,7 +62,7 @@ worker, publication, packet and handoff instructions. [Four score mutations](sco
 must separately fail the projected control proof. [Shared-memory tests](RelayReplay.lean)
 cover 120 publication schedules, six empty polls, 26 worker copies and
 seven score projections. [Return tests](ReturnReplay.lean) cover 182 projected
-returns and 182 broken links. [Paired changes](continuity_faults.py) at 62 further
+returns and 182 broken links. [Paired changes](continuity_faults.py) at 85 further
 sites must fail the corresponding proof. [UI tests](PanelReplay.lean)
 cover 44 branch schedules and 64 connected decisions. [Sweep tests](SweepReplay.lean)
 carry 32 sampled updates from flight to dispatch on one memory image.
@@ -220,8 +222,8 @@ run the following commands from the repository root.
 
 | Check | Scope | Result for the recorded build |
 | --- | --- | --- |
-| [Lean kernel](glide-recheck-lean.json) | All 367 theorems and one definition in the composition audit, with their dependencies | The separate `leanchecker-paranoid` process accepted the export. It uses the Lean kernel. A fresh replay of the audit module and its imports also passed. |
-| [Nanoda 0.4.17](glide-recheck-nanoda.json) | 25 proofs covering search, entry branches, display, malformed count, coordinate arithmetic, selection, history reload and writeback, with their dependencies | The independent checker accepted 4,828 declarations. The list of 25 roots is fixed in [recheck.py](recheck.py). |
+| [Lean kernel](glide-recheck-lean.json) | All 398 theorems and one definition in the composition audit, with their dependencies | The separate `leanchecker-paranoid` process accepted the export. It uses the Lean kernel. A fresh replay of the audit module and its imports also passed. |
+| [Nanoda 0.4.17](glide-recheck-nanoda.json) | 34 proofs covering search, entry branches, display, malformed count, coordinate arithmetic, selection, history reload, writeback, seconds setup and the quantizer return, and comparison-stage register, store and branch obligations, with their dependencies | The independent checker accepted 5,776 declarations. The list of 34 roots is fixed in [recheck.py](recheck.py). |
 | Nanoda on the full audit | The same roots as the Lean check | Incomplete. The process was killed in this environment. There is no independent type-checking claim for the complete update. To try the full export use the explicit `nanoda-all` argument. |
 
 Both modes verify the recorded image, proof and checker digests against
@@ -233,7 +235,7 @@ the build, then check the exported names and kinds. Only `propext`,
 The two recorded replay reports name the same evidence digest.
 The Nanoda run also replaces the proof of `Listed.overrun` with its
 type in a scratch copy and requires the specific definitional equality
-failure recorded in the report. Larger Nanoda trials were killed, including runs on
+failure recorded in the report. Trials including the full comparison preservation theorem or Clamp.preserved exceeded the available memory. Larger trials were killed, including runs on
 the full audit. Lean4Lean could not read the module header in this
 installation and supplies no evidence.
 

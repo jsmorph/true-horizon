@@ -20,7 +20,9 @@ FOCUS = ["GlideRV.Bridge.Glue.Flow."+name for name in (
     "Geo.midpoint", "Geo.decimal_edge", "Geo.comparison", "Geo.linked",
     "Geo.model_correct", "Geo.route", "Geo.Checkpoint.selection",
     "Listed.find", "Listed.select", "Listed.overrun", "Listed.Walk.executed",
-    "Guard.threshold", "Guard.display", "Guard.delivered", "Resume.executed", "Commit.refinement")]
+    "Guard.threshold", "Guard.display", "Guard.delivered", "Resume.executed", "Commit.refinement",
+    "Clamp.linked", "Clamp.exact_clamp", "Clamp.setup", "Clamp.complete",
+    "Span.registers", "Span.tracked", "Span.quiet", "Span.fixed", "Span.reaches")]
 
 
 def digest(path):

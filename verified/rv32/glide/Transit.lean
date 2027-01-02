@@ -43,12 +43,13 @@ theorem raw_seconds (held : Held m b r) (same : Kept m z) (place : Place r off)
 -- through the writeback, shadow comparison and quantizer.
 structure Transit (p : Platform) (σ : Nat → W) (code : Code) (e : Environment)
     (m r : Bytes) (s : State) (off : Nat) (a : State) (ys : List Fill.Cell)
-    (os : List (Option Offer)) (u z w : State) : Prop where
+    (os : List (Option Offer)) (u z w : State)
+    (via : State → State → Prop := Between p σ code e) : Prop where
   built : Prepared p σ code s a false (load32 m current)
   vote : Ballot p σ code (gate false) a (fields r) ys os u
   chooser : run p σ code (Choose.steps (ys.map Fill.Cell.key).length) u = some z
   toVote : Path p σ code s u
-  body : Between p σ code e z w
+  body : via z w
   pc : w.pc = forward.watch.pc-6
   field : regs w 20 = load32 m current+UInt32.ofNat off
   source : Kept m w
@@ -65,14 +66,20 @@ structure SourceMemory (p : Platform) (σ : Nat → W) (code : Code) (s : State)
     regs u 10 = regs a 10 → regs u 11 = regs a 10+248 → regs u 2 = regs a 2 →
       Pool ptr (Choose.context p σ code u)
 
-theorem transit_image (held : Held m b r) (stable : Kept m s)
+theorem transit_via {via : State → State → Prop} (held : Held m b r) (stable : Kept m s)
     (inputs : Inputs p code s false (load32 m current))
     (win : Loaded (gate false) code) (inc : Fill.Installed code) (rank : Rank.Installed code)
     (selected : Choose.Installed code) (memory : SourceMemory p σ code s (load32 m current))
     (place : Place r off) (ptr : regs s 20 = load32 m current+UInt32.ofNat off)
-    (quantizer : QuantCode code)
-    (ui : IsolatedUI e (regs s 27) (regs s 2) (load32 m current)) :
-    ∃ a ys os u z w, Transit p σ code e m r s off a ys os u z w := by
+    (ui : IsolatedUI e (regs s 27) (regs s 2) (load32 m current))
+    (tail : ∀ u z len, Path p σ code s u → run p σ code len u = some z →
+      z.pc = (gate false).vote.pc+4 → regs z 27 = regs s 27 →
+      regs z 20 = load32 m current+UInt32.ofNat off →
+      IsolatedUI e (regs z 27) (regs z 2) (load32 m current) →
+      ∀ n, applySave false z = some (start,n) →
+      (∀ x, ¬x-(regs z 27+1244) < 8 → n x = z.mem x) →
+      ∃ w, Handoff p σ code e z w (load32 m current) n via) :
+    ∃ a ys os u z w, Transit p σ code e m r s off a ys os u z w via := by
   obtain ⟨a,ys,os,u,built,ballot,q,z,first,ret,_⟩ :=
     held_ballot held stable false inputs win inc rank memory.build selected memory.choose
   have reg : regs z 27 = regs s 27 :=
@@ -92,10 +99,8 @@ theorem transit_image (held : Held m b r) (stable : Kept m s)
     remember_image false q ret buffer (ret.pc.trans ballot.ret)
   rw [buffer,UInt32.add_assoc] at untouched
   have isolated : IsolatedUI e (regs z 27) (regs z 2) (load32 m current) := by rw [reg,sp];exact ui
-  have fits : (UInt32.ofNat off).toNat ≤ 920 := by
-    have := place.bound
-    rw [UInt32.toNat_ofNat'];omega
-  obtain ⟨w,h⟩ := handoff p σ quantizer e z _ _ fits target isolated n saved untouched
+  obtain ⟨w,h⟩ := tail u z _ (built.path.join ballot.path) ret.ran (ret.pc.trans ballot.ret)
+    reg target isolated n saved untouched
   refine ⟨a,ys,os,u,z,w,built,ballot,ret.ran,built.path.join ballot.path,h.trace,h.ready,
     h.watched.trans target,fun k hk => (h.result k hk).trans (keep k hk),h.panel.trans reg,?_,?_,?_,
     n,saved,?_⟩
@@ -103,4 +108,19 @@ theorem transit_image (held : Held m b r) (stable : Kept m s)
   · rw [h.watch];exact h.retained
   · rw [←raw_seconds held keep place target];exact h.seconds
   · rw [←reg];exact h.record
+
+theorem transit_image (held : Held m b r) (stable : Kept m s)
+    (inputs : Inputs p code s false (load32 m current))
+    (win : Loaded (gate false) code) (inc : Fill.Installed code) (rank : Rank.Installed code)
+    (selected : Choose.Installed code) (memory : SourceMemory p σ code s (load32 m current))
+    (place : Place r off) (ptr : regs s 20 = load32 m current+UInt32.ofNat off)
+    (quantizer : QuantCode code)
+    (ui : IsolatedUI e (regs s 27) (regs s 2) (load32 m current)) :
+    ∃ a ys os u z w, Transit p σ code e m r s off a ys os u z w := by
+  apply transit_via held stable inputs win inc rank selected memory place ptr ui
+  intro u z len _ _ _ _ target isolated n saved untouched
+  have fits : (UInt32.ofNat off).toNat ≤ 920 := by
+    have := place.bound
+    rw [UInt32.toNat_ofNat'];omega
+  exact handoff p σ quantizer e z _ _ fits target isolated n saved untouched
 end GlideRV.Bridge.Glue.Flow

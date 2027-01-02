@@ -81,10 +81,12 @@ if [[ $backend == glide ]]; then
   for name in Double GeoMachine GeoRound GeoModel GeoImage GeoOps GeoLoad GeoSub GeoSpill GeoAxis GeoBranch GeoRoute GeoSelect GeoUpdate GeoReplay; do
     check "rv32/glide/$name"
   done
-  for name in ListedMachine ListedStart ListedRows ListedFind ListedSelect ListedRun GuardMachine GuardImage GuardTest GuardLoad GuardAccept GuardBind GuardResult Resume CommitMachine CommitOps CommitTimer CommitResult CommitLink Actual ScreenUpdate ListedReplay GuardReplay CommitReplay SweepReplay; do
+  for name in ListedMachine ListedStart ListedRows ListedFind ListedSelect ListedRun GuardMachine GuardImage GuardTest GuardLoad GuardAccept GuardBind GuardResult Resume CommitMachine CommitOps CommitTimer CommitResult CommitLink ClampFloat ClampMachine ClampArgs ClampLink ClampBridge SpanDecode SpanCPU SpanCheck SpanRegs SpanSafe SpanRun SpanCase SpanAttach SpanRetain Actual ScreenUpdate ListedReplay GuardReplay CommitReplay ClampReplay SpanReplay SweepReplay; do
     check "rv32/glide/$name"
   done
-  check rv32/glide/Audit
+  rm -f "$out/glide-axioms.tsv"
+  GLIDE_AUDIT_REPORT="$out/glide-axioms.tsv" check rv32/glide/Audit
+  test -s "$out/glide-axioms.tsv"
   python3 -B rv32/glide/reject.py
   python3 -B rv32/glide/faults.py
   python3 -B rv32/glide/score_faults.py

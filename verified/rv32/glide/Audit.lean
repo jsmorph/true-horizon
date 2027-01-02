@@ -1,3 +1,4 @@
+import rv32.glide.SpanCase
 import rv32.glide.ScreenUpdate
 import rv32.glide.GeoModel
 import rv32.glide.GeoUpdate
@@ -69,6 +70,12 @@ run_cmd do
     ``Bridge.Glue.Flow.row_separation,``Bridge.Glue.Flow.IsolatedRow.stores,
     ``Bridge.Glue.Flow.origin_image,``Bridge.Glue.Flow.issue,``Bridge.Glue.Flow.Issued.result,
     ``Bridge.Glue.Flow.History.copies,``Bridge.Glue.Flow.Source.origin,``Bridge.Glue.Flow.History.sources,
+    ``Bridge.Glue.Flow.Clamp.unordered,``Bridge.Glue.Flow.Clamp.floor_zero,
+    ``Bridge.Glue.Flow.Clamp.below_limit,``Bridge.Glue.Flow.Clamp.exact_clamp,
+    ``Bridge.Glue.Flow.Clamp.linked,``Bridge.Glue.Flow.Clamp.Steps.join,
+    ``Bridge.Glue.Flow.Clamp.step,``Bridge.Glue.Flow.Clamp.fp_result,
+    ``Bridge.Glue.Flow.Clamp.setup,``Bridge.Glue.Flow.Clamp.complete,
+    ``Bridge.Glue.Flow.Clamp.preserved,``Bridge.Glue.Flow.Clamp.bridge,
     ``Bridge.Glue.Flow.Commit.linked,``Bridge.Glue.Flow.Commit.Steps.join,
     ``Bridge.Glue.Flow.Commit.step,``Bridge.Glue.Flow.Commit.sh,
     ``Bridge.Glue.Flow.Commit.lw,``Bridge.Glue.Flow.Commit.Fixed.join,
@@ -99,6 +106,25 @@ run_cmd do
     ``Bridge.Glue.Flow.Guard.display,``Bridge.Glue.Flow.Resume.linked,
     ``Bridge.Glue.Flow.Resume.tick,``Bridge.Glue.Flow.Resume.sw,
     ``Bridge.Glue.Flow.Resume.lhu,``Bridge.Glue.Flow.Resume.executed,
+    ``Bridge.Glue.Flow.transit_via,
+    ``Bridge.Glue.Flow.Span.linked,
+    ``Bridge.Glue.Flow.Span.write,
+    ``Bridge.Glue.Flow.Span.registers,
+    ``Bridge.Glue.Flow.Span.calculated,
+    ``Bridge.Glue.Flow.Span.tracked,
+    ``Bridge.Glue.Flow.Span.quiet,
+    ``Bridge.Glue.Flow.Span.Fixed.join,
+    ``Bridge.Glue.Flow.Span.fixed,
+    ``Bridge.Glue.Flow.Span.transfer,
+    ``Bridge.Glue.Flow.Span.reaches,
+    ``Bridge.Glue.Flow.Span.append,
+    ``Bridge.Glue.Flow.Span.finish,
+    ``Bridge.Glue.Flow.Span.complete,
+    ``Bridge.Glue.Flow.Span.inconsistent,
+    ``Bridge.Glue.Flow.Span.saved,
+    ``Bridge.Glue.Flow.Span.constant,
+    ``Bridge.Glue.Flow.Span.attached,
+    ``Bridge.Glue.Flow.Span.retained,
     ``Bridge.Glue.Flow.screen_image,``Bridge.Glue.Flow.screen_update,
     ``Bridge.Glue.Flow.Geo.positive_image,``Bridge.Glue.Flow.Geo.units_lt,
     ``Bridge.Glue.Flow.Geo.threshold,``Bridge.Glue.Flow.Geo.midpoint,
@@ -181,13 +207,18 @@ run_cmd do
       unless #[``propext,``Classical.choice,``Quot.sound].contains ax do
         throwError "Unexpected axiom {ax} in {thm}"
     report := report ++ thm.toString ++ "\t" ++ kind ++ "\t" ++ String.intercalate "," (deps.toList.map Name.toString) ++ "\n"
-  IO.FS.writeFile "build/rv32/glide-axioms.tsv" report
+  if let some path ← IO.getEnv "GLIDE_AUDIT_REPORT" then
+    IO.FS.writeFile path report
   logInfo m!"Checked dependencies of {names.length} glide declarations"
 
 #print axioms Bridge.Glue.Flow.Listed.find
 #print axioms Bridge.Glue.Flow.Listed.overrun
 #print axioms Bridge.Glue.Flow.Guard.display
 #print axioms Bridge.Glue.Flow.Resume.executed
+#print axioms Bridge.Glue.Flow.Clamp.exact_clamp
+#print axioms Bridge.Glue.Flow.Clamp.setup
+#print axioms Bridge.Glue.Flow.Clamp.complete
+#print axioms Bridge.Glue.Flow.Clamp.bridge
 #print axioms Bridge.Glue.Flow.Commit.refinement
 #print axioms Bridge.Glue.Flow.Commit.handoff
 #print axioms Bridge.Glue.Flow.screen_image
@@ -252,4 +283,8 @@ run_cmd do
 #print axioms Bridge.through_image
 #print axioms panel_image
 #print axioms unopposed_image
+#print axioms Bridge.Glue.Flow.Span.inconsistent
+#print axioms Bridge.Glue.Flow.Span.complete
+#print axioms Bridge.Glue.Flow.Span.attached
+#print axioms Bridge.Glue.Flow.Span.retained
 end GlideRV

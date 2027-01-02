@@ -15,7 +15,8 @@ number of modeled later posts. It preserves the identity of the held
 960-byte slot. [Actual](Actual.lean) carries the result on to the
 [conditional dispatch claim](CONTINUITY.md). The theorem distinguishes
 a display rejection, a watched-score rejection and a judged outcome.
-A judged outcome can suppress notification.
+A judged outcome can suppress notification. [Watch time](SECONDS.md)
+uses the binary32 seconds at byte 28 of this same field.
 
 ## What each proof checks
 
@@ -25,7 +26,7 @@ A judged outcome can suppress notification.
 | G23 · First listed match | [Find](ListedFind.lean) executes the [19 linked instructions](ListedMachine.lean) at 0x4010432e with full pointers. Count zero or ID 65535 yields no row. Otherwise the first matching index i gives x20 = x18 + 416 + 40i. | Count at most 12, derived from the sampled worker history. |
 | G33 · Display decision | [Test](GuardTest.lean) compares field offset 12 with the linked binary32 −90,000 ft. Only strictly greater values pass. Both zero signs and positive infinity pass. Negative infinity and all NaNs fail. The model sets the sticky invalid bit on NaN. [Clear](GuardImage.lean) writes zero to panel byte 898 on either failure path. | FLW and FLT.S use the [explicit floating-register model](GuardMachine.lean). Normal completion, with no traps. |
 | G34 · Field and timer handoff | [Delivery](GuardBind.lean) proves each of the ten registers loaded after setting byte 898 equals its original row word. [Resume](Resume.lean) executes the seven instructions at 0x4010412c and proves full state equality with the alternate reload contract. The three stores precede the corresponding overwrites of x14, x13 and x12. | Flag and copy stores must miss the acquired slot. The selection inputs, objects, stack and constant must satisfy the [address conditions](Actual.lean). |
-| G25 · Retain the election | [Refinement](CommitResult.lean) proves both linked writebacks from the actual winner, command, challenger and clock. [Handoff](CommitLink.lean) supplies the exact returned memory to the alternate comparison stage and tracks all eight record bytes to the watch entry. | The intervening comparison stage retains its branch, store and call contracts. |
+| G25 · Retain the election | [Refinement](CommitResult.lean) proves both linked writebacks from the actual winner, command, challenger and clock. [Handoff](CommitLink.lean) supplies the exact returned memory to the alternate comparison stage and tracks all eight record bytes to the watch entry. | [Comparison](COMPARISON.md) executes the intervening branches and stores with explicit external call contracts. |
 
 The direct destination skips the list. It uses offset 920 even if another
 row has the same identifier. Failure of the height comparison ends that
@@ -63,8 +64,8 @@ that malformed result is asserted.
   of binary32 field values and geographical identity remain external.
 - The P4 model, instruction decoders, floating semantics, ROM contracts,
   program loader and extraction from the two files remain trust boundaries.
-  The [comparison corridor](Corridor.lean) still permits either branch
-  successor, supplied store values and explicit external call effects.
+  The [comparison proof](COMPARISON.md) executes the branches and stores.
+  Only the external calls have supplied effects.
   The combined theorem makes no continuous whole-firmware execution claim.
   Real-time deadlines, physical testing and operational approval are outside scope.
 

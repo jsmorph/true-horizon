@@ -1,16 +1,16 @@
 {
   "format": "3.1.0",
   "roots": {
-    "theorem": 25
+    "theorem": 34
   },
-  "sha256": "24514362931f6006fc02d5187e36f469fd3cefbeee5babb2f1014c8eb50a2076",
+  "sha256": "d48dc6ce0c85bbc151d17d99824f1d25a3ec6ef3cc8d966c3172166789bb0d7d",
   "negative_control": {
     "root": "GlideRV.Bridge.Glue.Flow.Listed.overrun",
     "replacement": "type",
-    "sha256": "cf572cd65c96879c38acd6ab71c17e2f3afa3f4fafe12fd87628d9a4632228bf",
+    "sha256": "fec889046fb225318b55696f30752a0386acdd49c76890ff99e7d456fe09e871",
     "rejection": "assertion failed: self.def_eq(u, v)"
   },
-  "evidence_sha256": "02d9e456ad54b50046fca288870202a4f2b796d1f272595d7863fce15d62117f",
+  "evidence_sha256": "23fae9f9b0c6464675add026ecfd84262ec27155a751c68dfbcc097a41ee28e3",
   "checker": "nanoda_bin",
   "permitted_axioms": [
     "Classical.choice",
@@ -43,6 +43,15 @@
     "GlideRV.Bridge.Glue.Flow.Guard.display",
     "GlideRV.Bridge.Glue.Flow.Guard.delivered",
     "GlideRV.Bridge.Glue.Flow.Resume.executed",
-    "GlideRV.Bridge.Glue.Flow.Commit.refinement"
+    "GlideRV.Bridge.Glue.Flow.Commit.refinement",
+    "GlideRV.Bridge.Glue.Flow.Clamp.linked",
+    "GlideRV.Bridge.Glue.Flow.Clamp.exact_clamp",
+    "GlideRV.Bridge.Glue.Flow.Clamp.setup",
+    "GlideRV.Bridge.Glue.Flow.Clamp.complete",
+    "GlideRV.Bridge.Glue.Flow.Span.registers",
+    "GlideRV.Bridge.Glue.Flow.Span.tracked",
+    "GlideRV.Bridge.Glue.Flow.Span.quiet",
+    "GlideRV.Bridge.Glue.Flow.Span.fixed",
+    "GlideRV.Bridge.Glue.Flow.Span.reaches"
   ]
 }

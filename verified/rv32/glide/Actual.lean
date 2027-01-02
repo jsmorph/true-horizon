@@ -1,4 +1,4 @@
-import rv32.glide.CommitLink
+import rv32.glide.SpanRetain
 open P4
 namespace GlideRV.Bridge.Glue.Flow
 set_option maxHeartbeats 3600000
@@ -9,13 +9,19 @@ variable {p : Platform} {σ : Nat → W} {code : Code} {lib : ROM} {s t u : Stat
 -- Preconditions for one UI iteration at the presence byte, with no
 -- assumptions about the branch, the field, or a projected CPU state.
 structure ScreenInputs (p : Platform) (σ : Nat → W) (code : Code) (lib : Geo.ROM)
-    (f : Guard.FP) (e : Environment) (s : State) (ptr : W) (r : Bytes) : Prop where
+    (f : Guard.FP) (e : Environment) (c : Span.Calls) (g : Guard.FP)
+    (s : State) (ptr : W) (r : Bytes) : Prop where
   pc : s.pc = absentFork.pc
   geo : Geo.Loaded code
   args : Geo.Map p s
   search : Listed.Installed code
   rows : Listed.Access p s
   display : Guard.Installed code
+  clamp : Clamp.Installed code
+  comparison : Span.Installed code
+  mapping : ∀ x a u z len, Guard.Execution p σ code lib f s x r → Reloaded false x a →
+    Path p σ code a u → run p σ code len u = some z → z.pc = (gate false).vote.pc+4 →
+    Span.Mapping p σ code e c g z
   commit : Commit.Installed false code
   record : Commit.Access p false (regs s 27)
   resume : Resume.Installed code
@@ -39,12 +45,12 @@ structure ScreenInputs (p : Platform) (σ : Nat → W) (code : Code) (lib : Geo.
   watch : WatchArgs.Loaded code
   program : WatchCode code
 
-variable {lib : Geo.ROM} {f : Guard.FP} {e : Environment} {post m : Bytes}
+variable {lib : Geo.ROM} {f g : Guard.FP} {e : Environment} {c : Span.Calls} {post m : Bytes}
     {b : Channel.Box Bytes} {dest : Bool}
 
 -- Every downstream obligation is about the live exit from Guard.run.
 def Actual (p : Platform) (σ : Nat → W) (code : Code) (e : Environment)
-    (m post : Bytes) (s x : State) : Prop :=
+    (c : Span.Calls) (g : Guard.FP) (m post : Bytes) (s x : State) : Prop :=
   let r := Work.capture post
   match Geo.selectField r s with
   | none => x.pc = 0x401039be
@@ -54,7 +60,8 @@ def Actual (p : Platform) (σ : Nat → W) (code : Code) (e : Environment)
         (u z w : State),
       Source j v post k ∧ Origin j v r k ∧ Guard.Displayed r x k ∧
       Listed.run p σ code 7 x = some a ∧ Reloaded false x a ∧
-      Transit p σ code e m r a k y ys os u z w ∧ Commit.Handoff p σ code e z w ∧ Ceiling v.seconds (regs w 11) ∧
+      Transit p σ code e m r a k y ys os u z w (Span.Passage p σ code e c g) ∧
+      Ceiling v.seconds (regs w 11) ∧
       (¬InRange score →
         (∀ q, regs q 10 = regs w 21 →
           let c := Target.context p σ code (entered forward.watch q)
@@ -66,13 +73,13 @@ def Actual (p : Platform) (σ : Nat → W) (code : Code) (e : Environment)
         ∃ (obs : Observation p σ code) (i t : State),
           obs.current = j ∧ obs.keys = ys.map Fill.Cell.key ∧ obs.ballot = u ∧
           Path p σ code a obs.ballot ∧ run p σ code (Choose.steps obs.keys.length) obs.ballot = some z ∧
-          Between p σ code e z w ∧ Path p σ code w t ∧ Judged obs i t)
+          Span.Passage p σ code e c g z w ∧ Path p σ code w t ∧ Judged obs i t)
 
 theorem screen_image (arith : Geo.Arithmetic lib) (history : Scanned p σ code post dest)
     (flag : Work.capture post 896 ≠ 0 → dest = true)
     (held : Held m b (Work.capture post)) (stable : Kept m s)
-    (cfg : ScreenInputs p σ code lib f e s (load32 m current) (Work.capture post)) :
-    ∃ x, Guard.Execution p σ code lib f s x (Work.capture post) ∧ Actual p σ code e m post s x := by
+    (cfg : ScreenInputs p σ code lib f e c g s (load32 m current) (Work.capture post)) :
+    ∃ x, Guard.Execution p σ code lib f s x (Work.capture post) ∧ Actual p σ code e c g m post s x := by
   obtain ⟨cap,source,allRows⟩ := history.rows
   obtain ⟨d,checkpoint⟩ := Geo.route σ cfg.geo arith cfg.pc cfg.args
   have same := Geo.at_reader cfg.base stable held
@@ -111,10 +118,30 @@ theorem screen_image (arith : Geo.Arithmetic lib) (history : Scanned p σ code p
     have iso : IsolatedUI e (regs q 27) (regs q 2) (load32 m current) := by
       rw [panel,read.stack,final.sp];exact cfg.isolated
     have mem := cfg.memory x q execution read
-    obtain ⟨y,ys,os,u,z,w,tr⟩ := transit_image held kept inputs cfg.calls cfg.fill cfg.rank
-      cfg.chooser mem place (by rw [read.watched,ptr,base]) cfg.quantizer iso
-    have saved := Commit.handoff tr cfg.commit (by rw [panel];exact cfg.record)
-    refine ⟨j,v,q,y,ys,os,u,z,w,src,origin,words,executed,read,tr,saved,?_,?_,?_⟩
+    have bound := place.bound
+    have fits : (UInt32.ofNat k).toNat ≤ 920 := by rw [UInt32.toNat_ofNat'];omega
+    have via : ∃ y ys os u z w, Transit p σ code e m (Work.capture post) q k y ys os u z w
+        (Span.Passage p σ code e c g) := by
+      apply transit_via held kept inputs cfg.calls cfg.fill cfg.rank cfg.chooser mem place
+        (by rw [read.watched,ptr,base]) iso
+      intro u z len path returned pc samePanel field regions n save _
+      have access : Stream.Readable p (regs z 20+28) := by
+        rw [field,←cfg.base,UInt32.add_assoc]
+        rw [show UInt32.ofNat k+28 = UInt32.ofNat (k+28) by rw [UInt32.ofNat_add];rfl]
+        apply cfg.available.fields
+        · rcases place with h|⟨i,_,h⟩ <;> omega
+        · omega
+      obtain ⟨w,passed⟩ := Span.attached pc cfg.commit (by rw [samePanel,panel];exact cfg.record)
+        cfg.comparison (cfg.mapping _ _ _ _ _ execution read path returned pc)
+        access cfg.clamp cfg.quantizer
+      have live := Span.retained passed regions _ fits field
+      obtain ⟨n',store,record⟩ := live.record
+      have eq := (Prod.mk.inj (Option.some.inj (store.symm.trans save))).2
+      subst n'
+      exact ⟨w,passed,live.ready,live.watch,live.panel,live.watched,live.seconds,
+        live.previous,record,live.result⟩
+    obtain ⟨y,ys,os,u,z,w,tr⟩ := via
+    refine ⟨j,v,q,y,ys,os,u,z,w,src,origin,words,executed,read,tr,?_,?_,?_⟩
     · rw [←origin.time];exact tr.time
     · intro invalid storage
       exact (held_target (σ:=σ) held tr.source cfg.watch tr.pc cfg.program k place tr.field storage).2

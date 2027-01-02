@@ -73,7 +73,7 @@ theorem produced (j : Trip p σ code) (f : Bool) (dest : W) (rom : Bytes)
 -- Same payload, index, time and score as the post. No input assertion
 -- equating a separate watch score with the return from the route.
 theorem Origin.watch (h : Origin j v r off)
-    (tr : Transit p σ code e m r s off a ys os u z w)
+    {via : State → State → Prop} (tr : Transit p σ code e m r s off a ys os u z w via)
     {b : Channel.Box Bytes} (held : Held m b r)
     (args : WatchArgs.Loaded code) (program : WatchCode code)
     (memory : SourceMemory p σ code s (load32 m current))
@@ -88,7 +88,7 @@ theorem Origin.watch (h : Origin j v r off)
     (InRange (load32 r (UInt32.ofNat off+24)) → ∃ (obs : Observation p σ code) (i t : State),
       obs.current = j ∧ obs.keys = ys.map Fill.Cell.key ∧ obs.ballot = u ∧
       Path p σ code s obs.ballot ∧ run p σ code (Choose.steps obs.keys.length) obs.ballot = some z ∧
-      Between p σ code e z w ∧ Path p σ code w t ∧ Judged obs i t) := by
+      via z w ∧ Path p σ code w t ∧ Judged obs i t) := by
   refine ⟨by rw [←h.time];exact tr.time,tr.reject held h.place args program watch,?_⟩
   intro ok
   exact tr.judged held h.place args program watch ok selected memory j

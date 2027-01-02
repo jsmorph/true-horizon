@@ -36,8 +36,8 @@ proof from a complete ESP32-P4 implementation to these models.
 | G23 | For a result count of 0–12, find the first matching listed ID. Skip the absent ID 65,535. Distinguish a lookup miss from a destination at offset 920. | [search_image](Display.lean) runs the decoded integer loop from 0x4010432e to 0x401040ea or 0x401043d8, with addresses relative to the held result. [first_match and located](Lookup.lean) specify the first match and prove the offset is legal. [enter_image](Ingress.lean) checks the valid entries listed below. |
 | G24 | Read incumbent, challenger and start time from offsets 340, 342, 344 for primary selection and 1244, 1246, 1248 for alternate selection. The alternate exclusion comes from offset 896. | [reload_image](Reload.lean) executes the linked loads and intervening stores in order. [initial_image](Cycle.lean) derives the two matched slots, prior time, current clock and exclusion at the table builder and chooser. |
 | G25 | Store the selected ID. Command 0 clears the rival to 65,535. Every other command stores the top ID. Only command 2 replaces the start time with the clock word. | [remember_image](Remember.lean) covers both split writebacks and both halfword truncations. [primary_image and Transit.cycle](Cycle.lean) derive the primary values at the end of writeback and the alternate values at watch setup, including preservation of the original timestamp for every non-reset command. |
-| G26 | Keep the held result, updated chooser record and all watch words intact across comparisons and display writes. | [graph_image](Corridor.lean) checks 17 basic blocks from 0x40104192 up to 0x401042ae. [corridor_image](Barrier.lean) proves preservation by induction for every allowed write value, callee effect and branch choice. The 44 paths include combinations that may be infeasible. |
-| G27 | Read binary32 seconds at field offset 28. Apply the linked minimum with 240 and maximum with positive zero, then round upward to integer seconds. | [seconds_code and time_rule](Seconds.lean) bind the instruction sequence and the constant at 0x401e1120. [arrival_image](Arrival.lean) runs the call and linked quantizer. The answer is at most 240 and satisfies the exact ceiling inequalities for the clamped value. Under the modeled floating semantics either NaN sign yields 240, negative infinity yields 0 and positive infinity yields 240. |
+| G26 | Keep the held result, updated chooser record and all watch words intact across comparisons and display writes. | [Span.complete, Span.retained](COMPARISON.md) execute the 153 linked instructions from writeback to time setup and prove that the five live registers and all protected bytes survive. The shadow and clock bodies remain external. The 44 distinct paths are exercised by replay. |
+| G27 | Read binary32 seconds at field offset 28. Apply the linked minimum with 240 and maximum with positive zero, then round upward to integer seconds. | [Clamp.complete](SECONDS.md) executes both loads, the floating instructions, bit moves, call and linked quantizer. The answer is at most 240 and satisfies the exact ceiling inequalities for the clamped value. Under the modeled floating semantics either NaN sign yields 240, negative infinity yields 0 and positive infinity yields 240. |
 | G28 | Use the same return state and held bytes through the watch branch. | [transit_image](Transit.lean) constructs the chooser and watch states. [Transit.reject and Transit.judged](Connected.lean) use those states. [produced and Origin.watch](Linkage.lean) connect a sampled worker score and the actual stored seconds word to the watched record, conditional on the sweep and publication contracts. |
 | G29 | Each later sampled calculation must preserve the count and every completed row up to its next copy. | [guard_image and Guarded.preserve](Issued.lean) start at the flight entry and derive the copy count from the earlier count. They use the execution write sets and the address and external write conditions below. |
 | G30 | Derive the final count bound and a calculation for every listed row, including excluded rows. | [History.sources](History.lean) follows each copy to the published offset. [Scanned.rows](Sampled.lean) derives the bound of twelve, the sources and the evidence required for all admitted scores. |
@@ -118,7 +118,7 @@ such a score.
   touch panel bytes 392–426 and 1252–1295, stack bytes 16–19 and the 44
   statistics bytes starting at 0x4ff26ae8. The callee interiors and other
   tasks' writes are outside this proof.
-- The source of floating seconds, status flags, exceptional execution,
+- The source of floating seconds, unmodeled status flags, exceptional execution,
   real-time behavior, audio, rendering and service authorization are
   outside the claim. [Worker](WORKER.md) and [publication](PUBLICATION.md)
   state the separate upstream obligations.
@@ -137,17 +137,18 @@ the sensitivity of the test comparator. The replay supplies synthetic
 floating values and host inputs. It does not execute a complete firmware loop.
 
 The [full-register cases](SCREEN.md#reproduction) cover search, display,
-reload and both writebacks. The separate [UI replay](PanelReplay.lean) checks 50 record cases, every one of
+reload and both writebacks. [Seconds](SECONDS.md) adds 40 setup and return
+cases and 80 denied loads. The separate [UI replay](PanelReplay.lean) checks 50 record cases, every one of
 the 44 branch schedules over 1,020 protected bytes, 16 quantizer cases,
 91 searches on legal counts, three malformed or absent cases and six
 display comparisons. The 64 connected executions cover all three entries
 with 32 dispatches and 32 rejections. Two negative cases check that
 fallthrough to the ROM sequences is outside the older entry contract.
 The [coordinate tests](GeoReplay.lean) exercise both sequences separately.
-[Paired mutations](continuity_faults.py) change both file views at 62 sites, re-read
+[Paired mutations](continuity_faults.py) change both file views at 85 sites, re-read
 them and require the named proof to reject the change. Each proof group
 also runs on an unchanged image. These tests cover selected defects.
-The [dependency audit](Audit.lean) covers 367 theorems and
+The [dependency audit](Audit.lean) covers 398 theorems and
 [one definition](Interpret.lean) that constructs a frame and its
 interpretation. [External replay](README.md#external-proof-replay)
 checks their exported dependencies separately.

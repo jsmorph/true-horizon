@@ -8,12 +8,11 @@ structure QuantCode (code : Code) : Prop where
   site : here site_1074807506 code
   function : Includes (fetch pc_quant app_quant) code
 
--- Projection of the seconds setup in seconds_code. The clock, panel
--- base and designated field survive the comparison block. Only the
--- floating point clamp is external to P4.run.
+-- Include the actual LUI scratch register as well as the four live
+-- argument registers. Clamp.setup proves this entire call state.
 def arguments (z : State) (n : Bytes) :=
   let raw := load32 n (regs z 20+28)
-  let s := (((z.setX 12 0).setX 11 1).setX 21 (regs z 27+1144)).setX 10 (clamp raw)
+  let s := ((((z.setX 15 0x401e1000).setX 12 0).setX 11 1).setX 21 (regs z 27+1144)).setX 10 (clamp raw)
   {s with pc := site_1074807506.pc, mem := n}
 
 variable {p : Platform} {σ : Nat → W} {code : Code}
@@ -57,8 +56,9 @@ structure IsolatedUI (e : Environment) (panel sp ptr : W) : Prop where
   disjoint : ∀ k : W, k.toNat < 960 → ¬ptr+k-(panel+1244) < 8
 
 structure Handoff (p : Platform) (σ : Nat → W) (code : Code) (e : Environment)
-    (z w : State) (ptr : W) (m : Bytes) : Prop where
-  trace : Between p σ code e z w
+    (z w : State) (ptr : W) (m : Bytes)
+    (via : State → State → Prop := Between p σ code e) : Prop where
+  trace : via z w
   ready : w.pc = forward.watch.pc-6
   watch : regs w 21 = regs z 27+1144
   panel : regs w 27 = regs z 27

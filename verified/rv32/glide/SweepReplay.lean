@@ -1,4 +1,4 @@
-import rv32.glide.CommitReplay
+import rv32.glide.SpanReplay
 open P4 GlideRV GlideRV.Bridge GlideRV.Bridge.Glue GlideRV.Bridge.Glue.Flow
 open RelayReplay PanelReplay
 namespace SweepReplay
@@ -68,12 +68,12 @@ def runRow (program : Code) (m : Bytes) (c : Case) (listed : Bool) : IO Bytes :=
   return t.mem
 
 def check (program : Code) : IO Unit := do
-  let some tree := graph | throw (IO.userError "missing UI graph")
   let mut n := 0
   for high in [false,true] do
     let xs := cases high
     let mut m := store32 (store32 (store32 (store32 (fun _ => 0)
       array pool) front 1) back 0) middle 2
+    m := store32 m cap.pc (cap.word.getD 0)
     for i in [:3] do
       let some c := xs[i]? | throw (IO.userError "missing row")
       m ← runRow program m c (i < 2)
@@ -113,9 +113,10 @@ def check (program : Code) : IO Unit := do
           let z ← runTo (linked program) s [(gate false).vote.pc+4]
           let stored ← CommitReplay.execute false z
           unless stored.pc == Flow.start do throw (IO.userError "sweep continuation")
-          let env : Environment := ⟨fun _ _ => high,fun _ _ => 0,fun _ => false,fun _ _ m => m⟩
-          let y := walk env (regs stored 27) (regs stored 2) tree stored.mem
-          let t ← runTo (linked program) (arguments z y) [rejected,Bridge.address]
+          let env := SpanReplay.env (if high then 0 else 2) 1 present
+          let (v,_) ← SpanReplay.execute ⟨stored,output.fp⟩ env 28
+          let ready ← ClampReplay.execute v.cpu v.fp
+          let t ← runTo (linked program) ready.cpu [rejected,Bridge.address]
           unless t.pc == Bridge.address && load32 t.mem (panel+1148) == c.score &&
               load32 t.mem (panel+1160) == c.rounded do throw (IO.userError "sweep handoff")
           let out ← runTo (linked program) t [Board.p53,Board.p54,Board.p55,Board.p56]

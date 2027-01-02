@@ -165,6 +165,8 @@ def main : IO Unit := do
   ListedReplay.check
   GuardReplay.check
   CommitReplay.check
+  ClampReplay.check
+  SpanReplay.check
   SweepReplay.check linkedCode
   let input ← IO.getStdin
   let mut names := #[]

@@ -124,9 +124,11 @@ for name, a, end in run_path("rv32/glide/continuity.py")["RANGES"]:
     elif name.endswith(("Save", "Timer")):
         claims = ["timer_code", "remember_image", "Commit.linked", "Commit.refinement"]
     elif name == "seconds":
-        claims = ["seconds_code", "time_rule", "arrival_image", "transit_image"]
+        claims = ["seconds_code", "time_rule", "arrival_image", "transit_image", "Clamp.linked",
+                  "Clamp.exact_clamp", "Clamp.setup", "Clamp.complete", "Clamp.bridge", "Span.attached"]
     else:
-        claims = ["graph_image", "corridor_image", "transit_image"]
+        claims = ["graph_image", "corridor_image", "transit_image", "Span.linked", "Span.complete",
+                  "Span.inconsistent", "Span.attached", "Span.retained", "screen_update"]
     ranges.append(("flow_"+name, a, end-a, ["Flow."+x for x in claims]))
 ranges.extend([
     ("target_coordinates", 0x40104064, 134, ["Flow.Geo.linked", "Flow.Geo.axis", "Flow.Geo.route",
@@ -200,6 +202,9 @@ data = dict(target="core-p4-glide", lean="4.36.0",
                                  "GuardMachine", "GuardImage", "GuardTest", "GuardLoad", "GuardAccept", "GuardBind",
                                  "GuardResult", "Resume", "Actual", "ScreenUpdate", "ListedReplay", "GuardReplay",
                                  "CommitMachine", "CommitOps", "CommitTimer", "CommitResult", "CommitLink", "CommitReplay",
+                                 "ClampFloat", "ClampMachine", "ClampArgs", "ClampLink", "ClampBridge", "ClampReplay",
+                                 "SpanDecode", "SpanCPU", "SpanCheck", "SpanRegs", "SpanSafe", "SpanRun",
+                                 "SpanCase", "SpanAttach", "SpanRetain", "SpanReplay",
                                  "Issued", "History", "Sampled", "FullUpdate", "PanelReplay", "SweepReplay", "Replay")},
             calls_sha256=digest(out / "calls"), frames_sha256=digest(out / "frames"),
             staged_sha256={file: digest(app.parent / "firmware/panel" / file)

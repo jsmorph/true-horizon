@@ -8,6 +8,14 @@ from tempfile import TemporaryDirectory
 # (file, last declaration excluded, claim, address and bit to flip).
 # The two checks of each reader/writer cover both compiled instances.
 TESTS = [
+    ("SpanCheck", "end GlideRV", "linked", [
+        (0x4010419a, 9), (0x4010419c, 10), (0x401041a0, 21), (0x401041d0, 21),
+        (0x401041d8, 12), (0x401041fc, 31), (0x40104286, 27), (0x40104778, 26),
+        (0x4010481c, 12), (0x40104828, 12), (0x40104952, 12), (0x40104964, 12)]),
+    ("ClampMachine", "def put", "linked", [
+        (0x401042b2, 7), (0x401042b6, 20), (0x401042ba, 7), (0x401042be, 2),
+        (0x401042c0, 12), (0x401042c4, 2), (0x401042c6, 20), (0x401042ca, 12),
+        (0x401042ce, 7), (0x401042d2, 21), (0x401e1120, 0)]),
     ("CommitMachine", "def effect", "linked", [
         (0x4010374a, 20), (0x4010374e, 12), (0x40104524, 20), (0x40104528, 21),
         (0x40104184, 20), (0x40104188, 12), (0x40104838, 20), (0x4010483c, 2)]),
@@ -67,7 +75,9 @@ def check():
     # Re-elaborate Regions for every case, never import its cached constants.
     regions = Path("build/rv32/rv32/glide/Regions.lean").read_text()
     lookup = Path("rv32/glide/Lookup.lean").read_text()
-    local = {"CommitMachine": ("Commit", regions,
+    seconds = Path("rv32/glide/Seconds.lean").read_text()
+    local = {"ClampMachine": ("Clamp", regions+"\n"+seconds, ["seconds", "cap"]),
+             "CommitMachine": ("Commit", regions,
                               ["primarySave", "primaryTimer", "alternateSave", "alternateTimer"]),
              "ListedMachine": ("Listed", lookup, ["searchBlock"]),
              "GuardImage": ("Guard", lookup, ["judgeGate", "noTarget", "boundary"]),
@@ -79,7 +89,21 @@ def check():
         for module, end, theorem, cases in TESTS:
             src = Path(f"rv32/glide/{module}.lean").read_text()
             scope = "GlideRV.Bridge.Glue.Flow"
-            if module in local:
+            if module == "SpanCheck":
+                # Shadow only the data. Keep the compiled parser, semantics
+                # and checker, and re-read every block from the changed pair.
+                scope += ".Span.Probe"
+                slices = "\n".join(line for line in regions.splitlines()
+                                   if line.startswith("def ") and " : Slice " in line)
+                cfg = Path("rv32/glide/Corridor.lean").read_text()
+                decode = Path("rv32/glide/SpanDecode.lean").read_text()
+                claim = "\n".join([
+                    "import rv32.glide.SpanCheck", "open P4", "namespace "+scope,
+                    "set_option maxHeartbeats 9000000", "set_option maxRecDepth 16000",
+                    slices, cfg[cfg.index("def blocks :"):cfg.index("def graph :")],
+                    decode[decode.index("def raw :="):decode.index("def image :")],
+                    src[src.index("theorem linked"):src.index(end)]])
+            elif module in local:
                 # Re-read the exact declarations inside this module's namespace.
                 # Importing just the compiled slices would hide both mutations.
                 child, definitions, names = local[module]

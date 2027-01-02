@@ -1,11 +1,11 @@
 {
   "format": "3.1.0",
   "roots": {
-    "theorem": 367,
+    "theorem": 398,
     "definition": 1
   },
-  "sha256": "dc8d7211b6e627c3b3efcba50b5e4e61681e8b10bdd1c9f627b790a8ff4926ee",
-  "evidence_sha256": "02d9e456ad54b50046fca288870202a4f2b796d1f272595d7863fce15d62117f",
+  "sha256": "3082da3930c542e13020147672c85c4155e487ea0f6aafac28fb0a0cf06f5d6f",
+  "evidence_sha256": "23fae9f9b0c6464675add026ecfd84262ec27155a751c68dfbcc097a41ee28e3",
   "checker": "leanchecker-paranoid",
   "permitted_axioms": [
     "Classical.choice",

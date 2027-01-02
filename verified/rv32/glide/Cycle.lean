@@ -72,7 +72,7 @@ theorem prior_time (h : Reloaded f d s) (built : Prepared p σ code s a f ptr)
 -- The old time on the non-reset path is the original pre-call word,
 -- even if arithmetic on the clock will wrap. The incumbent and rival
 -- are the ones recorded by this exact decision at the end of Transit.
-theorem Transit.cycle (t : Transit p σ code e m r s off a ys os u z w)
+theorem Transit.cycle {via : State → State → Prop} (t : Transit p σ code e m r s off a ys os u z w via)
     (h : Reloaded false d s) (separate : TimerSpace p σ code s a u false)
     (selected : Choose.Installed code) (memory : SourceMemory p σ code s (load32 m current)) :
     let i := (Choose.context p σ code u).input
