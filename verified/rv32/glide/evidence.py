@@ -131,6 +131,18 @@ for name, a, end in run_path("rv32/glide/continuity.py")["RANGES"]:
                   "Span.inconsistent", "Span.attached", "Span.retained", "screen_update"]
     ranges.append(("flow_"+name, a, end-a, ["Flow."+x for x in claims]))
 ranges.extend([
+    ("flight_packet_tail", 0x4001e5be, 38, ["Flow.PacketTail.linked", "Flow.PacketTail.complete",
+        "Flow.PacketTail.packet_word", "Flow.PacketTail.packet_to_copy"]),
+    ("flight_packet_head", 0x4001e598, 38, ["Flow.PacketHead.linked", "Flow.PacketHead.head_to_tail",
+        "Flow.PacketHead.head_to_copy"]),
+    ("field_score", 0x40104dc2, 78, ["Flow.WorkerScore.linked", "ScoreABI.subtract_bias", "Flow.WorkerScore.score_zero",
+        "Flow.WorkerScore.score_nonzero", "Flow.SpareReturn.field_to_second_path"]),
+    ("field_score_tail", 0x40104bbc, 18, ["Flow.WorkerScore.linked", "Flow.WorkerScore.score_zero",
+        "Flow.WorkerScore.score_nonzero"]),
+    ("spare_return", 0x40104bce, 28, ["Flow.SpareReturn.linked", "Flow.SpareReturn.complete",
+        "Flow.SpareReturn.field_result", "Flow.SpareReturn.return_to_path"]),
+    ("spare_back", 0x40105084, 2, ["Flow.SpareReturn.back_linked", "Flow.SpareReturn.return_to_path"]),
+    ("finite_helper", 0x4000b208, 26, ["Flow.Finite.linked", "Flow.Finite.compare", "Flow.Finite.complete"]),
     ("worker_return", 0x40105014, 40, ["Flow.WorkerReturn.linked", "Flow.WorkerReturn.complete",
                                       "Flow.WorkerReturn.time_and_return", "Flow.WorkerReturn.through_time_copy"]),
     ("path_return", 0x4001e44c, 30, ["Flow.PathReturn.linked", "Flow.PathReturn.common_return",
@@ -183,13 +195,30 @@ for address, expected in [(0x401e0ae4, 10.), (0x401e08c8, 1.),
                               theorem="GlideRV.Bridge.Glue.Flow.WorkerTime.linked"))
 fp32_cases = out / "fp32-cases"
 link["require"](len(fp32_cases.read_text().splitlines()) == 5777, "missing worker time corpus")
+score_literals = []
+for address, word, theorem in [
+    (0x401e0ae8, 0x44fa0000, "WorkerScore.linked"),
+    (0x401e0a10, 0x447a0000, "WorkerScore.linked"),
+    (0x401e0d04, 0xc7c34f80, "WorkerScore.linked"),
+    (0x401e08ac, 0x7f7fffff, "Finite.linked"),
+]:
+    literal = pack("<I", word)
+    for ext in ("bin", "elf"):
+        blob = (app / ("panel.ino."+ext)).read_bytes()
+        pos = faults["offset"](blob, ext, address, 4)
+        link["require"](blob[pos:pos+4] == literal, "changed score or finite literal")
+    score_literals.append(dict(address=hex(address), little_endian=literal.hex(),
+                               theorem="GlideRV.Bridge.Glue.Flow."+theorem))
+score_cases, finite_cases = out / "score-cases", out / "finite-cases"
+link["require"](len(score_cases.read_text().splitlines()) == 4496, "missing score corpus")
+link["require"](len(finite_cases.read_text().splitlines()) == 4120, "missing finite corpus")
 joined, rejected = run_path("rv32/glide/transport.py")["verify"]()
 data = dict(target="core-p4-glide", lean="4.36.0",
             leanexe="390be4f5d7cdc0f9cc126acb85cd29a9eaa53c34",
             wamr="47c7c85ac21f240a878026af603e032065d183fb",
             elf_sha256=digest(app / "panel.ino.elf"), app_sha256=digest(app / "panel.ino.bin"),
             checker_sha256={path: digest(path) for path in (
-                "rv32/glide/Compare.cpp", "rv32/glide/FP32Compare.cpp", "Makefile", "rv32/glide/GeoCases.h", "rv32/glide/recheck.py",
+                "rv32/glide/Compare.cpp", "rv32/glide/FP32Compare.cpp", "rv32/glide/ScoreCompare.cpp", "rv32/glide/FiniteCompare.cpp", "Makefile", "rv32/glide/GeoCases.h", "rv32/glide/recheck.py",
                 "rv32/check.sh", "rv32/link.py", "rv32/glide/model.py", "rv32/glide/continuity.py",
                 "rv32/glide/continuity_faults.py", "rv32/glide/score_faults.py", "rv32/glide/faults.py",
                 "rv32/glide/reject.py", "rv32/glide/transport.py", "rv32/glide/evidence.py")},
@@ -207,6 +236,11 @@ data = dict(target="core-p4-glide", lean="4.36.0",
                                   wamr_flight_packets=125, native_to_copy_traces=750),
             worker_time_reference=dict(rows=5777, traces=11554, denied_mappings=492,
                                        sha256=digest(fp32_cases)),
+            score_finite_literals=score_literals,
+            score_reference=dict(rows=4496, denied_mappings=20, wamr_field_packets=149,
+                                 zero_score_packets=10, sha256=digest(score_cases)),
+            packet_reference=dict(wamr_flight_packets=125, tail_traces=750, head_traces=750),
+            finite_reference=dict(rows=4120, traces=131840, denied_mappings=64, sha256=digest(finite_cases)),
             copy_windows_sha256=digest(out / "rv32/glide/Scatter.lean"),
             owner_windows_sha256=digest(out / "rv32/glide/Pins.lean"),
             caller_windows_sha256=digest(out / "rv32/glide/Windows.lean"),
@@ -235,13 +269,24 @@ data = dict(target="core-p4-glide", lean="4.36.0",
                                  "WorkerReturnMachine", "WorkerReturnReady", "WorkerReturnProof", "WorkerTimeReturn",
                                  "WorkerTimeCopy", "WorkerReturnReplay", "PathReturnMachine", "PathReturnProof",
                                  "PathFlight", "WorkerPathCall", "FlightTimeCopy", "FlightTimeReplay",
+                                 "ScoreABI", "WorkerScoreMachine", "WorkerScoreArgs", "WorkerScoreTail", "WorkerScoreZero",
+                                 "WorkerScoreResult", "WorkerScoreEnd", "ScoreBoundary", "SpareReturnMachine", "SpareReturnReady",
+                                 "SpareReturnProof", "SpareFields", "SpareBack", "ScoreSpare", "FieldScore",
+                                 "FieldScorePath", "PacketTailMachine", "PacketTailProof", "PacketTailWords", "PacketFlight",
+                                 "PacketHeadMachine", "PacketHeadProof", "PacketHeadStable", "PacketHeadWords", "PacketHeadEnd",
+                                 "PacketHeadCopy", "FiniteMachine", "FiniteNumbers", "FiniteRun", "FiniteResult",
+                                 "ScoreSpareReplay", "FieldScoreReplay", "PacketFlightReplay", "PacketHeadReplay", "FiniteReplay",
                                  "Issued", "History", "Sampled", "FullUpdate", "PanelReplay", "SweepReplay", "Replay")},
             calls_sha256=digest(out / "calls"), frames_sha256=digest(out / "frames"),
             staged_sha256={file: digest(app.parent / "firmware/panel" / file)
                            for file in ("Glide.h", "GlideScreen.h", "Terrain.h", "Kernel.h", "Notify.h", "Sample.h", "Glide.S", "Transfer.h", "Transfer.S")},
             direct_calls=callsites, caller_windows=windows,
             traces=["GlideRV." + name for name in
-                    ("Bridge.Glue.Flow.PathReturn.flight_to_copy", "Bridge.Glue.Flow.PathReturn.flight_return",
+                    ("Bridge.Glue.Flow.PacketHead.head_to_copy", "Bridge.Glue.Flow.PacketTail.packet_to_copy",
+                     "Bridge.Glue.Flow.SpareReturn.field_to_second_path", "Bridge.Glue.Flow.SpareReturn.field_to_score",
+                     "Bridge.Glue.Flow.WorkerScore.lower_boundary", "Bridge.Glue.Flow.WorkerScore.upper_boundary",
+                     "Bridge.Glue.ScoreABI.subtract_bias", "Bridge.Glue.Flow.Finite.complete",
+                     "Bridge.Glue.Flow.PathReturn.flight_to_copy", "Bridge.Glue.Flow.PathReturn.flight_return",
                      "Bridge.Glue.Flow.WorkerReturn.through_time_copy", "Bridge.Glue.Flow.WorkerReturn.time_and_return",
                      "Bridge.Glue.Flow.PathCall.complete", "Bridge.Glue.Flow.FP32.optimal", "Bridge.Glue.Flow.FP32.ground_speed",
                      "Bridge.Glue.Flow.WorkerTime.complete", "Bridge.Glue.Flow.WorkerTime.speed_gate",

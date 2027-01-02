@@ -38,6 +38,26 @@ FLIGHT_FOCUS = ["GlideRV.Bridge.Glue.Flow.PathReturn."+name for name in (
     "accepted_return", "flight_return", "flight_to_copy")]
 
 
+# Additional independently identified proof scopes. Each is reported separately;
+# resource failures do not silently fall back to a subset of the requested roots.
+FLOW = "GlideRV.Bridge.Glue.Flow."
+ADDITIONAL = {
+    "nanoda-packet-tail": ([FLOW+x for x in ("PacketTail.linked", "PacketTail.packet_word",
+        "PacketTail.complete", "PacketTail.packet_to_copy")], FLOW+"PacketTail.packet_to_copy"),
+    "nanoda-packet-head": ([FLOW+x for x in ("PacketHead.linked", "PacketHead.head_to_tail",
+        "PacketHead.head_to_copy")], FLOW+"PacketHead.head_to_copy"),
+    "nanoda-score": (["GlideRV.Bridge.Glue.ScoreABI.subtract_bias"] + [FLOW+x for x in (
+        "WorkerScore.linked", "WorkerScore.score_zero", "WorkerScore.score_nonzero",
+        "WorkerScore.lower_boundary", "WorkerScore.upper_boundary")], FLOW+"WorkerScore.score_nonzero"),
+    "nanoda-spare-return": ([FLOW+x for x in ("SpareReturn.linked", "SpareReturn.complete",
+        "SpareReturn.zero_to_path", "SpareReturn.nonzero_to_path")], FLOW+"SpareReturn.nonzero_to_path"),
+    "nanoda-field-score": ([FLOW+x for x in ("SpareReturn.field_to_score", "SpareReturn.field_to_second_path")],
+        FLOW+"SpareReturn.field_to_second_path"),
+    "nanoda-finite": ([FLOW+x for x in ("Finite.linked", "Finite.compare", "Finite.complete")],
+        FLOW+"Finite.complete"),
+}
+
+
 def digest(path):
     return sha256(Path(path).read_bytes()).hexdigest()
 
@@ -131,7 +151,7 @@ def reject_bad_proof(path, checker, cfg, env, root):
 
 def main():
     parser = ArgumentParser(description=__doc__)
-    parser.add_argument("checker", choices=["lean", "nanoda", "nanoda-worker-time", "nanoda-worker-return", "nanoda-flight-copy", "nanoda-all"])
+    parser.add_argument("checker", choices=["lean", "nanoda", "nanoda-worker-time", "nanoda-worker-return", "nanoda-flight-copy", "nanoda-all", *ADDITIONAL])
     mode = parser.parse_args().checker
     summary = OUT / f"glide-recheck-{mode}.json"
     summary.unlink(missing_ok=True)
@@ -143,6 +163,9 @@ def main():
         inputs[str(OUT / "calls")] = record["calls_sha256"]
     if "worker_time_reference" in record:
         inputs[str(OUT / "fp32-cases")] = record["worker_time_reference"]["sha256"]
+    for corpus, key in (("score-cases", "score_reference"), ("finite-cases", "finite_reference")):
+        if key in record:
+            inputs[str(OUT / corpus)] = record[key]["sha256"]
     for ext, key in (("elf", "elf_sha256"), ("bin", "app_sha256")):
         inputs[f"build/core/glide/p4/panel.ino.{ext}"] = record[key]
     for path, expected in inputs.items():
@@ -157,6 +180,8 @@ def main():
         order = RETURN_FOCUS
     elif mode == "nanoda-flight-copy":
         order = FLIGHT_FOCUS
+    elif mode in ADDITIONAL:
+        order = ADDITIONAL[mode][0]
     env = dict(os.environ, LEAN_PATH=str(OUT.resolve()), RUST_MIN_STACK=str(512*1024*1024))
     # Deep generated terms exceed the usual process stack on Linux.
     soft, hard = resource.getrlimit(resource.RLIMIT_STACK)
@@ -178,6 +203,8 @@ def main():
                                          nat_extension=True, string_extension=True, print_success_message=True,
                                          pp_to_stdout=True, pp_declars=[])))
             run([checker, str(cfg)], env=env, check=True)
+            if mode in ADDITIONAL:
+                result["negative_control"] = reject_bad_proof(path, checker, cfg, env, ADDITIONAL[mode][1])
             if mode == "nanoda-flight-copy":
                 result["negative_control"] = reject_bad_proof(path, checker, cfg, env,
                     "GlideRV.Bridge.Glue.Flow.PathReturn.flight_to_copy")
@@ -188,7 +215,7 @@ def main():
                 bad = "GlideRV.Bridge.Glue.Flow." + ("Listed.overrun" if mode == "nanoda" else "FP32.optimal")
                 result["negative_control"] = reject_bad_proof(path, checker, cfg, env, bad)
         result.update(evidence_sha256=digest(report), checker=checker, permitted_axioms=sorted(PERMITTED),
-                      scope=mode, selected=order if mode in ("nanoda", "nanoda-worker-time", "nanoda-worker-return", "nanoda-flight-copy") else "all audited declarations")
+                      scope=mode, selected=order if mode in ("nanoda", "nanoda-worker-time", "nanoda-worker-return", "nanoda-flight-copy") or mode in ADDITIONAL else "all audited declarations")
         summary.write_text(json.dumps(result, indent=2)+"\n")
         print(summary.read_text(), end="")
 

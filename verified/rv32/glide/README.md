@@ -30,7 +30,7 @@ External writes, supplied data and scheduling are explicit conditions. The exper
 terrain, ranking, filter and timer requirements. The equations below cover
 the remaining components. The [artifact record](evidence.json) lists both
 image digests, each symbol, address, byte count, bytes, theorem and replay
-count, 38 caller windows and the individual direct calls. Calls can lie
+count, 45 caller windows and the individual direct calls. Calls can lie
 within a window. Do not add the byte counts as disjoint coverage. A new
 link needs a fresh check.
 
@@ -45,15 +45,14 @@ The separate [linked worker time theorem](WORKER_TIME.md) establishes
 the stored seconds from its raw binary32 distance and unsigned ground
 speed inputs. [The native flight-to-copy theorem](WORKER_RETURN.md)
 now derives the speed and connects the actual return and field copy.
-Earlier path packet construction and the overarching projected score
-chain remain open.
+The [flight packet producer](PACKET_HEAD.md) now connects the actual stores to the native flight computation and worker copy, conditional on two explicit libm contracts. [Terrain score and return](SCORE_EXECUTABLE.md) derive the actual score and along-range words from the native field calculation, and the next path call. The nonzero branch depends on a ROM conversion contract. The overarching projected score chain remains open.
 
 ## Recorded build
 
 | Evidence | Checked result |
 | --- | --- |
 | Linked code | 29 native routines, the flight, grid, ray, field, rank and chooser controllers and the alert controller through dispatcher branch selection. The four additional native entries cover publication, take, table assembly and watched input. All 89 identified direct calls are checked in both images. |
-| Proof dependencies | [472 theorems and one definition](Audit.lean), the individual file proofs and the dispatcher use only the allowed Lean foundations. |
+| Proof dependencies | [603 theorems and one definition](Audit.lean), the individual file proofs and the dispatcher use only the allowed Lean foundations. |
 | Synthetic replay | 15,369 isolated calls, 225 selection packets, 361 terrain packets, 125 complete flight packets, 338 additional packet and publication calls, 247 connected controller frames and 103 separate dispatcher frames. [The host harness](Compare.cpp) exercises the staged headers. |
 | Desktop regression | The repository desktop suite covers the baseline firmware. The staged P4 tests above supply separate evidence for the experimental path. |
 
@@ -61,7 +60,7 @@ The replay includes 16 [joined updates](OBSERVATION.md) spanning clock wrap,
 a skipped row and a dwell deadline. All 34 deliberate transfer or output
 changes failed their designated checks. The recorded evidence includes
 hashes of the composition proofs, checker scripts, generated call windows
-and both replay inputs. The composition audit groups the 473 declarations
+and both replay inputs. The composition audit groups the 604 declarations
 by kind and actual axiom dependencies. Evidence generation fails if a
 caller or trace claim is missing from that audit.
 The [additional mutation tests](faults.py) change both images at 45
@@ -69,7 +68,7 @@ worker, publication, packet and handoff instructions. [Four score mutations](sco
 must separately fail the projected control proof. [Shared-memory tests](RelayReplay.lean)
 cover 120 publication schedules, six empty polls, 26 worker copies and
 seven score projections. [Return tests](ReturnReplay.lean) cover 182 projected
-returns and 182 broken links. [Paired changes](continuity_faults.py) at 119 further
+returns and 182 broken links. [Paired changes](continuity_faults.py) at 159 further
 sites must fail the corresponding proof. [UI tests](PanelReplay.lean)
 cover 44 branch schedules and 64 connected decisions. [Sweep tests](SweepReplay.lean)
 carry 32 sampled updates from flight to dispatch on one memory image.
@@ -78,6 +77,14 @@ The [worker time proof and replay](WORKER_TIME.md) cover both linked branches,
 492 denied data mappings. [The linked returns and flight-to-copy tests](WORKER_RETURN.md)
 add 1,456 linked time/return/copy traces, 221 denied restore mappings,
 and 750 connected traces using all 125 WAMR flight packets.
+[Packet production](PACKET_HEAD.md) adds 750 tail and 750 head-to-copy
+traces over those packets, with poisoned packet inputs. [The score and
+return replay](SCORE_EXECUTABLE.md) covers 4,496 host reference rows,
+20 denied mappings and 149 WAMR field packets (10 zero-score cases).
+The linked finite helper replay covers 4,120 reference words and
+131,840 combinations with all five floating exception bits, including
+64 denied literal reads. These replays model rather than execute the
+unproved library/ROM routines.
 The [threaded test](TransferTests.h)
 checks complete payloads and eventual receipt of the last of 60,000 posts.
 
@@ -233,15 +240,28 @@ run the following commands from the repository root.
 (cd verified && python3 -B rv32/glide/recheck.py nanoda-worker-time)
 (cd verified && python3 -B rv32/glide/recheck.py nanoda-worker-return)
 (cd verified && python3 -B rv32/glide/recheck.py nanoda-flight-copy)
+(cd verified && python3 -B rv32/glide/recheck.py nanoda-packet-tail)
+(cd verified && python3 -B rv32/glide/recheck.py nanoda-packet-head)
+(cd verified && python3 -B rv32/glide/recheck.py nanoda-score)
+(cd verified && python3 -B rv32/glide/recheck.py nanoda-spare-return)
+(cd verified && python3 -B rv32/glide/recheck.py nanoda-field-score)
+(cd verified && python3 -B rv32/glide/recheck.py nanoda-finite)
 ```
 
 | Check | Scope | Result for the recorded build |
 | --- | --- | --- |
-| [Lean kernel](glide-recheck-lean.json) | All 472 theorems and one definition in the composition audit, with their dependencies | The separate `leanchecker-paranoid` process accepted the export. It uses the Lean kernel. A fresh replay of the audit module and its imports also passed. |
+| Lean kernel, fresh replay | All 603 theorems and one definition in the composition audit, with their dependencies | A fresh `leanchecker --fresh -v rv32.glide.Audit` replay of the audit module and its imports passed. |
+| [Lean kernel, separate export](glide-recheck-lean.json) | The same 604 roots and their dependencies | The first full `leanchecker-paranoid` process was killed while other proof work ran. The isolated retry accepted the complete export. |
 | [Nanoda 0.4.17](glide-recheck-nanoda.json) | 34 proofs covering search, entry branches, display, malformed count, coordinate arithmetic, selection, history reload, writeback, seconds setup and the quantizer return, and comparison-stage register, store and branch obligations, with their dependencies | The independent checker accepted 5,776 declarations. The list of 34 roots is fixed in [recheck.py](recheck.py). |
 | [Nanoda worker time](glide-recheck-nanoda-worker-time.json) | Six roots covering rounding optimality, finite multiplication and division, the speed gate, byte binding and the complete linked time theorem, with their dependencies | The independent checker accepted 3,685 declarations. The six additional roots are fixed in [recheck.py](recheck.py). |
 | [Nanoda worker return](glide-recheck-nanoda-worker-return.json) | Four roots covering the actual judge return and the linked time-to-copy theorem, with their dependencies | The independent checker accepted 4,661 declarations. The roots are fixed in [recheck.py](recheck.py). |
 | [Nanoda flight to worker copy](glide-recheck-nanoda-flight-copy.json) | Three roots for the accepted path return and native-flight-to-copy theorems, with their dependencies | The independent checker accepted 6,348 declarations. The roots are fixed in [recheck.py](recheck.py). |
+| [Nanoda packet tail](glide-recheck-nanoda-packet-tail.json) | Four roots covering linked tail bytes, exact packet words, complete tail and tail-to-copy | Accepted 6,599 declarations; damaged tail-to-copy proof rejected. |
+| [Nanoda packet head](glide-recheck-nanoda-packet-head.json) | Three roots covering linked head bytes, head-to-tail and head-to-copy | Accepted 6,845 declarations; damaged head-to-copy proof rejected. |
+| Nanoda score | Six explicitly selected roots for signed conversion, byte binding, both branches and threshold boundaries | Process killed before successful verification; no report or independent claim. |
+| Nanoda spare return | Four selected roots for linked epilogue and both score branches into the second path call | Process killed before successful verification; no report or independent claim. |
+| Nanoda field score | Two roots for connected field-to-score and second-path proofs | Process killed before successful verification; no report or independent claim. |
+| [Nanoda finite helper](glide-recheck-nanoda-finite.json) | Three roots: linked bytes, exact bit predicate, complete helper | Accepted 3,186 declarations; damaged complete-helper proof rejected. |
 | Nanoda on the full audit | The same roots as the Lean check | Incomplete. The process was killed in this environment. There is no independent type-checking claim for the complete update. To try the full export use the explicit `nanoda-all` argument. |
 
 All modes verify the recorded image, proof and checker digests against
@@ -250,7 +270,7 @@ the build, then check the exported names and kinds. Only `propext`,
 512 MiB stack limit for deeply nested terms. It writes a separate
 `verified/build/rv32/glide-recheck-<mode>.json` only on success.
 
-The five recorded replay reports name the same evidence digest.
+The complete Lean export and seven successful independently scoped Nanoda replay reports name the same evidence digest. The score and spare-return obligations have fresh Lean kernel checks and targeted tests, not a successful independent Nanoda check.
 The main Nanoda run also replaces the proof of `Listed.overrun` with its
 type in a scratch copy and requires the specific definitional equality
 failure recorded in the report. The worker-time run independently damages

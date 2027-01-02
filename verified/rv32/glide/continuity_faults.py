@@ -8,6 +8,21 @@ from tempfile import TemporaryDirectory
 # (file, last declaration excluded, claim, address and bit to flip).
 # The two checks of each reader/writer cover both compiled instances.
 TESTS = [
+    ("PacketTailMachine", "def execute", "linked", [
+        (0x4001e5be,20),(0x4001e5c2,12),(0x4001e5c6,2),(0x4001e5d8,2),(0x4001e5dc,2),(0x4001e5e0,21)]),
+    ("PacketHeadMachine", "def execute", "linked", [
+        (0x4001e598,20),(0x4001e59c,20),(0x4001e5a4,12),(0x4001e5a8,20),(0x4001e5b4,2),(0x4001e5ba,20)]),
+    ("WorkerScoreMachine", "def linkedWords", "linked", [
+        (0x40104dc2,2),(0x40104dc4,2),(0x40104dc6,12),(0x40104dd8,12),(0x40104ddc,20),(0x40104df0,12),
+        (0x40104e00,12),(0x40104bcc,2),(0x401e0ae8,0),(0x401e0a10,0),(0x401e0d04,0)]),
+    ("SpareReturnMachine", "def execute", "linked", [
+        (0x40104bce,2),(0x40104bd0,2),(0x40104bd2,2),(0x40104bd4,2),(0x40104bd6,20),(0x40104be4,2),
+        (0x40104be6,6),(0x40104be8,7)]),
+    ("SpareBack", "def backTick", "back_linked", [(0x40105084,2)]),
+    ("FiniteMachine", "def flags", "linked", [
+        (0x4000b208,12),(0x4000b20c,20),(0x4000b210,12),(0x4000b214,20),(0x4000b218,12),
+        (0x4000b21c,20),(0x4000b220,7),(0x401e08ac,0)]),
+
     ("WorkerReturnMachine", "def execute", "linked", [
         (0x40105014, 2), (0x40105016, 2), (0x4010501c, 10), (0x4010502c, 3),
         (0x4010502e, 2), (0x40105036, 4), (0x40105038, 6), (0x4010503a, 7)]),
@@ -68,7 +83,7 @@ def offset(image, ext, address, size):
         stride, count = unpack_from("<HH", image, 42)
         for i in range(count):
             kind, pos, base, _, n, _, flags = unpack_from("<7I", image, ph+i*stride)
-            if kind == 1 and bool(flags & 1) == (address not in (0x401e1120, 0x401e0d0c, 0x401e0270, 0x401e0274, 0x401e0ae4, 0x401e08c8, 0x401e0cd4, 0x401e0928)):
+            if kind == 1 and bool(flags & 1) == (address not in (0x401e1120, 0x401e0d0c, 0x401e0270, 0x401e0274, 0x401e0ae4, 0x401e08c8, 0x401e0cd4, 0x401e0928, 0x401e0ae8, 0x401e0a10, 0x401e0d04, 0x401e08ac)):
                 segments.append((pos, base, n))
     else:
         pos = 24
@@ -130,6 +145,11 @@ def check():
             elif module in ("WorkerReturnMachine", "PathReturnMachine", "WorkerPathCall"):
                 scope += {"WorkerReturnMachine": ".WorkerReturn", "PathReturnMachine": ".PathReturn",
                           "WorkerPathCall": ".PathCall"}[module]
+                claim = src[:src.index(end)]
+            elif module in ("PacketTailMachine", "PacketHeadMachine", "WorkerScoreMachine", "SpareReturnMachine", "SpareBack", "FiniteMachine"):
+                scope += "." + {"PacketTailMachine": "PacketTail", "PacketHeadMachine": "PacketHead",
+                                "WorkerScoreMachine": "WorkerScore", "SpareReturnMachine": "SpareReturn",
+                                "SpareBack": "SpareReturn", "FiniteMachine": "Finite"}[module]
                 claim = src[:src.index(end)]
             elif module == "WorkerTimeMachine":
                 scope += ".WorkerTime"

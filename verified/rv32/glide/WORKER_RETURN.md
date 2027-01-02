@@ -59,13 +59,16 @@ associated linked-image proof.
 
 G22c–d do not yet connect the four worker call-setup instructions of
 G22e through the entire `Ask::path` function to the native-controller
-entry. Its prologue, input filtering, atmosphere, turn, trigonometric
-calls, packet construction, rejected-path memset and their call contracts
-remain open. The common path return is proved independently even for a
+entry. [Packet construction](PACKET_HEAD.md) now covers the actual linked
+packet producer and trigonometric call handoffs, but the libm bodies,
+prologue, input filtering, atmosphere, turn and rejected-path memset remain
+open. The common path return is proved independently even for a
 rejection return, but no proof of the rejection output is inferred.
 The original `Sweep::judge` distance and field identity, the actual
-saved frames, native score conversion and the prior worker-loop
-admission also remain open. The existing overarching
+saved frames and the prior worker-loop admission also remain open.
+[The native score-to-path theorem](SCORE_EXECUTABLE.md) now proves the
+score read, ROM conversion argument, member stores and next path call.
+It does not prove the nonzero branch's ROM body. The existing overarching
 [through_copy](ThroughCopy.lean) and [screen update](ScreenUpdate.lean)
 proofs still admit projected floating store values; G22d is a stronger,
 separate executable segment, not a replacement of their premises.

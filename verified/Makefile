@@ -257,3 +257,12 @@ glide-compare: dwell-compare
 	LEAN_PATH="$(CURDIR)/build/rv32" lean -s 65536 --run rv32/glide/WorkerTimeReplay.lean <build/rv32/fp32-cases
 	LEAN_PATH="$(CURDIR)/build/rv32" lean -s 65536 --run rv32/glide/WorkerReturnReplay.lean
 	LEAN_PATH="$(CURDIR)/build/rv32" lean -s 65536 --run rv32/glide/FlightTimeReplay.lean <build/rv32/calls
+	LEAN_PATH="$(CURDIR)/build/rv32" lean -s 65536 --run rv32/glide/PacketFlightReplay.lean <build/rv32/calls
+	LEAN_PATH="$(CURDIR)/build/rv32" lean -s 65536 --run rv32/glide/PacketHeadReplay.lean <build/rv32/calls
+	$(CXX) -std=c++17 -O2 -fno-fast-math -frounding-math -ffp-contract=off rv32/glide/ScoreCompare.cpp -o build/core/score-compare
+	build/core/score-compare >build/rv32/score-cases
+	LEAN_PATH="$(CURDIR)/build/rv32" lean -s 65536 --run rv32/glide/ScoreSpareReplay.lean <build/rv32/score-cases
+	LEAN_PATH="$(CURDIR)/build/rv32" lean -s 65536 --run rv32/glide/FieldScoreReplay.lean <build/rv32/calls
+	$(CXX) -std=c++17 -O2 -fno-fast-math -frounding-math -ffp-contract=off rv32/glide/FiniteCompare.cpp -o build/core/finite-compare
+	build/core/finite-compare >build/rv32/finite-cases
+	LEAN_PATH="$(CURDIR)/build/rv32" lean -s 65536 --run rv32/glide/FiniteReplay.lean <build/rv32/finite-cases

@@ -1,0 +1,26 @@
+{
+  "format": "3.1.0",
+  "roots": {
+    "theorem": 3
+  },
+  "sha256": "b7c613d5a683e282e45ea039166e03f15b0c183a7d2cda5ea55cca14db446a37",
+  "negative_control": {
+    "root": "GlideRV.Bridge.Glue.Flow.Finite.complete",
+    "replacement": "type",
+    "sha256": "186bb4d36f24d4ca2d25d8608a29c5c3582be61f6b4422321afa5334137c2cdc",
+    "rejection": "assertion failed: self.def_eq(u, v)"
+  },
+  "evidence_sha256": "58a34b1a275b90d3806e5aec3080006d27a8b11ab98aa8628e41c143a4c20b7f",
+  "checker": "nanoda_bin",
+  "permitted_axioms": [
+    "Classical.choice",
+    "Quot.sound",
+    "propext"
+  ],
+  "scope": "nanoda-finite",
+  "selected": [
+    "GlideRV.Bridge.Glue.Flow.Finite.linked",
+    "GlideRV.Bridge.Glue.Flow.Finite.compare",
+    "GlideRV.Bridge.Glue.Flow.Finite.complete"
+  ]
+}
