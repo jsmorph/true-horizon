@@ -43,15 +43,17 @@ link needs a fresh check.
 
 The separate [linked worker time theorem](WORKER_TIME.md) establishes
 the stored seconds from its raw binary32 distance and unsigned ground
-speed inputs. The path call and the composition with the complete worker
-return and copy remain open.
+speed inputs. [The native flight-to-copy theorem](WORKER_RETURN.md)
+now derives the speed and connects the actual return and field copy.
+Earlier path packet construction and the overarching projected score
+chain remain open.
 
 ## Recorded build
 
 | Evidence | Checked result |
 | --- | --- |
 | Linked code | 29 native routines, the flight, grid, ray, field, rank and chooser controllers and the alert controller through dispatcher branch selection. The four additional native entries cover publication, take, table assembly and watched input. All 89 identified direct calls are checked in both images. |
-| Proof dependencies | [443 theorems and one definition](Audit.lean), the individual file proofs and the dispatcher use only the allowed Lean foundations. |
+| Proof dependencies | [472 theorems and one definition](Audit.lean), the individual file proofs and the dispatcher use only the allowed Lean foundations. |
 | Synthetic replay | 15,369 isolated calls, 225 selection packets, 361 terrain packets, 125 complete flight packets, 338 additional packet and publication calls, 247 connected controller frames and 103 separate dispatcher frames. [The host harness](Compare.cpp) exercises the staged headers. |
 | Desktop regression | The repository desktop suite covers the baseline firmware. The staged P4 tests above supply separate evidence for the experimental path. |
 
@@ -59,7 +61,7 @@ The replay includes 16 [joined updates](OBSERVATION.md) spanning clock wrap,
 a skipped row and a dwell deadline. All 34 deliberate transfer or output
 changes failed their designated checks. The recorded evidence includes
 hashes of the composition proofs, checker scripts, generated call windows
-and both replay inputs. The composition audit groups the 444 declarations
+and both replay inputs. The composition audit groups the 473 declarations
 by kind and actual axiom dependencies. Evidence generation fails if a
 caller or trace claim is missing from that audit.
 The [additional mutation tests](faults.py) change both images at 45
@@ -67,13 +69,15 @@ worker, publication, packet and handoff instructions. [Four score mutations](sco
 must separately fail the projected control proof. [Shared-memory tests](RelayReplay.lean)
 cover 120 publication schedules, six empty polls, 26 worker copies and
 seven score projections. [Return tests](ReturnReplay.lean) cover 182 projected
-returns and 182 broken links. [Paired changes](continuity_faults.py) at 98 further
+returns and 182 broken links. [Paired changes](continuity_faults.py) at 119 further
 sites must fail the corresponding proof. [UI tests](PanelReplay.lean)
 cover 44 branch schedules and 64 connected decisions. [Sweep tests](SweepReplay.lean)
 carry 32 sampled updates from flight to dispatch on one memory image.
 The [worker time proof and replay](WORKER_TIME.md) cover both linked branches,
 5,777 independent binary32 reference rows, 11,554 linked traces and
-492 denied data mappings.
+492 denied data mappings. [The linked returns and flight-to-copy tests](WORKER_RETURN.md)
+add 1,456 linked time/return/copy traces, 221 denied restore mappings,
+and 750 connected traces using all 125 WAMR flight packets.
 The [threaded test](TransferTests.h)
 checks complete payloads and eventual receipt of the last of 60,000 posts.
 
@@ -227,13 +231,17 @@ run the following commands from the repository root.
 (cd verified && python3 -B rv32/glide/recheck.py lean)
 (cd verified && python3 -B rv32/glide/recheck.py nanoda)
 (cd verified && python3 -B rv32/glide/recheck.py nanoda-worker-time)
+(cd verified && python3 -B rv32/glide/recheck.py nanoda-worker-return)
+(cd verified && python3 -B rv32/glide/recheck.py nanoda-flight-copy)
 ```
 
 | Check | Scope | Result for the recorded build |
 | --- | --- | --- |
-| [Lean kernel](glide-recheck-lean.json) | All 443 theorems and one definition in the composition audit, with their dependencies | The separate `leanchecker-paranoid` process accepted the export. It uses the Lean kernel. A fresh replay of the audit module and its imports also passed. |
+| [Lean kernel](glide-recheck-lean.json) | All 472 theorems and one definition in the composition audit, with their dependencies | The separate `leanchecker-paranoid` process accepted the export. It uses the Lean kernel. A fresh replay of the audit module and its imports also passed. |
 | [Nanoda 0.4.17](glide-recheck-nanoda.json) | 34 proofs covering search, entry branches, display, malformed count, coordinate arithmetic, selection, history reload, writeback, seconds setup and the quantizer return, and comparison-stage register, store and branch obligations, with their dependencies | The independent checker accepted 5,776 declarations. The list of 34 roots is fixed in [recheck.py](recheck.py). |
 | [Nanoda worker time](glide-recheck-nanoda-worker-time.json) | Six roots covering rounding optimality, finite multiplication and division, the speed gate, byte binding and the complete linked time theorem, with their dependencies | The independent checker accepted 3,685 declarations. The six additional roots are fixed in [recheck.py](recheck.py). |
+| [Nanoda worker return](glide-recheck-nanoda-worker-return.json) | Four roots covering the actual judge return and the linked time-to-copy theorem, with their dependencies | The independent checker accepted 4,661 declarations. The roots are fixed in [recheck.py](recheck.py). |
+| [Nanoda flight to worker copy](glide-recheck-nanoda-flight-copy.json) | Three roots for the accepted path return and native-flight-to-copy theorems, with their dependencies | The independent checker accepted 6,348 declarations. The roots are fixed in [recheck.py](recheck.py). |
 | Nanoda on the full audit | The same roots as the Lean check | Incomplete. The process was killed in this environment. There is no independent type-checking claim for the complete update. To try the full export use the explicit `nanoda-all` argument. |
 
 All modes verify the recorded image, proof and checker digests against
@@ -242,7 +250,7 @@ the build, then check the exported names and kinds. Only `propext`,
 512 MiB stack limit for deeply nested terms. It writes a separate
 `verified/build/rv32/glide-recheck-<mode>.json` only on success.
 
-The three recorded replay reports name the same evidence digest.
+The five recorded replay reports name the same evidence digest.
 The main Nanoda run also replaces the proof of `Listed.overrun` with its
 type in a scratch copy and requires the specific definitional equality
 failure recorded in the report. The worker-time run independently damages

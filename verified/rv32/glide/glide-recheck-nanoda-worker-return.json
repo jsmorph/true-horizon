@@ -1,0 +1,27 @@
+{
+  "format": "3.1.0",
+  "roots": {
+    "theorem": 4
+  },
+  "sha256": "0f88db15b66e76b59996cdd7692fed24a427f3eb3a427872ddf532bf38cd7638",
+  "negative_control": {
+    "root": "GlideRV.Bridge.Glue.Flow.WorkerReturn.complete",
+    "replacement": "type",
+    "sha256": "f48557da0277bf395de8623c857fc6c807eb23ddfda275931e9e00bd4be952c3",
+    "rejection": "assertion failed: self.def_eq(u, v)"
+  },
+  "evidence_sha256": "1aaff836e47b12c3bdf4391c6ed810bf4d1f779ba60181a00ac7f3c23b27d059",
+  "checker": "nanoda_bin",
+  "permitted_axioms": [
+    "Classical.choice",
+    "Quot.sound",
+    "propext"
+  ],
+  "scope": "nanoda-worker-return",
+  "selected": [
+    "GlideRV.Bridge.Glue.Flow.WorkerReturn.linked",
+    "GlideRV.Bridge.Glue.Flow.WorkerReturn.complete",
+    "GlideRV.Bridge.Glue.Flow.WorkerReturn.time_and_return",
+    "GlideRV.Bridge.Glue.Flow.WorkerReturn.through_time_copy"
+  ]
+}

@@ -8,6 +8,14 @@ from tempfile import TemporaryDirectory
 # (file, last declaration excluded, claim, address and bit to flip).
 # The two checks of each reader/writer cover both compiled instances.
 TESTS = [
+    ("WorkerReturnMachine", "def execute", "linked", [
+        (0x40105014, 2), (0x40105016, 2), (0x4010501c, 10), (0x4010502c, 3),
+        (0x4010502e, 2), (0x40105036, 4), (0x40105038, 6), (0x4010503a, 7)]),
+    ("PathReturnMachine", "theorem fetch", "linked", [
+        (0x4001e44c, 2), (0x4001e44e, 2), (0x4001e450, 2), (0x4001e458, 2),
+        (0x4001e466, 6), (0x4001e468, 7), (0x4001e5e4, 2), (0x4001e5e6, 2), (0x4001e5e8, 2)]),
+    ("WorkerPathCall", "def execute", "linked", [
+        (0x40104fd4, 20), (0x40104fd8, 2), (0x40104fda, 6), (0x40104fdc, 21)]),
     ("WorkerTimeMachine", "def quietCalls", "linked", [
         (0x40104fe0, 2), (0x40104fe6, 20), (0x40104fea, 20),
         (0x40104ff6, 20), (0x40104ffa, 12), (0x40104ffe, 2),
@@ -119,6 +127,10 @@ def check():
                     lines.append(line)
                 anchor = src.index("def first" if module == "CommitMachine" else "def words")
                 claim = src[:anchor]+"\n".join(lines)+"\n"+src[anchor:src.index(end)]
+            elif module in ("WorkerReturnMachine", "PathReturnMachine", "WorkerPathCall"):
+                scope += {"WorkerReturnMachine": ".WorkerReturn", "PathReturnMachine": ".PathReturn",
+                          "WorkerPathCall": ".PathCall"}[module]
+                claim = src[:src.index(end)]
             elif module == "WorkerTimeMachine":
                 scope += ".WorkerTime"
                 claim = src[:src.index(end)]

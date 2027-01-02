@@ -10,7 +10,7 @@
     "sha256": "1f9824a6c98cb48b1655befbb83d9e2daaa191602ea068596c4edf7ccfb06e75",
     "rejection": "assertion failed: self.def_eq(u, v)"
   },
-  "evidence_sha256": "8f0a8640166bceefecef6ff7594926166994d6b119dc83e20c9e297de7565678",
+  "evidence_sha256": "1aaff836e47b12c3bdf4391c6ed810bf4d1f779ba60181a00ac7f3c23b27d059",
   "checker": "nanoda_bin",
   "permitted_axioms": [
     "Classical.choice",

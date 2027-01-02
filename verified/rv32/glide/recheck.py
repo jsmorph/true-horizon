@@ -30,6 +30,14 @@ WORKER_FOCUS = ["GlideRV.Bridge.Glue.Flow."+name for name in (
     "WorkerTime.linked", "WorkerTime.complete")]
 
 
+RETURN_FOCUS = ["GlideRV.Bridge.Glue.Flow.WorkerReturn."+name for name in (
+    "linked", "complete", "time_and_return", "through_time_copy")]
+
+
+FLIGHT_FOCUS = ["GlideRV.Bridge.Glue.Flow.PathReturn."+name for name in (
+    "accepted_return", "flight_return", "flight_to_copy")]
+
+
 def digest(path):
     return sha256(Path(path).read_bytes()).hexdigest()
 
@@ -123,7 +131,7 @@ def reject_bad_proof(path, checker, cfg, env, root):
 
 def main():
     parser = ArgumentParser(description=__doc__)
-    parser.add_argument("checker", choices=["lean", "nanoda", "nanoda-worker-time", "nanoda-all"])
+    parser.add_argument("checker", choices=["lean", "nanoda", "nanoda-worker-time", "nanoda-worker-return", "nanoda-flight-copy", "nanoda-all"])
     mode = parser.parse_args().checker
     summary = OUT / f"glide-recheck-{mode}.json"
     summary.unlink(missing_ok=True)
@@ -131,6 +139,8 @@ def main():
     record = json.loads(report.read_text())
     inputs = {f"rv32/glide/{name}.lean": value for name, value in record["composition_sha256"].items()}
     inputs.update(record["checker_sha256"])
+    if "worker_time_copy" in record:
+        inputs[str(OUT / "calls")] = record["calls_sha256"]
     if "worker_time_reference" in record:
         inputs[str(OUT / "fp32-cases")] = record["worker_time_reference"]["sha256"]
     for ext, key in (("elf", "elf_sha256"), ("bin", "app_sha256")):
@@ -143,6 +153,10 @@ def main():
         order = FOCUS
     elif mode == "nanoda-worker-time":
         order = WORKER_FOCUS
+    elif mode == "nanoda-worker-return":
+        order = RETURN_FOCUS
+    elif mode == "nanoda-flight-copy":
+        order = FLIGHT_FOCUS
     env = dict(os.environ, LEAN_PATH=str(OUT.resolve()), RUST_MIN_STACK=str(512*1024*1024))
     # Deep generated terms exceed the usual process stack on Linux.
     soft, hard = resource.getrlimit(resource.RLIMIT_STACK)
@@ -164,11 +178,17 @@ def main():
                                          nat_extension=True, string_extension=True, print_success_message=True,
                                          pp_to_stdout=True, pp_declars=[])))
             run([checker, str(cfg)], env=env, check=True)
+            if mode == "nanoda-flight-copy":
+                result["negative_control"] = reject_bad_proof(path, checker, cfg, env,
+                    "GlideRV.Bridge.Glue.Flow.PathReturn.flight_to_copy")
+            if mode == "nanoda-worker-return":
+                result["negative_control"] = reject_bad_proof(path, checker, cfg, env,
+                    "GlideRV.Bridge.Glue.Flow.WorkerReturn.complete")
             if mode in ("nanoda", "nanoda-worker-time"):
                 bad = "GlideRV.Bridge.Glue.Flow." + ("Listed.overrun" if mode == "nanoda" else "FP32.optimal")
                 result["negative_control"] = reject_bad_proof(path, checker, cfg, env, bad)
         result.update(evidence_sha256=digest(report), checker=checker, permitted_axioms=sorted(PERMITTED),
-                      scope=mode, selected=order if mode in ("nanoda", "nanoda-worker-time") else "all audited declarations")
+                      scope=mode, selected=order if mode in ("nanoda", "nanoda-worker-time", "nanoda-worker-return", "nanoda-flight-copy") else "all audited declarations")
         summary.write_text(json.dumps(result, indent=2)+"\n")
         print(summary.read_text(), end="")
 

@@ -1,0 +1,26 @@
+{
+  "format": "3.1.0",
+  "roots": {
+    "theorem": 3
+  },
+  "sha256": "f065bf528f21f3f8bc4d8edaf319631d729a66a199c671951e53a406e13e3ce8",
+  "negative_control": {
+    "root": "GlideRV.Bridge.Glue.Flow.PathReturn.flight_to_copy",
+    "replacement": "type",
+    "sha256": "3a5bfebd220636b6ab35d523a423807d8755bebc1ff27b4d151ac16cc3e712c3",
+    "rejection": "assertion failed: self.def_eq(u, v)"
+  },
+  "evidence_sha256": "1aaff836e47b12c3bdf4391c6ed810bf4d1f779ba60181a00ac7f3c23b27d059",
+  "checker": "nanoda_bin",
+  "permitted_axioms": [
+    "Classical.choice",
+    "Quot.sound",
+    "propext"
+  ],
+  "scope": "nanoda-flight-copy",
+  "selected": [
+    "GlideRV.Bridge.Glue.Flow.PathReturn.accepted_return",
+    "GlideRV.Bridge.Glue.Flow.PathReturn.flight_return",
+    "GlideRV.Bridge.Glue.Flow.PathReturn.flight_to_copy"
+  ]
+}

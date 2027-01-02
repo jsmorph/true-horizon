@@ -255,3 +255,5 @@ glide-compare: dwell-compare
 	$(CXX) -std=c++17 -O2 -fno-fast-math -frounding-math -ffp-contract=off rv32/glide/FP32Compare.cpp -o build/core/fp32-compare
 	build/core/fp32-compare >build/rv32/fp32-cases
 	LEAN_PATH="$(CURDIR)/build/rv32" lean -s 65536 --run rv32/glide/WorkerTimeReplay.lean <build/rv32/fp32-cases
+	LEAN_PATH="$(CURDIR)/build/rv32" lean -s 65536 --run rv32/glide/WorkerReturnReplay.lean
+	LEAN_PATH="$(CURDIR)/build/rv32" lean -s 65536 --run rv32/glide/FlightTimeReplay.lean <build/rv32/calls

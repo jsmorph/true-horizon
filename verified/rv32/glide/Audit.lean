@@ -1,3 +1,5 @@
+import rv32.glide.FlightTimeCopy
+import rv32.glide.WorkerPathCall
 import rv32.glide.WorkerTimeEnd
 import rv32.glide.SpanCase
 import rv32.glide.ScreenUpdate
@@ -108,6 +110,35 @@ run_cmd do
     ``Bridge.Glue.Flow.Resume.tick,``Bridge.Glue.Flow.Resume.sw,
     ``Bridge.Glue.Flow.Resume.lhu,``Bridge.Glue.Flow.Resume.executed,
     ``Bridge.Glue.Flow.transit_via,
+    ``Bridge.Glue.Flow.WorkerReturn.linked,
+    ``Bridge.Glue.Flow.WorkerReturn.fetched,
+    ``Bridge.Glue.Flow.WorkerReturn.trace,
+    ``Bridge.Glue.Flow.WorkerReturn.ready_shape,
+    ``Bridge.Glue.Flow.WorkerReturn.ready,
+    ``Bridge.Glue.Flow.WorkerReturn.properties,
+    ``Bridge.Glue.Flow.WorkerReturn.complete,
+    ``Bridge.Glue.Flow.WorkerReturn.time_and_return,
+    ``Bridge.Glue.Flow.WorkerReturn.savedOwner,
+    ``Bridge.Glue.Flow.WorkerReturn.copyEntry,
+    ``Bridge.Glue.Flow.WorkerReturn.through_time_copy,
+    ``Bridge.Glue.Flow.PathReturn.linked,
+    ``Bridge.Glue.Flow.PathReturn.fetch,
+    ``Bridge.Glue.Flow.PathReturn.trace,
+    ``Bridge.Glue.Flow.PathReturn.jump,
+    ``Bridge.Glue.Flow.PathReturn.sharedReady,
+    ``Bridge.Glue.Flow.PathReturn.extraReady,
+    ``Bridge.Glue.Flow.PathReturn.sharedDone,
+    ``Bridge.Glue.Flow.PathReturn.common_return,
+    ``Bridge.Glue.Flow.PathReturn.accepted_return,
+    ``Bridge.Glue.Flow.PathReturn.frame_apart,
+    ``Bridge.Glue.Flow.PathReturn.frame_word,
+    ``Bridge.Glue.Flow.PathReturn.speed_word,
+    ``Bridge.Glue.Flow.PathReturn.flight_return,
+    ``Bridge.Glue.Flow.PathCall.linked,
+    ``Bridge.Glue.Flow.PathCall.fetched,
+    ``Bridge.Glue.Flow.PathCall.complete,
+    ``Bridge.Glue.Flow.PathReturn.worker_frame,
+    ``Bridge.Glue.Flow.PathReturn.flight_to_copy,
     ``Bridge.Glue.Flow.FP32.units_lt,
     ``Bridge.Glue.Flow.FP32.grid_lt,
     ``Bridge.Glue.Flow.FP32.bracketed,
@@ -337,4 +368,12 @@ run_cmd do
 #print axioms Bridge.Glue.Flow.FP32.ground_speed
 #print axioms Bridge.Glue.Flow.WorkerTime.linked
 #print axioms Bridge.Glue.Flow.WorkerTime.complete
+#print axioms Bridge.Glue.Flow.WorkerReturn.linked
+#print axioms Bridge.Glue.Flow.WorkerReturn.complete
+#print axioms Bridge.Glue.Flow.WorkerReturn.through_time_copy
+#print axioms Bridge.Glue.Flow.PathReturn.linked
+#print axioms Bridge.Glue.Flow.PathReturn.flight_return
+#print axioms Bridge.Glue.Flow.PathCall.linked
+#print axioms Bridge.Glue.Flow.PathCall.complete
+#print axioms Bridge.Glue.Flow.PathReturn.flight_to_copy
 end GlideRV

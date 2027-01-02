@@ -91,8 +91,10 @@ G22a does not prove that the distance or ground-speed input represents
 the actual aircraft and selected destination. In particular the entry
 is **after** the unverified body of `Ask::path`. The saved stack frame,
 actual rounding mode and actual data mapping still need to be justified.
-The full return, field copy and publication chain has not yet been
-composed with G22a. The prior [projected return theorem](ThroughCopy.lean)
+[G22b–d](WORKER_RETURN.md) now compose G22a through the actual path
+return, judge return and field copy from an admitted native-controller
+entry. The complete worker publication and dispatch chain has not yet
+been composed with G22a. The prior [projected return theorem](ThroughCopy.lean)
 continues to admit arbitrary floating store values. The physical meaning,
 uncertainty, provenance and freshness of the inputs, and the end-to-end
 output requirement remain open. No operational approval is claimed.
