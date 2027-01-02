@@ -1,0 +1,17 @@
+{
+  "name": "VSIM clock and stream integrity",
+  "version": "0.1.0",
+  "status": "experimental synthetic triad profile",
+  "abi": 1,
+  "time": "three extended unsigned 64-bit microsecond counters, low word first",
+  "interval_us_inclusive": [1, 1000000],
+  "maximum_pairwise_difference_us_inclusive": 200,
+  "maximum_sample_gap_us_inclusive": 50000,
+  "sequence": "nonzero uint32, strictly increasing, no wrap",
+  "raw": "three simultaneous offset-binary unsigned 16-bit codes before correction",
+  "clipped_codes": [0, 65535],
+  "equal_comparisons_per_axis": 100,
+  "block": "any axis clipped or at comparison threshold",
+  "qualification": "two adjacent clean fresh samples",
+  "rebind_required": ["header", "invalid raw encoding", "clock evidence", "clock interval", "clock disagreement"]
+}

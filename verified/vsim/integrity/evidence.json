@@ -1,0 +1,114 @@
+{
+  "component": "VSIM clock and stream integrity",
+  "version": "0.1.0",
+  "abi": 1,
+  "target": "RV32IM ILP32F, little-endian",
+  "toolchain": {
+    "lean": "4.36.0",
+    "leanexe": "390be4f5d7cdc0f9cc126acb85cd29a9eaa53c34",
+    "esp_gcc": "14.2.0_20250730",
+    "binutils": "2.43.1"
+  },
+  "sha256": {
+    "dist/libvsimintegrity.a": "28e279ab579e8bdbc470a5506a67c038d2a2daa9cd67405d577f7efd7b80d1c7",
+    "dist/integrity.hex": "6a6bd7ec4d05ec05bcff2ea1964a8751590055d7db092553d1f3c676de5b9524",
+    "vsim_integrity.h": "6cfe513ba37568bdbfe6fd2065f7761a3c7ba718d663d227ffa50b366fa73adb",
+    "profile.json": "aa27d855663e76f6deb563cb410d9127e6d138ae6958a5712e84808b0aaa0f2b"
+  },
+  "linked": {
+    "elf_sha256": "139cebe069730e087fa174401d4b63fb79aa626a619c0f163ed3aaed91b6f5b0",
+    "entries": {
+      "vsim_integrity_init": {
+        "address": "0x10000",
+        "bytes": 424,
+        "instructions": 106,
+        "sha256": "b1b19df42f0ddb9366927683926fe334d5b4afd2360cfa2060ccc7c9a8ceb363",
+        "theorem": "VSIM.Integrity.Linked.vsim_integrity_init_file"
+      },
+      "vsim_integrity_step": {
+        "address": "0x101a8",
+        "bytes": 6344,
+        "instructions": 1586,
+        "sha256": "a86868b57d3a92273d796b5899a8c06cbe0044801df54144743eff331abcbf8e",
+        "theorem": "VSIM.Integrity.Linked.vsim_integrity_step_file"
+      }
+    }
+  },
+  "context_bytes": 1636,
+  "retained_bytes": 84,
+  "event_bytes": 52,
+  "scratch_bytes": 1500,
+  "stack_bytes": 0,
+  "device_accesses": 0,
+  "fresh_kernel_replay": "vsim.integrity.proof.Audit",
+  "allowed_axioms": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "roots": [
+    "VSIM.Integrity.Linked.program",
+    "VSIM.Integrity.Linked.reject_vsim_integrity_init",
+    "VSIM.Integrity.Linked.reject_vsim_integrity_step",
+    "VSIM.Integrity.Linked.result",
+    "VSIM.Integrity.Linked.vsim_integrity_init_file",
+    "VSIM.Integrity.Linked.vsim_integrity_step_file",
+    "VSIM.Integrity.Program.history",
+    "VSIM.Integrity.Program.recovery",
+    "VSIM.Integrity.Program.repetition",
+    "VSIM.Integrity.Program.sticky",
+    "VSIM.Integrity.clean_iff",
+    "VSIM.Integrity.clip_iff",
+    "VSIM.Integrity.clock_exact",
+    "VSIM.Integrity.diagnosis",
+    "VSIM.Integrity.difference",
+    "VSIM.Integrity.elapsed",
+    "VSIM.Integrity.gap_iff",
+    "VSIM.Integrity.high_water",
+    "VSIM.Integrity.past_iff",
+    "VSIM.Integrity.replay_iff",
+    "VSIM.Integrity.sample_law",
+    "VSIM.Integrity.silence_iff",
+    "VSIM.Integrity.skew_exact",
+    "VSIM.Integrity.span_iff",
+    "VSIM.Integrity.tick_law",
+    "VSIM.Integrity.usable",
+    "VSIM.Integrity.withholding"
+  ],
+  "tests": {
+    "oracle": {
+      "vsim_integrity_init": 467,
+      "vsim_integrity_step": 2715,
+      "withheld": 1835,
+      "passing": 880
+    },
+    "clock_grid": 27,
+    "short_histories": 400,
+    "compiled_c_calls": 106,
+    "scenarios": {
+      "horizon_clock": "RefJumped",
+      "vsim_disagree": [
+        "A-R",
+        "B-R"
+      ],
+      "horizon_single_axis": "single-axis-unflagged",
+      "single_axis_detection_us": {
+        "X": 1000000,
+        "Y": 500000,
+        "Z": 1500000
+      },
+      "stationary_withheld_of_21": 21,
+      "noisy_freeze_passed_of_21": 21
+    },
+    "handoff": {
+      "native_calls_each": 128,
+      "first_grant_us": 210000,
+      "blocked_us": 1000000,
+      "evidence_recovered_us": 1020000,
+      "gate_requalified_us": 1220000,
+      "rejected_before_expiry": true,
+      "stale_uses_accepted": 0
+    },
+    "gate_elf_sha256": "54319bb21ee88cd41802279a4d0c5a3463f51ac736b545e3186d2d3352c378e8"
+  }
+}
