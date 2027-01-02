@@ -1,4 +1,4 @@
-import rv32.glide.GeoReplay
+import rv32.glide.CommitReplay
 open P4 GlideRV GlideRV.Bridge GlideRV.Bridge.Glue GlideRV.Bridge.Glue.Flow
 open RelayReplay PanelReplay
 namespace SweepReplay
@@ -103,18 +103,18 @@ def check (program : Code) : IO Unit := do
           let lat := if i == 0 then Geo.tolerance else GeoReplay.zero
           let lon := if i == 1 then Geo.tolerance else GeoReplay.zero
           let a := GeoReplay.beginAt selected ptr lat lon (if i == 2 then 0 else 0xffffffff)
-          let checkpoint ← GeoReplay.enter a present (i != 0) (i != 1)
-          let some d := display checkpoint
-            | throw (IO.userError "sweep display")
-          let some s := reload false d | throw (IO.userError "sweep reload")
+          let (_,branch) ← GeoReplay.enter a present (i != 0) (i != 1)
+          let target ← ListedReplay.finish branch
+          let output ← GuardReplay.runToExit target false
+          let s ← GuardReplay.resume output.cpu
           let expected := ptr+if i == 2 then 920 else 416+UInt32.ofNat (40*i)
           unless regs s 20 == expected && load32 s.mem (expected+24) == c.score &&
               load32 s.mem (expected+28) == c.time do throw (IO.userError "sweep source mismatch")
           let z ← runTo (linked program) s [(gate false).vote.pc+4]
-          let some (stop,x) := applySave false z | throw (IO.userError "sweep chooser save")
-          unless stop == Flow.start do throw (IO.userError "sweep continuation")
+          let stored ← CommitReplay.execute false z
+          unless stored.pc == Flow.start do throw (IO.userError "sweep continuation")
           let env : Environment := ⟨fun _ _ => high,fun _ _ => 0,fun _ => false,fun _ _ m => m⟩
-          let y := walk env panel stack tree x
+          let y := walk env (regs stored 27) (regs stored 2) tree stored.mem
           let t ← runTo (linked program) (arguments z y) [rejected,Bridge.address]
           unless t.pc == Bridge.address && load32 t.mem (panel+1148) == c.score &&
               load32 t.mem (panel+1160) == c.rounded do throw (IO.userError "sweep handoff")
@@ -123,5 +123,5 @@ def check (program : Code) : IO Unit := do
             throw (IO.userError "sweep dispatch")
           n := n+1
   unless n == 32 do throw (IO.userError "sweep coverage")
-  IO.println "32 sampled flight, field, publication, coordinate and UI traces reached dispatch"
+  IO.println "32 sampled flight, field, publication, coordinate, search, display and UI traces reached dispatch"
 end SweepReplay

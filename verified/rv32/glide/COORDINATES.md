@@ -41,7 +41,7 @@ midpoint rounds down and passes the strict comparison with T.
 | Does the result survive the first comparison? | [Frame and longitude](GeoAxis.lean) prove that every byte outside the four possible stack words survives and that the second pair of inputs comes from the initial memory. Registers x2, x9, x18, x24 and x27 survive both axes. |
 | Does the sign mean the required decision? | [Midpoint](Double.lean) derives the comparison from nearest-even rounding. [Branch execution](GeoBranch.lean) tests the signed result including the most negative word. NaN and infinite inputs fail. Either zero sign is accepted against zero. |
 | Is the arithmetic contract realizable? | [Binary search and nearest choice](GeoRound.lean) and [model_correct](GeoModel.lean) give an executable witness for all input encodings. It models only the arithmetic observations needed by this caller. |
-| Does the UI use the same version? | [Selection](GeoSelect.lean) derives the decision from the acquired bytes and original panel inputs. [Update](GeoUpdate.lean) composes it with publication, later posts and the [sampled decision](CONTINUITY.md). The display model starts at the proved branch checkpoint. The final branch also executes separately to its actual exit. |
+| Does the UI use the same version? | [Selection](GeoSelect.lean) derives the decision from the acquired bytes and original panel inputs. [Update](GeoUpdate.lean) composes it with publication, later posts and the [sampled decision](CONTINUITY.md). The [screen update](SCREEN.md) continues execution from the actual branch exit, through the search when required and into the display instructions. |
 
 ## A boundary case for requirements review
 

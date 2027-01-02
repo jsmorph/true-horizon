@@ -1,3 +1,4 @@
+import rv32.glide.ScreenUpdate
 import rv32.glide.GeoModel
 import rv32.glide.GeoUpdate
 import rv32.glide.FullUpdate
@@ -68,6 +69,37 @@ run_cmd do
     ``Bridge.Glue.Flow.row_separation,``Bridge.Glue.Flow.IsolatedRow.stores,
     ``Bridge.Glue.Flow.origin_image,``Bridge.Glue.Flow.issue,``Bridge.Glue.Flow.Issued.result,
     ``Bridge.Glue.Flow.History.copies,``Bridge.Glue.Flow.Source.origin,``Bridge.Glue.Flow.History.sources,
+    ``Bridge.Glue.Flow.Commit.linked,``Bridge.Glue.Flow.Commit.Steps.join,
+    ``Bridge.Glue.Flow.Commit.step,``Bridge.Glue.Flow.Commit.sh,
+    ``Bridge.Glue.Flow.Commit.lw,``Bridge.Glue.Flow.Commit.Fixed.join,
+    ``Bridge.Glue.Flow.Commit.begin_save,``Bridge.Glue.Flow.Commit.reset,
+    ``Bridge.Glue.Flow.Commit.rival,``Bridge.Glue.Flow.Commit.write_time,
+    ``Bridge.Glue.Flow.Commit.run_save,``Bridge.Glue.Flow.Commit.corresponds,
+    ``Bridge.Glue.Flow.Commit.refinement,``Bridge.Glue.Flow.Commit.handoff,
+    ``Bridge.Glue.Flow.Listed.linked,``Bridge.Glue.Flow.Listed.step,
+    ``Bridge.Glue.Flow.Listed.Stable.join,``Bridge.Glue.Flow.Listed.Access.move,
+    ``Bridge.Glue.Flow.Listed.Stable.same,``Bridge.Glue.Flow.Listed.value,
+    ``Bridge.Glue.Flow.Listed.start,``Bridge.Glue.Flow.Listed.size,
+    ``Bridge.Glue.Flow.Listed.begin_rows,``Bridge.Glue.Flow.Listed.read_row,
+    ``Bridge.Glue.Flow.Listed.found,``Bridge.Glue.Flow.Listed.advance,
+    ``Bridge.Glue.Flow.Listed.Stable.eq,``Bridge.Glue.Flow.Listed.loop,
+    ``Bridge.Glue.Flow.Listed.find,``Bridge.Glue.Flow.Listed.same_result,
+    ``Bridge.Glue.Flow.Listed.select,``Bridge.Glue.Flow.Listed.composed,
+    ``Bridge.Glue.Flow.Listed.append,``Bridge.Glue.Flow.Listed.Walk.executed,
+    ``Bridge.Glue.Flow.Listed.overrun,``Bridge.Glue.Flow.Guard.threshold,
+    ``Bridge.Glue.Flow.Guard.byte,``Bridge.Glue.Flow.Guard.Steps.join,
+    ``Bridge.Glue.Flow.Guard.linked,``Bridge.Glue.Flow.Guard.step,
+    ``Bridge.Glue.Flow.Guard.clear,``Bridge.Glue.Flow.Guard.flw,
+    ``Bridge.Glue.Flow.Guard.test,``Bridge.Glue.Flow.Guard.lw,
+    ``Bridge.Glue.Flow.Guard.copy,``Bridge.Glue.Flow.Guard.words_loaded,
+    ``Bridge.Glue.Flow.Guard.admit_field,``Bridge.Glue.Flow.Guard.evaluate,
+    ``Bridge.Glue.Flow.Guard.Layout.move,``Bridge.Glue.Flow.Guard.place,
+    ``Bridge.Glue.Flow.Guard.readable,``Bridge.Glue.Flow.Guard.raw_word,
+    ``Bridge.Glue.Flow.Guard.preserved,``Bridge.Glue.Flow.Guard.delivered,
+    ``Bridge.Glue.Flow.Guard.display,``Bridge.Glue.Flow.Resume.linked,
+    ``Bridge.Glue.Flow.Resume.tick,``Bridge.Glue.Flow.Resume.sw,
+    ``Bridge.Glue.Flow.Resume.lhu,``Bridge.Glue.Flow.Resume.executed,
+    ``Bridge.Glue.Flow.screen_image,``Bridge.Glue.Flow.screen_update,
     ``Bridge.Glue.Flow.Geo.positive_image,``Bridge.Glue.Flow.Geo.units_lt,
     ``Bridge.Glue.Flow.Geo.threshold,``Bridge.Glue.Flow.Geo.midpoint,
     ``Bridge.Glue.Flow.Geo.decimal_edge,``Bridge.Glue.Flow.Geo.comparison,
@@ -152,6 +184,14 @@ run_cmd do
   IO.FS.writeFile "build/rv32/glide-axioms.tsv" report
   logInfo m!"Checked dependencies of {names.length} glide declarations"
 
+#print axioms Bridge.Glue.Flow.Listed.find
+#print axioms Bridge.Glue.Flow.Listed.overrun
+#print axioms Bridge.Glue.Flow.Guard.display
+#print axioms Bridge.Glue.Flow.Resume.executed
+#print axioms Bridge.Glue.Flow.Commit.refinement
+#print axioms Bridge.Glue.Flow.Commit.handoff
+#print axioms Bridge.Glue.Flow.screen_image
+#print axioms Bridge.Glue.Flow.screen_update
 #print axioms Bridge.Glue.Flow.Geo.model_correct
 #print axioms Bridge.Glue.Flow.Geo.decimal_edge
 #print axioms Bridge.Glue.Flow.Geo.linked

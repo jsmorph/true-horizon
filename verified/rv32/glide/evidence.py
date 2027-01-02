@@ -119,8 +119,10 @@ for name, a, end in run_path("rv32/glide/continuity.py")["RANGES"]:
         claims = ["return_code", "through_copy"]
     elif name.endswith("Read"):
         claims = ["read_code", "reload_image", "initial_image"]
+        if a == 0x4010412c:
+            claims.extend(["Resume.linked", "Resume.executed"])
     elif name.endswith(("Save", "Timer")):
-        claims = ["timer_code", "remember_image"]
+        claims = ["timer_code", "remember_image", "Commit.linked", "Commit.refinement"]
     elif name == "seconds":
         claims = ["seconds_code", "time_rule", "arrival_image", "transit_image"]
     else:
@@ -132,9 +134,11 @@ ranges.extend([
     ("target_presence", 0x40104064, 8, ["Flow.shortcuts_code", "Flow.absent_image"]),
     ("target_latitude", 0x401040ae, 4, ["Flow.shortcuts_code", "Flow.latitude_image"]),
     ("target_fork", 0x401040e2, 8, ["Flow.lookup_code"]),
-    ("target_search", 0x4010432e, 60, ["Flow.lookup_code", "Flow.search_image", "Flow.thirteenth"]),
-    ("target_display", 0x401040ea, 66, ["Flow.guard_code", "Flow.linked_limit", "Flow.entry_image"]),
-    ("target_absent", 0x401043d8, 8, ["Flow.lookup_code"]),
+    ("target_search", 0x4010432e, 60, ["Flow.lookup_code", "Flow.search_image", "Flow.thirteenth",
+                                        "Flow.Listed.linked", "Flow.Listed.find", "Flow.Listed.overrun"]),
+    ("target_display", 0x401040ea, 66, ["Flow.guard_code", "Flow.linked_limit", "Flow.entry_image",
+                                        "Flow.Guard.linked", "Flow.Guard.display", "Flow.screen_image"]),
+    ("target_absent", 0x401043d8, 8, ["Flow.lookup_code", "Flow.Guard.clear"]),
 ])
 views = {(a, n): None for _, a, n, _ in ranges}
 link["image"](windows=views)
@@ -192,13 +196,19 @@ data = dict(target="core-p4-glide", lean="4.36.0",
                                  "Double", "GeoMachine", "GeoRound", "GeoModel", "GeoImage", "GeoOps",
                                  "GeoLoad", "GeoSub", "GeoSpill", "GeoAxis", "GeoBranch", "GeoRoute",
                                  "GeoSelect", "GeoUpdate", "GeoReplay",
+                                 "ListedMachine", "ListedStart", "ListedRows", "ListedFind", "ListedSelect", "ListedRun",
+                                 "GuardMachine", "GuardImage", "GuardTest", "GuardLoad", "GuardAccept", "GuardBind",
+                                 "GuardResult", "Resume", "Actual", "ScreenUpdate", "ListedReplay", "GuardReplay",
+                                 "CommitMachine", "CommitOps", "CommitTimer", "CommitResult", "CommitLink", "CommitReplay",
                                  "Issued", "History", "Sampled", "FullUpdate", "PanelReplay", "SweepReplay", "Replay")},
             calls_sha256=digest(out / "calls"), frames_sha256=digest(out / "frames"),
             staged_sha256={file: digest(app.parent / "firmware/panel" / file)
                            for file in ("Glide.h", "GlideScreen.h", "Terrain.h", "Kernel.h", "Notify.h", "Sample.h", "Glide.S", "Transfer.h", "Transfer.S")},
             direct_calls=callsites, caller_windows=windows,
             traces=["GlideRV." + name for name in
-                    ("Bridge.Glue.Flow.Geo.model_correct", "Bridge.Glue.Flow.Geo.midpoint",
+                    ("Bridge.Glue.Flow.Commit.handoff", "Bridge.Glue.Flow.screen_update", "Bridge.Glue.Flow.screen_image",
+                     "Bridge.Glue.Flow.Listed.select", "Bridge.Glue.Flow.Guard.delivered",
+                     "Bridge.Glue.Flow.Resume.executed", "Bridge.Glue.Flow.Geo.model_correct", "Bridge.Glue.Flow.Geo.midpoint",
                      "Bridge.Glue.Flow.Geo.decimal_edge", "Bridge.Glue.Flow.Geo.comparison",
                      "Bridge.Glue.Flow.Geo.route", "Bridge.Glue.Flow.Geo.decision", "Bridge.Glue.Flow.Geo.update",
                      "Bridge.Glue.Flow.sampled_update", "Bridge.Glue.Flow.decision_image",

@@ -8,6 +8,17 @@ from tempfile import TemporaryDirectory
 # (file, last declaration excluded, claim, address and bit to flip).
 # The two checks of each reader/writer cover both compiled instances.
 TESTS = [
+    ("CommitMachine", "def effect", "linked", [
+        (0x4010374a, 20), (0x4010374e, 12), (0x40104524, 20), (0x40104528, 21),
+        (0x40104184, 20), (0x40104188, 12), (0x40104838, 20), (0x4010483c, 2)]),
+    ("ListedMachine", "-- Nonempty paths", "linked", [
+        (0x4010432e, 20), (0x4010433e, 12), (0x4010434c, 20), (0x40104354, 2),
+        (0x40104356, 12), (0x4010435e, 20), (0x40104368, 2)]),
+    ("GuardImage", "variable {f g", "linked", [
+        (0x401040ee, 7), (0x401040f6, 12), (0x40104100, 20), (0x40104104, 20),
+        (0x40104128, 7), (0x401043d8, 20), (0x401043dc, 21), (0x401e0d0c, 1)]),
+    ("Resume", "structure Access", "linked", [
+        (0x4010412c, 20), (0x40104134, 20), (0x4010413c, 20), (0x40104144, 7)]),
     ("GeoImage", "theorem instruction", "linked", [
         (0x4010406c, 20), (0x40104086, 20), (0x4010408e, 20), (0x4010409c, 7),
         (0x401040a0, 4), (0x401040aa, 21), (0x401040ba, 20), (0x401040c6, 20),
@@ -55,13 +66,32 @@ def check():
     images = {ext: (app / ("panel.ino."+ext)).read_bytes() for ext in ("elf", "bin")}
     # Re-elaborate Regions for every case, never import its cached constants.
     regions = Path("build/rv32/rv32/glide/Regions.lean").read_text()
+    lookup = Path("rv32/glide/Lookup.lean").read_text()
+    local = {"CommitMachine": ("Commit", regions,
+                              ["primarySave", "primaryTimer", "alternateSave", "alternateTimer"]),
+             "ListedMachine": ("Listed", lookup, ["searchBlock"]),
+             "GuardImage": ("Guard", lookup, ["judgeGate", "noTarget", "boundary"]),
+             "Resume": ("Resume", regions, ["alternateRead"])}
     with TemporaryDirectory(dir="build/rv32") as tmp:
         out = Path(tmp) / app
         out.mkdir(parents=True)
         script = Path(tmp) / "Broken.lean"
         for module, end, theorem, cases in TESTS:
             src = Path(f"rv32/glide/{module}.lean").read_text()
-            if module == "GeoImage":
+            scope = "GlideRV.Bridge.Glue.Flow"
+            if module in local:
+                # Re-read the exact declarations inside this module's namespace.
+                # Importing just the compiled slices would hide both mutations.
+                child, definitions, names = local[module]
+                scope += "."+child
+                lines = []
+                for name in names:
+                    (line,) = [x for x in definitions.splitlines() if x.startswith("def "+name+" : Slice")]
+                    lines.append(line)
+                anchor = src.index("def first" if module == "CommitMachine" else "def words")
+                claim = src[:anchor]+"\n".join(lines)+"\n"+src[anchor:src.index(end)]
+            elif module == "GeoImage":
+                scope += ".Geo"
                 # Re-elaborate both file views, including both data words.
                 claim = src[:src.index(end)]
             else:
@@ -69,7 +99,6 @@ def check():
             if module == "Seconds":
                 claim = claim.replace("def cap :", "def stop : W := 0x401042ae\ndef cap :")
             line = claim[:claim.index("decide +kernel", claim.index("theorem "+theorem))].count("\n")+1
-            scope = "GlideRV.Bridge.Glue.Flow" + (".Geo" if module == "GeoImage" else "")
             script.write_text(claim+"\nend "+scope+"\n")
             for addr, bit in [(0, 0)]+cases:
                 for ext, blob in images.items():

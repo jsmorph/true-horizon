@@ -18,7 +18,9 @@ FOCUS = ["GlideRV.Bridge.Glue.Flow."+name for name in (
     "search_image", "thirteenth", "linked_limit", "enter_image", "absent_image",
     "latitude_image", "guard_code", "shortcuts_code", "lookup_code",
     "Geo.midpoint", "Geo.decimal_edge", "Geo.comparison", "Geo.linked",
-    "Geo.model_correct", "Geo.route", "Geo.Checkpoint.selection")]
+    "Geo.model_correct", "Geo.route", "Geo.Checkpoint.selection",
+    "Listed.find", "Listed.select", "Listed.overrun", "Listed.Walk.executed",
+    "Guard.threshold", "Guard.display", "Guard.delivered", "Resume.executed", "Commit.refinement")]
 
 
 def digest(path):
@@ -81,6 +83,38 @@ def check_export(path, record, wanted):
     return dict(format=metadata["format"]["version"], roots=dict(totals), sha256=digest(path))
 
 
+def reject_bad_proof(path, checker, cfg, env):
+    """Require the type checker to reject exactly one damaged proof term."""
+    root = "GlideRV.Bridge.Glue.Flow.Listed.overrun"
+    names, changed = {0: ""}, 0
+    broken = path.with_name("broken.ndjson")
+    with path.open("rb") as source, broken.open("wb") as out:
+        for line in source:
+            if b'"in":' in line or line.startswith(b'{"thm":'):
+                entry = json.loads(line)
+                if "in" in entry:
+                    part = entry.get("str") or entry["num"]
+                    item = part["str"] if "str" in part else str(part["i"])
+                    names[entry["in"]] = (names[part["pre"]]+"."+item).lstrip(".")
+                if "thm" in entry and names[entry["thm"]["name"]] == root:
+                    thm = entry["thm"]
+                    thm["value"] = thm["type"]
+                    line = (json.dumps(entry, separators=(",", ":"))+"\n").encode()
+                    changed += 1
+            out.write(line)
+    if changed != 1 or digest(broken) == digest(path):
+        raise ValueError("missing or repeated mutation target")
+    damaged = json.loads(cfg.read_text())
+    damaged["export_file_path"] = str(broken.resolve())
+    bad_cfg = cfg.with_name("broken.json")
+    bad_cfg.write_text(json.dumps(damaged))
+    proc = run([checker, str(bad_cfg)], env=env, capture_output=True, text=True)
+    expected = "assertion failed: self.def_eq(u, v)"
+    if proc.returncode != 101 or expected not in proc.stderr:
+        raise RuntimeError(f"unexpected negative control ({proc.returncode}) {proc.stderr[:300]}")
+    return dict(root=root, replacement="type", sha256=digest(broken), rejection=expected)
+
+
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("checker", choices=["lean", "nanoda", "nanoda-all"])
@@ -120,6 +154,8 @@ def main():
                                          nat_extension=True, string_extension=True, print_success_message=True,
                                          pp_to_stdout=True, pp_declars=[])))
             run([checker, str(cfg)], env=env, check=True)
+            if mode == "nanoda":
+                result["negative_control"] = reject_bad_proof(path, checker, cfg, env)
         result.update(evidence_sha256=digest(report), checker=checker, permitted_axioms=sorted(PERMITTED),
                       scope=mode, selected=FOCUS if mode == "nanoda" else "all audited declarations")
         summary.write_text(json.dumps(result, indent=2)+"\n")

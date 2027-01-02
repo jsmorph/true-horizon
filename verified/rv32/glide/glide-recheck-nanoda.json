@@ -1,10 +1,16 @@
 {
   "format": "3.1.0",
   "roots": {
-    "theorem": 16
+    "theorem": 25
   },
-  "sha256": "9113139bebab996d368afcb6222effcae72a12e236ca119e0cbf196cfae2ad05",
-  "evidence_sha256": "61695b70e2eace574935238685f199d7aa0c619716fe99274a3a72da821eff08",
+  "sha256": "24514362931f6006fc02d5187e36f469fd3cefbeee5babb2f1014c8eb50a2076",
+  "negative_control": {
+    "root": "GlideRV.Bridge.Glue.Flow.Listed.overrun",
+    "replacement": "type",
+    "sha256": "cf572cd65c96879c38acd6ab71c17e2f3afa3f4fafe12fd87628d9a4632228bf",
+    "rejection": "assertion failed: self.def_eq(u, v)"
+  },
+  "evidence_sha256": "02d9e456ad54b50046fca288870202a4f2b796d1f272595d7863fce15d62117f",
   "checker": "nanoda_bin",
   "permitted_axioms": [
     "Classical.choice",
@@ -28,6 +34,15 @@
     "GlideRV.Bridge.Glue.Flow.Geo.linked",
     "GlideRV.Bridge.Glue.Flow.Geo.model_correct",
     "GlideRV.Bridge.Glue.Flow.Geo.route",
-    "GlideRV.Bridge.Glue.Flow.Geo.Checkpoint.selection"
+    "GlideRV.Bridge.Glue.Flow.Geo.Checkpoint.selection",
+    "GlideRV.Bridge.Glue.Flow.Listed.find",
+    "GlideRV.Bridge.Glue.Flow.Listed.select",
+    "GlideRV.Bridge.Glue.Flow.Listed.overrun",
+    "GlideRV.Bridge.Glue.Flow.Listed.Walk.executed",
+    "GlideRV.Bridge.Glue.Flow.Guard.threshold",
+    "GlideRV.Bridge.Glue.Flow.Guard.display",
+    "GlideRV.Bridge.Glue.Flow.Guard.delivered",
+    "GlideRV.Bridge.Glue.Flow.Resume.executed",
+    "GlideRV.Bridge.Glue.Flow.Commit.refinement"
   ]
 }

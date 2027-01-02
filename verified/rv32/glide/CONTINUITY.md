@@ -1,7 +1,7 @@
 # From sampled flight calculations to the glide dispatch branch
 
 **Verification statement.** For the [recorded experimental P4 build](evidence.json),
-[Geo.update](GeoUpdate.lean) covers one fully sampled sweep whose
+[screen_update](ScreenUpdate.lean) covers one fully sampled sweep whose
 publication the panel acquires. It starts with a zero row count. Every
 listed row in the acquired result has a matching flight and terrain
 execution with the same integer margin. Its stored seconds also survive
@@ -14,7 +14,7 @@ The proof derives the row count, score origins, timer update and retained
 watch words. No separate assertion of their values is required.
 
 **Decision rules.** The [branch proof](GeoRoute.lean) supplies the entry
-to the [UI proof](Ingress.lean). The program searches the held result or
+to the [linked search and display proof](SCREEN.md). The program searches the held result or
 uses the separate destination. A miss or failed display comparison clears the
 judged flag and exits at 0x401039be. On a hit the program prepares the
 alternate table and runs the chooser. A watched score outside the inclusive
@@ -43,6 +43,8 @@ proof from a complete ESP32-P4 implementation to these models.
 | G30 | Derive the final count bound and a calculation for every listed row, including excluded rows. | [History.sources](History.lean) follows each copy to the published offset. [Scanned.rows](Sampled.lean) derives the bound of twelve, the sources and the evidence required for all admitted scores. |
 | G31 | Deliver this result through an uninterrupted post and take. Retain it during any finite sequence of modeled later posts. Use the matched calculation in the decision. | [sampled_update](FullUpdate.lean) composes the [publication theorem](Capture.lean) with [decision_image](Sampled.lean). It covers either producer site and both selection routes. |
 | G32 | Decide destination eligibility from the acquired coordinates, presence and original panel inputs. | [Geo.update](GeoUpdate.lean) derives the entry, comparison sign and selected offset. [Verification statement](COORDINATES.md) gives the exact tie rule, instruction range and ROM conditions. |
+| G33 | Apply the binary32 threshold and clear or set the flag. | [Guard.display](GuardResult.lean) executes the linked loads, comparison, both flag stores and the failure jump. |
+| G34 | Preserve all ten field words and use the actual register state to reload history. | [Screen execution](SCREEN.md) proves the ten loaded values and exact alternate reload state. [Commit.handoff](CommitLink.lean) supplies the actual stored record to the corridor. |
 
 ## Which updates qualify
 
@@ -71,7 +73,7 @@ proof from a complete ESP32-P4 implementation to these models.
 
 **A malformed count can bypass the list bound before admission.** The
 [synthetic result](Lookup.lean) has count 13, twelve zero IDs and the
-word 42 at byte 896. The [decoded instruction proof](SearchRun.lean)
+word 42 at byte 896. The [full-register execution](ListedRun.lean)
 starts with selected ID 42. It reaches 0x401040ea with x20 pointing at
 byte 896. That is the first byte beyond the twelve 40-byte rows. It is
 inside the result object. A zero display word there at relative offset
@@ -98,15 +100,15 @@ such a score.
 - The result is coherent, still held and belongs to the intended update.
   The fully sampled proof establishes the count bound. Field identity,
   prior history, clock validity and freshness are host obligations.
-- [Geo.update](GeoUpdate.lean) starts before the presence load at 0x40104064.
+- [screen_update](ScreenUpdate.lean) starts before the presence load at 0x40104064.
   It requires the [ROM and memory conditions](COORDINATES.md). It covers
   both coordinate fallthroughs. The earlier [sampled_update](FullUpdate.lean)
   remains available for clients that already supply one of the three branch
   states and evidence that any selected destination was sampled.
 - Register x18 points to the result, x24 to its count, x27 to the panel
-  and x9 holds the clock. The search, display comparison and record
-  loads are projections in the same proof. Only the alternate chooser
-  flows into this watch window.
+  and x9 holds the clock. The [linked display execution](SCREEN.md)
+  supplies the actual CPU state to the alternate chooser. That chooser
+  feeds this watch window. The primary reload remains a projection.
 - Instructions and data must be installed at the specified addresses.
   The memory is normal, aligned, accessible and disjoint as required by
   the individual contracts. The clock and shadow calls must return,
@@ -134,17 +136,18 @@ next calculation. Changing each byte of a two-row prefix in turn checks
 the sensitivity of the test comparator. The replay supplies synthetic
 floating values and host inputs. It does not execute a complete firmware loop.
 
-The [UI replay](PanelReplay.lean) checks 50 record cases, every one of
+The [full-register cases](SCREEN.md#reproduction) cover search, display,
+reload and both writebacks. The separate [UI replay](PanelReplay.lean) checks 50 record cases, every one of
 the 44 branch schedules over 1,020 protected bytes, 16 quantizer cases,
 91 searches on legal counts, three malformed or absent cases and six
 display comparisons. The 64 connected executions cover all three entries
 with 32 dispatches and 32 rejections. Two negative cases check that
 fallthrough to the ROM sequences is outside the older entry contract.
 The [coordinate tests](GeoReplay.lean) exercise both sequences separately.
-[Paired mutations](continuity_faults.py) change both file views at 35 sites, re-read
+[Paired mutations](continuity_faults.py) change both file views at 62 sites, re-read
 them and require the named proof to reject the change. Each proof group
 also runs on an unchanged image. These tests cover selected defects.
-The [dependency audit](Audit.lean) covers 305 theorems and
+The [dependency audit](Audit.lean) covers 367 theorems and
 [one definition](Interpret.lean) that constructs a frame and its
 interpretation. [External replay](README.md#external-proof-replay)
 checks their exported dependencies separately.

@@ -78,7 +78,10 @@ if [[ $backend == glide ]]; then
   for name in Epilogue Stack Frame ThroughCopy Append ReturnReplay Timer Remember Corridor Barrier Seconds Arrival Transit Connected Reload Cycle Linkage Lookup SearchRun Display Ingress Issued History Sampled FullUpdate PanelReplay; do
     check "rv32/glide/$name"
   done
-  for name in Double GeoMachine GeoRound GeoModel GeoImage GeoOps GeoLoad GeoSub GeoSpill GeoAxis GeoBranch GeoRoute GeoSelect GeoUpdate GeoReplay SweepReplay; do
+  for name in Double GeoMachine GeoRound GeoModel GeoImage GeoOps GeoLoad GeoSub GeoSpill GeoAxis GeoBranch GeoRoute GeoSelect GeoUpdate GeoReplay; do
+    check "rv32/glide/$name"
+  done
+  for name in ListedMachine ListedStart ListedRows ListedFind ListedSelect ListedRun GuardMachine GuardImage GuardTest GuardLoad GuardAccept GuardBind GuardResult Resume CommitMachine CommitOps CommitTimer CommitResult CommitLink Actual ScreenUpdate ListedReplay GuardReplay CommitReplay SweepReplay; do
     check "rv32/glide/$name"
   done
   check rv32/glide/Audit

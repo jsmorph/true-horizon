@@ -27,14 +27,14 @@ def vectors : List Case := [
 def put (m : Bytes) (a : W) (v : Geo.Pair) := store32 (store32 m a v.lo) (a+4) v.hi
 
 def beginAt (m : Bytes) (ptr : W) (lat lon : Geo.Pair) (stale : W) : State :=
-  let mapped := put m constant ⟨low.word.getD 0,high.word.getD 0⟩
+  let mapped := put (store32 m boundary.pc (boundary.word.getD 0)) constant ⟨low.word.getD 0,high.word.getD 0⟩
   let requested := put (put mapped (panel+872) lat) (panel+880) lon
   let a := ((seed requested absentFork.pc 500).setX 18 ptr).setX 24 (ptr+412)
   (a.setX 20 0xdeadbeef).setX 10 stale
 
 -- Execute the prefix once. The suffix reaches the search or judge PC.
--- Return the very same checkpoint for the display projection.
-def enter (a : State) (present lat lon : Bool) : IO State := do
+-- Return both states. Continue the connected execution from the actual exit.
+def enter (a : State) (present lat lon : Bool) : IO (State × State) := do
   let hit := present && lat && lon
   let n := if !present then 0 else if !lat then 24 else 42
   let k := if !present || hit then 2 else 1
@@ -55,7 +55,7 @@ def enter (a : State) (present lat lon : Bool) : IO State := do
     if present && (!east || lat) then
       unless readPair u.mem (stack+slotAt east) == residual lib a east do
         throw (IO.userError "coordinate spill mismatch")
-  return d
+  return (d,u)
 
 def check : IO Unit := do
   let mut n := 0
@@ -66,7 +66,7 @@ def check : IO Unit := do
         let m := store32 (fun _ => 0xa5) (ptr+896) (if present then 1 else 0)
         let pre := put (put m (ptr+904) a.x) (ptr+912) b.x
         let init := beginAt pre ptr a.y b.y (if present && a.expected && b.expected then 0 else 0xffffffff)
-        let d ← enter init present a.expected b.expected
+        let (d,_) ← enter init present a.expected b.expected
         for k in [:960] do
           let addr := ptr+UInt32.ofNat k
           unless d.mem addr == init.mem addr do throw (IO.userError "damaged result")
