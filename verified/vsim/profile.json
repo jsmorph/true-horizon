@@ -1,0 +1,20 @@
+{
+  "name": "VSIM-1",
+  "version": "0.1.0",
+  "abi": 1,
+  "word_bits": 32,
+  "time": "unsigned 64-bit microseconds, low word first",
+  "minimum_distinct_successive_samples": 2,
+  "minimum_span_us_inclusive": 200000,
+  "maximum_gap_us_inclusive": 500000,
+  "maximum_width_us_inclusive": 50000,
+  "maximum_age_us_exclusive": 1500000,
+  "evidence_expiry": "exclusive",
+  "horizon": {
+    "policy": "GPS geoid height for simulated terrain-referenced glide",
+    "deployment": "shadow only",
+    "time_proxy": "panel GPS receive stamp",
+    "agreement": "abs(GPS minus altimeter) < max(50 ft, 2 * vertical accuracy in ft)",
+    "non_simulated_input": "withhold"
+  }
+}

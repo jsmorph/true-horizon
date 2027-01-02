@@ -1,0 +1,120 @@
+{
+  "version": "0.1.0",
+  "target": "RV32IM ILP32F, little-endian",
+  "abi": 1,
+  "toolchain": {
+    "lean": "4.36.0",
+    "leanexe": "390be4f5d7cdc0f9cc126acb85cd29a9eaa53c34",
+    "esp_gcc": "14.2.0_20250730",
+    "binutils": "2.43.1"
+  },
+  "sha256": {
+    "dist/libvsim.a": "dd44d9138e618e09caed9624b4bffebf962f2a239619be8afcbeeb1a8c29c978",
+    "dist/vsim.hex": "d7e797691cddd736a4919dc5597ef8cbf83208c21d562217da773f14d96c65fc",
+    "include/vsim.h": "c9ebfa9dfabe76654ae50d8305d222849a3b00941b722c0731961af18b17c43b",
+    "profile.json": "d76d8cff59e99ee1a0aa5c8bfa32bdc3b5bb204b7b860536028893477e6f4345"
+  },
+  "linked": {
+    "elf": "54319bb21ee88cd41802279a4d0c5a3463f51ac736b545e3186d2d3352c378e8",
+    "regions": {
+      "vsim_init": {
+        "address": "0x10000",
+        "bytes": 328,
+        "instructions": 82,
+        "sha256": "47fe5765b1bc1207decc2044fa91287b51c4f7b746503fb95b161286137c9656",
+        "theorem": "VSIM.Linked.vsim_init_file"
+      },
+      "vsim_step": {
+        "address": "0x10148",
+        "bytes": 5368,
+        "instructions": 1342,
+        "sha256": "0d69e992f93c5400811561dd2b0d0716ea618d23641bd5760f41dfd61cdeb9ca",
+        "theorem": "VSIM.Linked.vsim_step_file"
+      }
+    }
+  },
+  "context_bytes": 1432,
+  "stack_bytes": 0,
+  "device_accesses": 0,
+  "fresh_kernel_replay": [
+    "Frame",
+    "Combined"
+  ],
+  "trace_roots": [
+    "VSIM.Module.admission",
+    "VSIM.Module.use",
+    "VSIM.silence",
+    "VSIM.no_unlock"
+  ],
+  "frame_roots": [
+    "VSIM.Module.protectedInit",
+    "VSIM.Module.protectedStep"
+  ],
+  "allowed_axioms": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "negative_controls": [
+    "rejected_vsim_init",
+    "rejected_vsim_step"
+  ],
+  "oracle_calls": 1870,
+  "horizon": {
+    "mode": "shadow",
+    "board": "ESP32-P4",
+    "elf": {
+      "elf": "b424a8aaddbbf4f0e97bfd449c2b3654fd328976ceed0e10d40ea49388fec05a",
+      "regions": {
+        "vsim_init": {
+          "address": "0x4013552c",
+          "bytes": 328,
+          "instructions": 82,
+          "sha256": "47fe5765b1bc1207decc2044fa91287b51c4f7b746503fb95b161286137c9656",
+          "theorem": "VSIM.Horizon.vsim_init_file"
+        },
+        "vsim_step": {
+          "address": "0x40135674",
+          "bytes": 5368,
+          "instructions": 1342,
+          "sha256": "0d69e992f93c5400811561dd2b0d0716ea618d23641bd5760f41dfd61cdeb9ca",
+          "theorem": "VSIM.Horizon.vsim_step_file"
+        }
+      }
+    },
+    "app_sha256": "75ea4f5dc078e1367b068f25bd5f1166a4a6e1a0b0e0dcdd772d9a7e7162a7df",
+    "app_bytes": 5584608,
+    "vgc_regions": 29,
+    "vgc_archive_sha256": "259c2b4383d81fda603d67c81dff1ee3bd21ac51f9efc847e6335e5b4128b320",
+    "direct_calls": 80,
+    "vsim_calls": 6,
+    "simulation": {
+      "delayed_worker": "A withheld, B permitted",
+      "frames": 3316,
+      "known": 3316,
+      "stock_sign_changes": 14,
+      "vgc_sign_changes": 13,
+      "doubt_frames": 1008,
+      "doubt_permitted": 0,
+      "bias_over_200ft_frames": 2220,
+      "bias_over_200ft_permitted": 0,
+      "permitted": 576,
+      "withheld_ms": 164120,
+      "withdrawal_after_injection_ms": 60,
+      "first_use_after_removal_ms": 360,
+      "withheld_without_injection_ms": 31180,
+      "stock_example": [
+        "672020",
+        "KBFI",
+        "195.15",
+        "-205.18"
+      ],
+      "vgc_example": [
+        "672020",
+        "KBFI",
+        "182.00",
+        "-218.00"
+      ]
+    }
+  }
+}
