@@ -73,3 +73,22 @@ against WAMR. The native P4 dispatcher remains in the actual firmware.
 Host audio calls are stubbed; it is not a hardware, timing, or
 peripheral simulation and no real navigation or aircraft data is
 validated. The demo's terrain and sensor inputs are synthetic.
+
+## Stock Horizon comparison
+
+From `verified/` after the VGC demo build:
+
+```sh
+bash vgc/sim/compare.sh
+```
+
+This compiles the same scenario driver with unmodified stock Horizon
+and with the staged VGC backend. Five captures use the same simulated
+coordinates, clock steps, altitude (including the fixed 3,510 ft
+low-altitude fixture), touch inputs and synthetic terrain. The
+[recorded comparison](comparison.json) contains raw margins and
+framebuffer results. All five RGB565 images were exactly equal (zero
+different pixels out of 614,400 per scene); raw VGC margins were
+7.11–8.47 ft lower. This verifies the particular fixture display
+parity, not universal numerical equality or the validity of real-world
+terrain. Target proof scope remains the 29 VGC entries.

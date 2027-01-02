@@ -1,7 +1,11 @@
 // The Horizon renderer and fixtures are the real staged panel sources.
 // No panel graphics or glide equations are reimplemented here.
+#define main runScreens
 #include "tests/RenderScreens.cpp"
+#undef main
+#ifndef VGC_STOCK_COMPARISON
 #include "VgcImage.h"
+#endif
 #include <iostream>
 #include <sstream>
 
@@ -31,8 +35,10 @@ void reset() {
   resetNavigation();
   *glide::panel=glide::Panel();
   *glide::sweep=glide::Sweep();
+#ifndef VGC_STOCK_COMPARISON
   chooserShadow::core.resetOffers();
   dwell::words={};
+#endif
   gps.latitude=43.680;
   gps.longitude=-79.440;
   gps.altitudeFt=9540;
@@ -89,8 +95,10 @@ void lower() {
   frames(1);
 }
 void check() {
+#ifndef VGC_STOCK_COMPARISON
   if (!chooserShadow::core.running || chooserShadow::core.faults ||
       dwell::reference.differences) throw std::runtime_error("WAMR reference fault/dwell mismatch");
+#endif
   checkGuards("VGC demo");
   if (failures) throw std::runtime_error("renderer check failed");
 }
@@ -105,6 +113,7 @@ void capture(const std::string& file) {
 void status() {
   const auto& p=*glide::panel;
   // Only numeric/boolean data, no user strings. Stdout is line protocol.
+#ifndef VGC_STOCK_COMPARISON
   std::cout<<"VGC_STATUS {"
     <<"\"width\":"<<W<<",\"height\":"<<H
     <<",\"calls\":"<<vgcSim::calls<<",\"instructions\":"<<vgcSim::instructions
@@ -119,6 +128,9 @@ void status() {
   std::cout<<",\"wamr_faults\":"<<chooserShadow::core.faults
            <<",\"dwell_differences\":"<<dwell::reference.differences
            <<",\"elf_sha256\":\""<<vgcSim::elfSha256<<"\"}"<<std::endl;
+#else
+  (void)p;
+#endif
 }
 void scripted() {
   reset();
@@ -158,8 +170,35 @@ void scripted() {
   assert(flight.throttle==0);
   save("08-flight-model-engine-idle");
   check();
+#ifndef VGC_STOCK_COMPARISON
   assert(vgcSim::calls>0);
+#endif
   status();
+}
+// Identical fixed fixture height, timing, terrain and touch actions for
+// stock and VGC. Record raw outputs as well as the actual displayed frames.
+void compareScenario() {
+  auto record=[](const char* name) {
+    const auto& p=*glide::panel;
+    auto value=[](float v) { if (isfinite(v)) std::cout<<v; else std::cout<<"null"; };
+    std::cout<<"COMPARE {\"scene\":\""<<name<<"\",\"terrain_checked\":"<<(glide::result->terrain?"true":"false")
+             <<",\"best_airport\":"<<p.best.airport<<",\"best_margin_ft\":";
+    value(p.best.spare.ft);
+    std::cout<<",\"active\":"<<(p.active?"true":"false")<<",\"declared_margin_ft\":";
+    if (p.active&&p.judged) value(p.spareFt); else std::cout<<"null";
+    std::cout<<",\"target_margin_ft\":";
+    if (p.active&&p.judged) value(p.now.spare.ft); else std::cout<<"null";
+    std::cout<<"}"<<std::endl;
+    save(name);
+    check();
+  };
+  reset();
+  openEmergency(); record("fields");
+  declareGlide(); record("glide");
+  altitudeTape.value=3510-baroOffsetFt; gps.altitudeFt=3550;
+  frames(80); record("short");
+  reset(); declareGlide(); frames(60); act(OpenMap,0); frames(2); record("map");
+  ridgeTerrain(); openEmergency(); record("ridge");
 }
 } // namespace demo
 
@@ -170,9 +209,14 @@ int main(int argc,char** argv) {
   frame=memory+guard;
   loadPanelSettings();
   frameRate=42;
+#ifndef VGC_STOCK_COMPARISON
   if (!chooserShadow::core.start()) return 3;
+#endif
   try {
-    if (std::string(argv[1])=="--scripted") {
+    if (std::string(argv[1])=="--compare") {
+      folder=argv[2];
+      demo::compareScenario();
+    } else if (std::string(argv[1])=="--scripted") {
       folder=argv[2];
       demo::scripted();
     } else if (std::string(argv[1])=="--interactive") {
@@ -223,6 +267,8 @@ int main(int argc,char** argv) {
     fprintf(stderr,"Demo stopped: %s\n",ex.what());
     return 5;
   }
+#ifndef VGC_STOCK_COMPARISON
   chooserShadow::engine.end();
+#endif
   return failures?1:0;
 }

@@ -1,0 +1,136 @@
+{
+  "scope": "Synthetic same-input host-rendered comparison, not real-world validation or formal proof of stock Horizon",
+  "elf_sha256": "09fb4b69966db5dd319acfbbfe1f2940c559742678a905dee18f2db2eb52e531",
+  "scenes": [
+    {
+      "scene": "fields",
+      "stock": {
+        "scene": "fields",
+        "terrain_checked": false,
+        "best_airport": 13182,
+        "best_margin_ft": 5596.75,
+        "active": false,
+        "declared_margin_ft": null,
+        "target_margin_ft": null
+      },
+      "vgc": {
+        "scene": "fields",
+        "terrain_checked": false,
+        "best_airport": 13182,
+        "best_margin_ft": 5589.64,
+        "active": false,
+        "declared_margin_ft": null,
+        "target_margin_ft": null
+      },
+      "margin_difference_ft": -7.11,
+      "pixel_differences": 0,
+      "total_pixels": 614400,
+      "stock_png_sha256": "90ebb3847ebe1f0c2026fa939ee5431f8fc93e0247bd15655342f8ccebd68f4a",
+      "vgc_png_sha256": "90ebb3847ebe1f0c2026fa939ee5431f8fc93e0247bd15655342f8ccebd68f4a"
+    },
+    {
+      "scene": "glide",
+      "stock": {
+        "scene": "glide",
+        "terrain_checked": false,
+        "best_airport": 13182,
+        "best_margin_ft": 5596.75,
+        "active": true,
+        "declared_margin_ft": 5500,
+        "target_margin_ft": 5596.75
+      },
+      "vgc": {
+        "scene": "glide",
+        "terrain_checked": false,
+        "best_airport": 13182,
+        "best_margin_ft": 5589.64,
+        "active": true,
+        "declared_margin_ft": 5500,
+        "target_margin_ft": 5589.64
+      },
+      "margin_difference_ft": -7.11,
+      "pixel_differences": 0,
+      "total_pixels": 614400,
+      "stock_png_sha256": "86ba0593d78b998ac1e2d951b41152d28f4aaa789920b8f27a80c4140faedbac",
+      "vgc_png_sha256": "86ba0593d78b998ac1e2d951b41152d28f4aaa789920b8f27a80c4140faedbac"
+    },
+    {
+      "scene": "short",
+      "stock": {
+        "scene": "short",
+        "terrain_checked": false,
+        "best_airport": 13182,
+        "best_margin_ft": -271.141,
+        "active": true,
+        "declared_margin_ft": -300,
+        "target_margin_ft": -271.141
+      },
+      "vgc": {
+        "scene": "short",
+        "terrain_checked": false,
+        "best_airport": 13182,
+        "best_margin_ft": -279.16,
+        "active": true,
+        "declared_margin_ft": -300,
+        "target_margin_ft": -279.16
+      },
+      "margin_difference_ft": -8.019,
+      "pixel_differences": 0,
+      "total_pixels": 614400,
+      "stock_png_sha256": "041f7876aeb65fb261c997899a8071424ad6b0a49838397882fab72d788c9c6b",
+      "vgc_png_sha256": "041f7876aeb65fb261c997899a8071424ad6b0a49838397882fab72d788c9c6b"
+    },
+    {
+      "scene": "map",
+      "stock": {
+        "scene": "map",
+        "terrain_checked": false,
+        "best_airport": 13182,
+        "best_margin_ft": 5649.49,
+        "active": true,
+        "declared_margin_ft": 5500,
+        "target_margin_ft": 5649.49
+      },
+      "vgc": {
+        "scene": "map",
+        "terrain_checked": false,
+        "best_airport": 13182,
+        "best_margin_ft": 5641.16,
+        "active": true,
+        "declared_margin_ft": 5500,
+        "target_margin_ft": 5641.16
+      },
+      "margin_difference_ft": -8.33,
+      "pixel_differences": 0,
+      "total_pixels": 614400,
+      "stock_png_sha256": "92c159909149d976a6435dbcff6a398a0af8c8a2ef9418a7796dc6046da53f8d",
+      "vgc_png_sha256": "92c159909149d976a6435dbcff6a398a0af8c8a2ef9418a7796dc6046da53f8d"
+    },
+    {
+      "scene": "ridge",
+      "stock": {
+        "scene": "ridge",
+        "terrain_checked": true,
+        "best_airport": 13211,
+        "best_margin_ft": 2746.89,
+        "active": false,
+        "declared_margin_ft": null,
+        "target_margin_ft": null
+      },
+      "vgc": {
+        "scene": "ridge",
+        "terrain_checked": true,
+        "best_airport": 13211,
+        "best_margin_ft": 2738.42,
+        "active": false,
+        "declared_margin_ft": null,
+        "target_margin_ft": null
+      },
+      "margin_difference_ft": -8.47,
+      "pixel_differences": 0,
+      "total_pixels": 614400,
+      "stock_png_sha256": "0620347da1feb074fad1fde4e0cdb36660f879c3c3864c45ab8218c08cc2a8e8",
+      "vgc_png_sha256": "0620347da1feb074fad1fde4e0cdb36660f879c3c3864c45ab8218c08cc2a8e8"
+    }
+  ]
+}
